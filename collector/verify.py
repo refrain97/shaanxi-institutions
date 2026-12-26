@@ -1,0 +1,49 @@
+"""Exit non-zero rather than publishing a truncated or unsafe snapshot."""
+import json
+import re
+import datetime as dt
+from collections import Counter
+from urllib.parse import urlsplit
+from .base import DATA,ROOT,read,month_rows,check,shift
+from .build import BLOCK,valid_url,CHANNELS,ORDER,urgency
+def verify():
+    site=ROOT/'site'
+    check({p.name for p in site.iterdir()}=={'index.html','mark.svg','changan.svg','style.css','app.js','data'},'网页目录包含额外文件或缺少资源')
+    idx=read(DATA/'index.json')
+    orgs=read(DATA/'orgs.json')
+    events=list(month_rows('events'))
+    docs=list(month_rows('docs'))
+    date=idx['today']
+    files={'orgs.json','recent.json','index.json','editions.json'}
+    files.update(f'{k}-{m}.json' for m in idx['months'] for k in ['events','docs'])
+    check(files=={p.name for p in DATA.iterdir()},'月度文件缺失或包含额外文件')
+    for p in site.rglob('*'):
+        check(not p.is_symlink(),'不可发布外部目录')
+        if p.is_file():
+            check(not BLOCK.search(p.read_text('utf-8')),'发现需检查的字段 '+p.name)
+    for key,v in orgs.items():
+        check(re.fullmatch(r'[A-Za-z0-9_.-]+',key) and v['name'],'机构身份')
+        check(set(v)<={'name','kind','scope','src','asof','code','mid','registered','detailAsOf','application','full','alias','stale','note'},'未授权的机构字段')
+        if v.get('src'):check(valid_url(v['src']),'机构来源 '+key)
+        if v['kind'] in ('sec','pe'):
+            check(key==v['code'] and re.fullmatch('P[0-9]+',key) and v['src'].endswith('/'+v['mid']+'.html'),'管理人身份')
+    check(len({r[0] for r in docs})==len(docs)==idx['stats']['docs'],'公告编号或数量异常')
+    for i,k,d,t,url in docs:
+        check(k in orgs and d<=date and t and valid_url(url),'无效原始公告')
+        check((orgs[k]['kind']=='listed') and urlsplit(url).hostname in ('static.cninfo.com.cn','www1.hkexnews.hk'),'非交易所公告')
+        check((i[0]=='h' and k.endswith('HK')) or (i[0]=='c' and i[1:] in url),'公告代码和来源不一致')
+    check(len({x['id'] for x in events})==len(events)==idx['stats']['total'],'动态编号或总数异常')
+    for r in events:
+        check(set(r)<={'id','org','date','kind','title','body','level','source','links','stage','story','tags','number','dateType'},'动态异常字段')
+        check(r['org'] in orgs and r['date']<=date and dt.date.fromisoformat(r['date']),'主体或日期')
+        check(r['level'] in ORDER and r['title'] and r['tags'] and set(r['tags'])<=set(CHANNELS),'事件或栏目错误')
+        check(r['links'] and all(valid_url(x[0]) and len(x) in (2,3) for x in r['links']),'来源字段错误')
+    for m,counts in idx['months'].items():
+        check(re.fullmatch(r'20\d\d-\d\d',m),'月份错误')
+        check([sum(x['date'].startswith(m) for x in events),sum(x[2].startswith(m) for x in docs)]==counts,'月统计不符')
+    recent=read(DATA/'recent.json')
+    check(recent==sorted([r for r in events if r['date']>=shift(date,-6)],key=urgency,reverse=True),'近七日不是相同事件的投影')
+    check(all(valid_url(url) and urlsplit(url).hostname in ('refrain97.github.io','github.com') for _,_,url in read(DATA/'editions.json')),'日报归档入口错误')
+    check(idx['stats']['orgs']==dict(Counter(v['kind'] for v in orgs.values() if not v.get('stale'))),'名录计数变化')
+    print('已核对机构、事件、原文、月统计、发布范围及七日视图。',len(orgs),len(events),len(docs),len(recent))
+if __name__=='__main__':verify()

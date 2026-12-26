@@ -1,0 +1,118 @@
+"""Small, bounded public-source client. No document cache or local service."""
+import datetime as dt
+import hashlib
+import html
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+import requests
+from bs4 import BeautifulSoup
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / '.work'
+DATA = ROOT / 'site/data'
+CN = dt.timezone(dt.timedelta(hours=8))
+TODAY = dt.datetime.now(CN).date().isoformat()
+START = '2026-01-01'
+AMAC = 'https://gs.amac.org.cn/amac-infodisc/'
+CNINFO = 'https://www.cninfo.com.cn/'
+HKEX = 'https://www1.hkexnews.hk/'
+CSRC = 'https://www.csrc.gov.cn/'
+thread = threading.local()
+lock = threading.Lock()
+pace = {}
+
+def check(cond, message):
+    if not cond:
+        raise ValueError(message)
+
+def read(path, fallback=None):
+    p = Path(path)
+    if not p.exists() and fallback is not None:
+        return fallback
+    return json.loads(p.read_text('utf-8'))
+
+def write(path, obj):
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    temp = p.with_name('.' + p.name + '.tmp')
+    temp.write_text(json.dumps(obj,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n', 'utf-8')
+    temp.replace(p)
+
+def digest(*parts):
+    return hashlib.sha256('|'.join(parts).encode()).hexdigest()[:16]
+
+def day(ms):
+    return dt.datetime.fromtimestamp(ms / 1000, CN).date().isoformat()
+
+def shift(date, n):
+    return (dt.date.fromisoformat(date)+dt.timedelta(days=n)).isoformat()
+
+def now():
+    return dt.datetime.now(CN).isoformat(timespec='seconds')
+
+def clean(s):
+    return re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', ' ', str(s or '')))).strip()
+
+def brief(e):
+    return str(e)[:90] if isinstance(e,ValueError) else type(e).__name__
+
+def grab(url, *, limit=4000000, tries=2, timeout=(7,18), **kw):
+    """Throttle per origin, limit transferred bytes and close on malformed content."""
+    u = urlsplit(url)
+    check(u.scheme=='https' and u.hostname and not u.username, '需要 HTTPS 公开来源')
+    if not hasattr(thread,'http'):
+        thread.http=requests.Session()
+        thread.http.headers.update({'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36'})
+    headers=kw.pop('headers',{})
+    headers.setdefault('Referer',u.scheme+'://'+u.netloc+'/')
+    for attempt in range(tries):
+        with lock:
+            p=max(pace.get(u.hostname,0),time.monotonic())
+            pace[u.hostname]=p+(.48 if u.hostname=='gs.amac.org.cn' else .32)
+        time.sleep(max(p-time.monotonic(),0))
+        try:
+            method='POST' if ('json' in kw or 'data' in kw) else 'GET'
+            with thread.http.request(method,url,headers=headers,timeout=timeout,stream=True,**kw) as res:
+                if res.status_code in (429,403,405):
+                    raise ValueError('来源限制访问 HTTP '+str(res.status_code))
+                res.raise_for_status()
+                check(res.url.startswith('https://'), '拒绝降级连接')
+                body=bytearray()
+                for chunk in res.iter_content(32768):
+                    check(len(body)+len(chunk)<=limit,'超出单次响应上限')
+                    body.extend(chunk)
+                return bytes(body)
+        except requests.RequestException as e:
+            if attempt+1==tries or (e.response is not None and e.response.status_code<500):
+                raise
+            time.sleep(1.5*(attempt+1))
+
+def soup(raw):
+    return BeautifulSoup(raw.decode('utf-8','replace') if isinstance(raw,bytes) else raw,'html.parser')
+
+def get_json(url,**args):
+    data=grab(url,**args)
+    try:
+        return json.loads(data)
+    except ValueError:
+        raise ValueError('来源未返回可解析数据，未计作空结果')
+
+def status(name,url,n,total,note,**more):
+    return dict(name=name,url=url,done=n,total=total,note=note,time=now(),**more)
+
+def previous():
+    """During a release, the base is the last published snapshot, never raw inputs."""
+    return read(DATA/'index.json',{})
+
+def month_rows(prefix):
+    for f in sorted(DATA.glob(prefix+'-????-??.json')):
+        yield from read(f)
+
+def cutoff(key, gap=7):
+    good=previous().get('lastGood',{}).get(key)
+    return max(START,shift(good,-gap)) if good and START<=good<=TODAY else START
