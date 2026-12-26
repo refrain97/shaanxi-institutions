@@ -1,0 +1,9 @@
+.work/
+output/
+__pycache__/
+*.pyc
+.DS_Store
+.playwright-cli/
+.env*
+.venv/
+site/data/
