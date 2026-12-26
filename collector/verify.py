@@ -1,65 +1,176 @@
 """Exit non-zero rather than publishing a truncated or unsafe snapshot."""
-import json
-import re
+
 import datetime as dt
+import re
 from collections import Counter
 from urllib.parse import urlsplit
-from .base import DATA,ROOT,read,month_rows,check,shift
-from .build import BLOCK,valid_url,CHANNELS,ORDER,urgency
+
+from .base import DATA, ROOT, check, month_rows, read, shift
+from .build import BLOCK, CHANNELS, ORDER, urgency, valid_url
+from .portfolio import check_anchor
+
+
 def verify():
-    site=ROOT/'site'
-    check({p.name for p in site.iterdir()}=={'index.html','mark.svg','changan.svg','style.css','app.js','cover.webp','data'},'网页目录包含额外文件或缺少资源')
-    idx=read(DATA/'index.json')
-    orgs=read(DATA/'orgs.json')
-    events=list(month_rows('events'))
-    docs=list(month_rows('docs'))
-    date=idx['today']
-    files={'orgs.json','recent.json','index.json','editions.json'}
-    files.update(f'{k}-{m}.json' for m in idx['months'] for k in ['events','docs'])
-    check(files=={p.name for p in DATA.iterdir()},'月度文件缺失或包含额外文件')
-    for p in site.rglob('*'):
-        check(not p.is_symlink(),'不可发布外部目录')
-        if p==site/'cover.webp':
-            content=p.read_bytes()
-            check(content[:4]==b'RIFF' and content[8:12]==b'WEBP' and len(content)<600000 and b'EXIF' not in content,'封面非网页图片或含设备元数据')
+    site = ROOT / "site"
+    check(
+        {p.name for p in site.iterdir()}
+        == {"index.html", "mark.svg", "changan.svg", "style.css", "app.js", "cover.webp", "data"},
+        "网页目录包含额外文件或缺少资源",
+    )
+    idx = read(DATA / "index.json")
+    orgs = read(DATA / "orgs.json")
+    events = list(month_rows("events"))
+    docs = list(month_rows("docs"))
+    date = idx["today"]
+    files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    files.update(f"{k}-{m}.json" for m in idx["months"] for k in ["events", "docs"])
+    check(files == {p.name for p in DATA.iterdir()}, "月度文件缺失或包含额外文件")
+    for p in site.rglob("*"):
+        check(not p.is_symlink(), "不可发布外部目录")
+        if p == site / "cover.webp":
+            content = p.read_bytes()
+            check(
+                content[:4] == b"RIFF"
+                and content[8:12] == b"WEBP"
+                and len(content) < 600000
+                and b"EXIF" not in content,
+                "封面非网页图片或含设备元数据",
+            )
         elif p.is_file():
-            check(not BLOCK.search(p.read_text('utf-8')),'发现需检查的字段 '+p.name)
-    for key,v in orgs.items():
-        check(re.fullmatch(r'[A-Za-z0-9_.-]+',key) and v['name'],'机构身份')
-        check(set(v)<={'name','kind','scope','src','asof','code','mid','registered','detailAsOf','application','full','alias','stale','note'},'未授权的机构字段')
-        if v.get('src'):check(valid_url(v['src']),'机构来源 '+key)
-        if v['kind'] in ('sec','pe'):
-            check(key==v['code'] and re.fullmatch('P[0-9]+',key) and v['src'].endswith('/'+v['mid']+'.html'),'管理人身份')
-    check(len({r[0] for r in docs})==len(docs)==idx['stats']['docs'],'公告编号或数量异常')
-    for i,k,d,t,url in docs:
-        check(k in orgs and d<=date and t and valid_url(url),'无效原始公告')
-        check((orgs[k]['kind']=='listed') and urlsplit(url).hostname in ('static.cninfo.com.cn','www1.hkexnews.hk'),'非交易所公告')
-        check((i[0]=='h' and k.endswith('HK')) or (i[0]=='c' and i[1:] in url),'公告代码和来源不一致')
-    check(len({x['id'] for x in events})==len(events)==idx['stats']['total'],'动态编号或总数异常')
+            check(not BLOCK.search(p.read_text("utf-8")), "发现需检查的字段 " + p.name)
+    for key, v in orgs.items():
+        check(re.fullmatch(r"[A-Za-z0-9_.-]+", key) and v["name"], "机构身份")
+        check(
+            set(v)
+            <= {
+                "name",
+                "kind",
+                "scope",
+                "src",
+                "asof",
+                "code",
+                "mid",
+                "registered",
+                "detailAsOf",
+                "application",
+                "full",
+                "alias",
+                "stale",
+                "note",
+            },
+            "未授权的机构字段",
+        )
+        if v.get("src"):
+            check(valid_url(v["src"]), "机构来源 " + key)
+        if v["kind"] in ("sec", "pe"):
+            check(
+                key == v["code"]
+                and re.fullmatch("P[0-9]+", key)
+                and v["src"].endswith("/" + v["mid"] + ".html"),
+                "管理人身份",
+            )
+    check(len({r[0] for r in docs}) == len(docs) == idx["stats"]["docs"], "公告编号或数量异常")
+    for i, k, d, t, url in docs:
+        check(k in orgs and d <= date and t and valid_url(url), "无效原始公告")
+        check(
+            (orgs[k]["kind"] == "listed")
+            and urlsplit(url).hostname in ("static.cninfo.com.cn", "www1.hkexnews.hk"),
+            "非交易所公告",
+        )
+        check(
+            (i[0] == "h" and k.endswith("HK")) or (i[0] == "c" and i[1:] in url), "公告代码和来源不一致"
+        )
+    check(len({x["id"] for x in events}) == len(events) == idx["stats"]["total"], "动态编号或总数异常")
     for r in events:
-        check(set(r)<={'id','org','date','kind','title','body','level','source','links','stage','story','tags','number','dateType','method','steps','ticker','dates'},'动态异常字段')
-        for when,label in r.get('dates',[]):
-            check(dt.date.fromisoformat(when) and label,'无效的披露日程')
-        if r.get('ticker'):check(re.fullmatch(r'\d{4,6}\.(SH|SZ|HK|BJ)',r['ticker']),'项目证券代码错误')
-        check(r['org'] in orgs and r['date']<=date and dt.date.fromisoformat(r['date']),'主体或日期')
-        check(r['level'] in ORDER and r['title'] and r['tags'] and set(r['tags'])<=set(CHANNELS),'事件或栏目错误')
-        check(r['links'] and all(valid_url(x[0]) and len(x) in (2,3) for x in r['links']),'来源字段错误')
-    for m,counts in idx['months'].items():
-        check(re.fullmatch(r'20\d\d-\d\d',m),'月份错误')
-        check([sum(x['date'].startswith(m) for x in events),sum(x[2].startswith(m) for x in docs)]==counts,'月统计不符')
-    recent=read(DATA/'recent.json')
-    if idx.get('version',1)>=2:
+        check(
+            set(r)
+            <= {
+                "id",
+                "org",
+                "date",
+                "kind",
+                "title",
+                "body",
+                "level",
+                "source",
+                "links",
+                "stage",
+                "story",
+                "tags",
+                "number",
+                "dateType",
+                "method",
+                "steps",
+                "ticker",
+                "dates",
+                "product",
+                "target",
+                "related",
+            },
+            "动态异常字段",
+        )
+        check_anchor(r, orgs)
+        check(all(k in orgs and k != r["org"] for k in r.get("related", [])), "关联机构不存在")
+        for when, label in r.get("dates", []):
+            check(dt.date.fromisoformat(when) and label, "无效的披露日程")
+        if r.get("ticker"):
+            check(re.fullmatch(r"\d{4,6}\.(SH|SZ|HK|BJ)", r["ticker"]), "项目证券代码错误")
+        check(r["org"] in orgs and r["date"] <= date and dt.date.fromisoformat(r["date"]), "主体或日期")
+        check(
+            r["level"] in ORDER and r["title"] and r["tags"] and set(r["tags"]) <= set(CHANNELS),
+            "事件或栏目错误",
+        )
+        check(
+            r["links"] and all(valid_url(x[0]) and len(x) in (2, 3) for x in r["links"]), "来源字段错误"
+        )
+    for m, counts in idx["months"].items():
+        check(re.fullmatch(r"20\d\d-\d\d", m), "月份错误")
+        check(
+            [sum(x["date"].startswith(m) for x in events), sum(x[2].startswith(m) for x in docs)]
+            == counts,
+            "月统计不符",
+        )
+    recent = read(DATA / "recent.json")
+    if idx.get("version", 1) >= 2:
         from .build import metrics
-        counts=Counter(e['story'] for e in events if e.get('story'))
-        check(all((counts.get(e.get('story'),0) or 1)==e.get('steps',1) for e in events),'时间线未闭合')
-        check(metrics(events,orgs)==idx['volumes'],'月历计数不符')
-        products=[e for e in events if e['kind']=='产品备案']
-        check(len({e['number'] for e in products})==len(products),'产品备案重复')
-        check(all(orgs[e['org']]['kind'] in ('sec','pe') and e['dateType']=='备案日' for e in products),'产品口径异常')
-        check(all(e['kind']!='基金下投' or 'pe' in e['tags'] for e in events),'投资归属异常')
-        check(len(events)==sum(1 for e in events if e['date']>='2026-01-01'),'起始日异常')
-    check(recent==sorted([r for r in events if r['date']>=shift(date,-6)],key=urgency,reverse=True),'近七日不是相同事件的投影')
-    check(all(valid_url(url) and urlsplit(url).hostname in ('refrain97.github.io','github.com') for _,_,url in read(DATA/'editions.json')),'日报归档入口错误')
-    check(idx['stats']['orgs']==dict(Counter(v['kind'] for v in orgs.values() if not v.get('stale'))),'名录计数变化')
-    print('已核对机构、事件、原文、月统计、发布范围及七日视图。',len(orgs),len(events),len(docs),len(recent))
-if __name__=='__main__':verify()
+
+        counts = Counter(e["story"] for e in events if e.get("story"))
+        check(
+            all((counts.get(e.get("story"), 0) or 1) == e.get("steps", 1) for e in events),
+            "时间线未闭合",
+        )
+        check(metrics(events, orgs) == idx["volumes"], "月历计数不符")
+        products = [e for e in events if e["kind"] == "产品备案"]
+        check(len({e["number"] for e in products}) == len(products), "产品备案重复")
+        check(
+            all(orgs[e["org"]]["kind"] in ("sec", "pe") and e["dateType"] == "备案日" for e in products),
+            "产品口径异常",
+        )
+        check(all(e["kind"] != "基金下投" or "pe" in e["tags"] for e in events), "投资归属异常")
+        check(len(events) == sum(1 for e in events if e["date"] >= "2026-01-01"), "起始日异常")
+    check(
+        recent == sorted([r for r in events if r["date"] >= shift(date, -6)], key=urgency, reverse=True),
+        "近七日不是相同事件的投影",
+    )
+    check(
+        all(
+            valid_url(url) and urlsplit(url).hostname in ("refrain97.github.io", "github.com")
+            for _, _, url in read(DATA / "editions.json")
+        ),
+        "日报归档入口错误",
+    )
+    check(
+        idx["stats"]["orgs"] == dict(Counter(v["kind"] for v in orgs.values() if not v.get("stale"))),
+        "名录计数变化",
+    )
+    print(
+        "已核对机构、事件、原文、月统计、发布范围及七日视图。",
+        len(orgs),
+        len(events),
+        len(docs),
+        len(recent),
+    )
+
+
+if __name__ == "__main__":
+    verify()

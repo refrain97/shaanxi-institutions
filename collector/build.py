@@ -1,188 +1,344 @@
 """Merge normalized public records. Publishing uses a clean staging directory."""
-from collections import Counter, defaultdict
-import datetime as dt
+
 import json
 import re
-from urllib.parse import urlsplit,unquote
-from .base import (TODAY, START, DATA, WORK, ROOT, read, write, month_rows, previous,
-                   digest, now, status, shift, check, clean)
-from .topics import classify,categories
-from .tracks import prepare, connect
-CHANNELS=['listed','sec','pe','state','ipo','deal','tender']
-SITE=ROOT/'site'
-BLOCK=re.compile(r'(/Users/|file://|localPath|工作底稿|开户优先级|客户分层|机会线索|原始对话|商业机密|[a-z0-9._+-]+@[a-z\d.-]+\.[a-z]{2,}|(?<!\w)1[3-9]\d{9}(?!\w)|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_|[?&](?:token|signature|password|key|access_token)=)',re.I)
-ORDER=['原文核读','前哨核读','往期核读','公示字段','正文摘录','公开报道','官方目录','历史目录','公告标题']
+from collections import Counter, defaultdict
+from urllib.parse import unquote, urlsplit
+
+from .base import (
+    DATA,
+    ROOT,
+    START,
+    TODAY,
+    WORK,
+    check,
+    month_rows,
+    now,
+    previous,
+    read,
+    shift,
+    write,
+)
+from .portfolio import join
+from .topics import categories, classify
+from .tracks import connect, prepare
+
+CHANNELS = ["listed", "sec", "pe", "state", "ipo", "deal", "tender"]
+SITE = ROOT / "site"
+BLOCK = re.compile(
+    r"(/Users/|file://|localPath|工作底稿|开户优先级|客户分层|机会线索|原始对话|商业机密|[a-z0-9._+-]+@[a-z\d.-]+\.[a-z]{2,}|(?<!\w)1[3-9]\d{9}(?!\w)|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_|[?&](?:token|signature|password|key|access_token)=)",
+    re.I,
+)
+ORDER = [
+    "原文核读",
+    "前哨核读",
+    "往期核读",
+    "公示字段",
+    "正文摘录",
+    "公开报道",
+    "官方目录",
+    "历史目录",
+    "公告标题",
+]
+
+
 def valid_url(url):
-    p=urlsplit(url)
-    return bool(p.scheme in ('http','https') and p.hostname and '.' in p.hostname and not p.username and not re.search(r'[<>\x00-\x1f]',url) and not BLOCK.search(unquote(url)))
+    p = urlsplit(url)
+    return bool(
+        p.scheme in ("http", "https")
+        and p.hostname
+        and "." in p.hostname
+        and not p.username
+        and not re.search(r"[<>\x00-\x1f]", url)
+        and not BLOCK.search(unquote(url))
+    )
+
+
 def keytext(t):
-    return re.sub(r'\W+','',re.sub(r'^(?:\[.*?\]|【.*?】)+','',t)).lower()
+    return re.sub(r"\W+", "", re.sub(r"^(?:\[.*?\]|【.*?】)+", "", t)).lower()
+
+
 def urgency(x):
-    return (x['date'],-ORDER.index(x['level']),int('deal' in x['tags']),x['id'])
-def dedup(events,people):
-    unique={}
-    urls={}
-    seen=set()
-    for r in sorted(events,key=lambda o:ORDER.index(o['level'])):
-        check(r['org'] in people,'未知主体 '+r['org'])
-        r['tags']=categories(r,people[r['org']])
-        check(r['tags'],'缺少栏目 '+r['title'])
-        check(r['date']<=TODAY and r['date']>=START,'日期超限 '+r['date'])
-        check(r.get('title') and r['links'] and all(valid_url(s[0]) for s in r['links']),'来源错误 '+r['id'])
+    return (x["date"], -ORDER.index(x["level"]), int("deal" in x["tags"]), x["id"])
+
+
+def dedup(events, people):
+    unique = {}
+    urls = {}
+    seen = set()
+    for r in sorted(events, key=lambda o: ORDER.index(o["level"])):
+        check(r["org"] in people, "未知主体 " + r["org"])
+        r["tags"] = categories(r, people[r["org"]])
+        check(r["tags"], "缺少栏目 " + r["title"])
+        check(r["date"] <= TODAY and r["date"] >= START, "日期超限 " + r["date"])
+        check(
+            r.get("title") and r["links"] and all(valid_url(s[0]) for s in r["links"]),
+            "来源错误 " + r["id"],
+        )
         # Do not merge separate proposals sharing one meeting or issuer.
-        url=r['links'][0][0].lower()
-        identity=(r['org'],r['date'],keytext(r['title']))
-        if r['id'] in unique:continue
-        if identity in seen:continue
-        if r['level'] in ['公告标题','正文摘录','历史目录'] and url in urls:continue
-        if r['kind']=='产品备案':
-            if r['number'] in seen:continue
-            seen.add(r['number'])
+        url = r["links"][0][0].lower()
+        identity = (r["org"], r["date"], keytext(r["title"]))
+        if r["id"] in unique:
+            continue
+        if identity in seen:
+            continue
+        if r["level"] in ["公告标题", "正文摘录", "历史目录"] and url in urls:
+            continue
+        if r["kind"] == "产品备案":
+            if r["number"] in seen:
+                continue
+            seen.add(r["number"])
         seen.add(identity)
-        for link in r['links']:urls[link[0].lower()]=r['id']
-        unique[r['id']]=r
-    return sorted(unique.values(),key=urgency,reverse=True)
+        for link in r["links"]:
+            urls[link[0].lower()] = r["id"]
+        unique[r["id"]] = r
+    return sorted(unique.values(), key=urgency, reverse=True)
+
+
 def reviewed(docs):
-    selected=read(ROOT/'collector/reviewed.json')
-    out=[]
-    for k,(code,d,kind,title,body,stage,page,story) in selected.items():
-        check(k in docs and docs[k][1:3]==[code,d],'核读来源错误 '+k)
-        out.append(dict(id=k,org=code,kind=kind,title=title,body=body,stage=stage,date=d,
-                  level='原文核读',source='巨潮资讯',links=[[docs[k][4],docs[k][3],page]],story=story))
+    selected = read(ROOT / "collector/reviewed.json")
+    out = []
+    for k, (code, d, kind, title, body, stage, page, story) in selected.items():
+        check(k in docs and docs[k][1:3] == [code, d], "核读来源错误 " + k)
+        out.append(
+            dict(
+                id=k,
+                org=code,
+                kind=kind,
+                title=title,
+                body=body,
+                stage=stage,
+                date=d,
+                level="原文核读",
+                source="巨潮资讯",
+                links=[[docs[k][4], docs[k][3], page]],
+                story=story,
+            )
+        )
     return out
 
-def fund_archive(orgs,events):
-    previous=read(ROOT/'collector/fund_history.json')
-    for key,why in previous['notes'].items():
-        if orgs.get(key,{}).get('stale'):
-            orgs[key]['note']=why
-    for key,org in orgs.items():
-        if org['kind'] not in ('pe','sec') or org.get('stale'):continue
-        if START<=org.get('registered','')<=TODAY:
-            events.append(dict(id='reg'+key,org=key,kind='管理人登记',date=org['registered'],
-                 title=org['name']+'完成管理人登记',level='公示字段',source='中基协',
-                 dateType='登记日',links=[[org['src'],'管理人公示 · 登记时间']]))
-    events.extend(previous['filings'])
-    for e in events:
-        if e['kind']!='产品备案':continue
-        old=previous['alias'].get(e['number'])
-        if old and old!=e['title'] and old not in e['body']:
-            e['body']+=' 旧版收录名为“'+old+'”。'
-        if orgs[e['org']].get('stale') and '历史名单' not in e['body']:
-            e['body']+=' 按当时的陕西历史名单收录。'
 
-def metrics(events,orgs):
-    volume=defaultdict(Counter)
-    links=Counter()
+def fund_archive(orgs, events):
+    previous = read(ROOT / "collector/fund_history.json")
+    for key, why in previous["notes"].items():
+        if orgs.get(key, {}).get("stale"):
+            orgs[key]["note"] = why
+    for key, org in orgs.items():
+        if org["kind"] not in ("pe", "sec") or org.get("stale"):
+            continue
+        if START <= org.get("registered", "") <= TODAY:
+            events.append(
+                dict(
+                    id="reg" + key,
+                    org=key,
+                    kind="管理人登记",
+                    date=org["registered"],
+                    title=org["name"] + "完成管理人登记",
+                    level="公示字段",
+                    source="中基协",
+                    dateType="登记日",
+                    links=[[org["src"], "管理人公示 · 登记时间"]],
+                )
+            )
+    events.extend(previous["filings"])
+    for e in events:
+        if e["kind"] != "产品备案":
+            continue
+        old = previous["alias"].get(e["number"])
+        if old and old != e["title"] and old not in e["body"]:
+            e["body"] += " 旧版收录名为“" + old + "”。"
+        if orgs[e["org"]].get("stale") and "历史名单" not in e["body"]:
+            e["body"] += " 按当时的陕西历史名单收录。"
+
+
+def metrics(events, orgs):
+    volume = defaultdict(Counter)
+    links = Counter()
     for row in events:
-        o=orgs[row['org']]
-        month=volume[row['date'][:7]]
-        if row.get('story'):
-            links[row['story']]+=1
-        if row['kind']=='产品备案':
-            month[o['kind']]+=1
-            if o.get('stale'):month[o['kind']+'History']+=1
-        if row['kind']=='基金下投':month['invest']+=1
-        if 'listed' in row['tags']:month['listed']+=1
-        if row['kind'] in ('被投企业融资','投后动态'):month['portfolio']+=1
+        o = orgs[row["org"]]
+        month = volume[row["date"][:7]]
+        if row.get("story"):
+            links[row["story"]] += 1
+        if row["kind"] == "产品备案":
+            month[o["kind"]] += 1
+            if o.get("stale"):
+                month[o["kind"] + "History"] += 1
+        if row["kind"] == "基金下投":
+            month["invest"] += 1
+        if "listed" in row["tags"]:
+            month["listed"] += 1
+        if row["kind"] in ("被投企业融资", "投后动态"):
+            month["portfolio"] += 1
     for row in events:
-        row.pop('steps',None)
-        if links.get(row.get('story'),0)>1:row['steps']=links[row['story']]
+        row.pop("steps", None)
+        if links.get(row.get("story"), 0) > 1:
+            row["steps"] = links[row["story"]]
     return volume
 
+
+def source_history(reports, previous_reports):
+    """Keep the time of the most recent complete read distinct from an attempt."""
+    before = {r["name"]: r for r in previous_reports}
+    for r in reports:
+        old = before.get(r["name"], {})
+        if r["total"] and r["done"] == r["total"]:
+            r["lastSuccess"] = r["time"]
+        elif old.get("lastSuccess"):
+            r["lastSuccess"] = old["lastSuccess"]
+        elif old.get("total") and old["done"] == old["total"]:
+            r["lastSuccess"] = old["time"]
+    return reports
+
+
 def build():
-    base=previous()
-    orgs=read(DATA/'orgs.json',{})
-    history=read(WORK/'history.json',{})
-    orgs.update(history.get('orgs',{}))
-    old=list(month_rows('events'))
-    events=history.get('events',[])
-    docs={r[0]:r for r in month_rows('docs')}
-    reports=[]
-    good=base.get('lastGood',{})
-    stats={}
-    for name in ('listed','funds','regional'):
-        data=read(WORK/(name+'.json'))
-        check(data['at'][:10]==TODAY,'非本日扫描 '+name)
-        orgs.update(data['orgs'])
-        events.extend(data.get('events',[]))
-        reports+=data['reports']
-        good.update(data.get('good',{}))
-        for row in data.get('docs',[]):
-            check(row[0] not in docs or docs[row[0]][1:3]==row[1:3],'公告身份变化，待核 '+str(row[:3]))
-            docs[row[0]]=row
+    base = previous()
+    orgs = read(DATA / "orgs.json", {})
+    history = read(WORK / "history.json", {})
+    orgs.update(history.get("orgs", {}))
+    old = list(month_rows("events"))
+    events = history.get("events", [])
+    docs = {r[0]: r for r in month_rows("docs")}
+    reports = []
+    good = base.get("lastGood", {})
+    stats = {}
+    for name in ("listed", "funds", "regional"):
+        data = read(WORK / (name + ".json"))
+        check(data["at"][:10] == TODAY, "非本日扫描 " + name)
+        orgs.update(data["orgs"])
+        events.extend(data.get("events", []))
+        reports += data["reports"]
+        good.update(data.get("good", {}))
+        for row in data.get("docs", []):
+            check(
+                row[0] not in docs or docs[row[0]][1:3] == row[1:3], "公告身份变化，待核 " + str(row[:3])
+            )
+            docs[row[0]] = row
     # Preserve previously verified facts across title-index refreshes.
     events.extend(reviewed(docs))
-    events.extend([x for x in old if x['level'] not in ('公告标题','正文摘录')])
-    fund_archive(orgs,events)
-    peers={v.get('full'):k for k,v in orgs.items() if v.get('full') and v['kind']=='listed'}
-    for key,org in list(orgs.items()):
-        if org['kind']=='ipo' and org['name'] in peers:
-            stock=peers[org['name']]
+    events.extend([x for x in old if x["level"] not in ("公告标题", "正文摘录")])
+    fund_archive(orgs, events)
+    peers = {v.get("full"): k for k, v in orgs.items() if v.get("full") and v["kind"] == "listed"}
+    for key, org in list(orgs.items()):
+        if org["kind"] == "ipo" and org["name"] in peers:
+            stock = peers[org["name"]]
             for r in events:
-                if r['org']==key:
-                    r['org']=stock
-                    r['tags']=['ipo']
+                if r["org"] == key:
+                    r["org"] = stock
+                    r["tags"] = ["ipo"]
             del orgs[key]
     # Display manager applications by submission date, even in the first baseline.
     # Never interpret a submission or a snapshot as an effective change.
-    for code,m in orgs.items():
-        if m.get('stale'):continue
-        app=m.get('application')
-        if not app or app['submitted']<START:continue
-        if any(x['org']==code and x['kind']!='产品备案' and x['date']>=app['submitted'] for x in events):continue
-        events.append(dict(id='b'+m['mid']+'-'+app['submitted'],org=code,date=app['submitted'],kind='变更申请',
-            dateType='提交日',title=app['what'].replace(',','、')+' · '+app['state'],
-            body=app['seen']+' 查见该状态。以申请提交日归档，未据此认定变更已生效。',level='公示字段',source='中基协',
-            links=[[m['src'],'管理人公示 · 最近一次重大事项变更']]))
-    events=prepare(events,docs,orgs)
-    cited={l[0].lower() for r in events for l in r['links']}
-    excerpts=read(WORK/'excerpts.json',{})
-    excerpts.update({x['id']:x for x in old if x['level']=='正文摘录' and x['id'] not in excerpts})
-    for key,org,date,title,url in docs.values():
-        check(org in orgs and START<=date<=TODAY and valid_url(url) and len(title)<=800,'无效公告 '+key)
-        if url.lower() in cited:continue
-        kind=classify(title)
-        if not kind:continue
-        row=dict(id=key,org=org,date=date,title=title,kind=kind,level='公告标题',links=[[url,title]],
-                 source='披露易' if key.startswith('h') else '巨潮资讯')
+    for code, m in orgs.items():
+        if m.get("stale"):
+            continue
+        app = m.get("application")
+        if not app or app["submitted"] < START:
+            continue
+        if any(
+            x["org"] == code and x["kind"] != "产品备案" and x["date"] >= app["submitted"]
+            for x in events
+        ):
+            continue
+        events.append(
+            dict(
+                id="b" + m["mid"] + "-" + app["submitted"],
+                org=code,
+                date=app["submitted"],
+                kind="变更申请",
+                dateType="提交日",
+                title=app["what"].replace(",", "、") + " · " + app["state"],
+                body=app["seen"] + " 查见该状态。以申请提交日归档，未据此认定变更已生效。",
+                level="公示字段",
+                source="中基协",
+                links=[[m["src"], "管理人公示 · 最近一次重大事项变更"]],
+            )
+        )
+    events = prepare(events, docs, orgs)
+    cited = {link[0].lower() for r in events for link in r["links"]}
+    excerpts = read(WORK / "excerpts.json", {})
+    excerpts.update({x["id"]: x for x in old if x["level"] == "正文摘录" and x["id"] not in excerpts})
+    for key, org, date, title, url in docs.values():
+        check(
+            org in orgs and START <= date <= TODAY and valid_url(url) and len(title) <= 800,
+            "无效公告 " + key,
+        )
+        if url.lower() in cited:
+            continue
+        kind = classify(title)
+        if not kind:
+            continue
+        row = dict(
+            id=key,
+            org=org,
+            date=date,
+            title=title,
+            kind=kind,
+            level="公告标题",
+            links=[[url, title]],
+            source="披露易" if key.startswith("h") else "巨潮资讯",
+        )
         if key in excerpts:
-            info=excerpts[key]
-            if info['title']==title and info['links'][0][0]==url:
-                row.update(level='正文摘录',body=info['body'],links=info['links'])
+            info = excerpts[key]
+            if info["title"] == title and info["links"][0][0] == url:
+                row.update(level="正文摘录", body=info["body"], links=info["links"])
         events.append(row)
-    rows=dedup(events,orgs)
-    for row in rows:connect(row,orgs[row['org']])
-    volumes=metrics(rows,orgs)
-    check(len(rows)>=700 and len(docs)>=9000 and len(orgs)>=400,'异常收缩，保留上一次发布')
-    bymonth=defaultdict(list)
-    raw=defaultdict(list)
-    counts=Counter()
-    recent=[]
-    monthcounts={}
+    rows = dedup(events, orgs)
+    for row in rows:
+        connect(join(row), orgs[row["org"]])
+    volumes = metrics(rows, orgs)
+    check(len(rows) >= 700 and len(docs) >= 9000 and len(orgs) >= 400, "异常收缩，保留上一次发布")
+    bymonth = defaultdict(list)
+    raw = defaultdict(list)
+    counts = Counter()
+    recent = []
+    monthcounts = {}
     for e in rows:
-        bymonth[e['date'][:7]].append(e)
-        if e['date']>=shift(TODAY,-6):recent.append(e)
-        counts.update(e['tags'])
-    for d in sorted(docs.values(),key=lambda r:(r[2],r[0]),reverse=True):
+        bymonth[e["date"][:7]].append(e)
+        if e["date"] >= shift(TODAY, -6):
+            recent.append(e)
+        counts.update(e["tags"])
+    for d in sorted(docs.values(), key=lambda r: (r[2], r[0]), reverse=True):
         raw[d[2][:7]].append(d)
-    stats=dict(total=len(rows),orgs=dict(Counter(m['kind'] for m in orgs.values() if not m.get('stale'))),
-               archive=sum(1 for m in orgs.values() if m.get('stale')),docs=len(docs),recent=len(recent),
-               topics=counts,levels=dict(Counter(r['level'] for r in rows)))
-    for k in sorted(set(bymonth)|set(raw),reverse=True):
-        monthcounts[k]=[len(bymonth[k]),len(raw[k])]
-    stamp=now()
-    idx=dict(version=2,at=stamp,today=TODAY,stats=stats,months=monthcounts,volumes=volumes,lastGood=good,reports=reports)
-    bundle={'index.json':idx,'orgs.json':orgs,'recent.json':recent,
-            'editions.json':read(DATA/'editions.json')}
+    stats = dict(
+        total=len(rows),
+        orgs=dict(Counter(m["kind"] for m in orgs.values() if not m.get("stale"))),
+        archive=sum(1 for m in orgs.values() if m.get("stale")),
+        docs=len(docs),
+        recent=len(recent),
+        topics=counts,
+        levels=dict(Counter(r["level"] for r in rows)),
+    )
+    for k in sorted(set(bymonth) | set(raw), reverse=True):
+        monthcounts[k] = [len(bymonth[k]), len(raw[k])]
+    stamp = now()
+    source_history(reports, base.get("reports", []))
+    idx = dict(
+        version=2,
+        at=stamp,
+        today=TODAY,
+        stats=stats,
+        months=monthcounts,
+        volumes=volumes,
+        lastGood=good,
+        reports=reports,
+    )
+    bundle = {
+        "index.json": idx,
+        "orgs.json": orgs,
+        "recent.json": recent,
+        "editions.json": read(DATA / "editions.json"),
+    }
     for k in monthcounts:
-        bundle['events-'+k+'.json']=bymonth[k]
-        bundle['docs-'+k+'.json']=raw[k]
-    for name,obj in bundle.items():
-        hit=BLOCK.search(json.dumps(obj,ensure_ascii=False))
-        check(not hit,'请核对发布字段 '+name+' '+(hit.group()[:5] if hit else ''))
-    for name,obj in bundle.items():write(DATA/name,obj)
-    print('发布数据',json.dumps(stats,ensure_ascii=False))
-    print('目录索引',len(docs),'近七日',len(recent),'数据文件',len(bundle))
+        bundle["events-" + k + ".json"] = bymonth[k]
+        bundle["docs-" + k + ".json"] = raw[k]
+    for name, obj in bundle.items():
+        hit = BLOCK.search(json.dumps(obj, ensure_ascii=False))
+        check(not hit, "请核对发布字段 " + name + " " + (hit.group()[:5] if hit else ""))
+    for name, obj in bundle.items():
+        write(DATA / name, obj)
+    print("发布数据", json.dumps(stats, ensure_ascii=False))
+    print("目录索引", len(docs), "近七日", len(recent), "数据文件", len(bundle))
 
-if __name__=='__main__':build()
+
+if __name__ == "__main__":
+    build()
