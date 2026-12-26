@@ -7,7 +7,15 @@ from .procurement import license_timeline
 from .topics import report_period
 
 MERGER = "西安饮食 · 家和置业与泰晤士"
-METHOD = {"建设机械 · 蒲洁能化": "股份及现金", "天地源 · 房地产开发业务": "现金"}
+METHOD = {
+    "建设机械 · 蒲洁能化": "股份及现金",
+    "天地源 · 房地产开发业务": "现金",
+    "北方长龙 · 顺义科技": "现金",
+    "标准股份 · 昊友航材 51% 股权收购": "现金",
+    "华天科技 · 华羿微电": "股份及现金",
+    "陕鼓动力 · 秦风气体": "发行股份",
+    "陕西华达 · 华经微电子": "发行股份",
+}
 MANUAL = {
     "sfc860fa5f4375443": MERGER,
     "s8540a6e59fbdc06c": MERGER,
@@ -18,8 +26,56 @@ MANUAL = {
     "sa0c322d1599b38ad": "西安旅游 · 2026 年重整",
     "s44919b7af57a3bf1": "西安旅游 · 2026 年重整",
     "obfcc518d1d717b82": "西安旅游 · 2026 年重整",
+    "s1a6125b6ae1d53a2": "西安旅游 · 2026 年重整",
+    "o3b47bbb7d7e97de2": "曲江文旅 · 西安雁塔 800 万股司法拍卖",
+    "s26975469e75e19b0": "曲江文旅 · 西安雁塔 800 万股司法拍卖",
+    "ob10d8e5e77385752": "曲江文旅 · 上海浦东 800 万股拍卖与抵债",
+    "scb38bdf5d85e6b73": "曲江文旅 · 上海浦东 800 万股拍卖与抵债",
+    "o781e780cf395d17a": "供销大集 · 海南一中院 370,473,232 股司法拍卖",
+    "o983b60962244e1f2": "珠海中富 · 出售杭州中富 100% 股权",
+    "s93252ccbd4fcfa50": "珠海中富 · 出售杭州中富 100% 股权",
+    "c1225449585": "华天科技 · 华羿微电",
+    "oa6fe136ebc845446": "达刚控股 · 鼎都地产合作开发合同纠纷",
+    "oc6da296925dd2f8a": "环球印务 · 雁塔追偿权案 421 号",
+}
+LEGAL_NOTICES = {
+    "scb38bdf5d85e6b73",
+    "s26975469e75e19b0",
+    "o781e780cf395d17a",
+    "o3b47bbb7d7e97de2",
+    "ob10d8e5e77385752",
+}
+# A disclosure that discusses two lots or case numbers is still one release.
+# Surface it beside the other matter, without merging different proceedings.
+ALSO_COVERS = {
+    "c1224922381": "环球印务 · 雁塔追偿权案 421 号",
+    "c1225686802": "环球印务 · 雁塔追偿权案 7843 号",
+    "c1225478734": "曲江文旅 · 杭州上城 400 万股冻结与分批处置",
+    "c1225566378": "曲江文旅 · 杭州上城 400 万股冻结与分批处置",
+    "o3b47bbb7d7e97de2": "曲江文旅 · 西安中马置业债务纠纷",
+}
+STAGES = {
+    "ob10d8e5e77385752": "重新拍卖流拍",
+    "scb38bdf5d85e6b73": "司法划转抵债",
+    "o3b47bbb7d7e97de2": "竞价结果",
+    "s26975469e75e19b0": "剩余股份过户",
+    "o781e780cf395d17a": "全部过户",
+    "c1225449585": "披露草案修订稿",
+    "o983b60962244e1f2": "筹划中",
+    "oa6fe136ebc845446": "一审判决",
+    "oc6da296925dd2f8a": "一审判决",
 }
 DATES = {
+    "scb38bdf5d85e6b73": [["2026-12-03", "浦东 800 万股司法划转"]],
+    "o781e780cf395d17a": [["2026-10-21", "新合作集团剩余 1.2 亿股已完成过户"]],
+    "s1a6125b6ae1d53a2": [["2026-12-14", "收到第二笔重整投资人借款"]],
+    "sf5034b763e2fe3fc": [["2026-12-15", "出资人组会议股权登记日"], ["2026-12-21", "出资人组会议表决"]],
+    "sf1ffd36c5fdf342b": [["2026-12-21", "西安中院批准重整计划"]],
+    "s93252ccbd4fcfa50": [["2026-12-28", "杭州中富股权出售修订方案拟提交股东会"]],
+    "sa0c322d1599b38ad": [
+        ["2026-12-25", "重整转增股权登记日"],
+        ["2026-12-28", "公告安排除权除息及新增股份上市"],
+    ],
     "c1225504235": [["2026-08-21", "股份过户登记日"]],
     "c1225381513": [["2026-06-18", "北京惠金智创成立日"]],
     "c1225401842": [["2026-06-29", "龙腾半导体增资协议签署日"]],
@@ -29,6 +85,32 @@ DATES = {
     "sd9366fc21a04b5fd": [["2026-12-30", "宝钛转债开始转股"], ["2032-06-23", "公告列示转股期截止日"]],
     "c1225739322": [["2027-12-21", "现金管理授权有效期届满"]],
 }
+
+# Same-transaction supporting material. Each document remains searchable in the
+# unfiltered register. Never consolidate solely on matching dates and issuers.
+EVIDENCE = {
+    "c1225001004": ("c1225001008",),
+    "c1225092432": ("c1225092439",),
+    "c1225458450": ("c1225458454",),
+    "c1225652018": ("c1225652022",),
+    "c1225680704": ("c1225680703", "c1225680705"),
+    "sb7a9545ff83e47e5": ("c1225700388",),
+    "c1225171019": ("c1225170969",),
+    "m67141f3af586139c": ("c1225366234",),
+    "c1225438690": ("c1225438691",),
+    "c1225420081": ("c1225420091",),
+    "c1225079940": ("c1225079941",),
+    "c1225676596": ("c1225676594", "c1225676614"),
+    "c1225697743": ("c1225697741", "c1225697742"),
+}
+
+
+def supporting_files(event, docs):
+    for key in EVIDENCE.get(event["id"], ()):
+        _, issuer, date, title, url = docs[key]
+        check((issuer, date) == (event["org"], event["date"]), "同一事项补充材料不匹配 " + key)
+        if not any(x[0].lower() == url.lower() for x in event["links"]):
+            event["links"].append([url, title, "同日相关文件"])
 
 
 def verified(docs, orgs):
@@ -69,7 +151,10 @@ def prepare(events, docs, orgs):
             if latest > e["date"]:
                 e.update(date=latest, dateType="末次引用披露日")
         older.append(e)
-    return license_timeline(list(checked.values()) + older)
+    result = license_timeline(list(checked.values()) + older)
+    for event in result:
+        supporting_files(event, docs)
+    return result
 
 
 PERIOD = re.compile(
@@ -126,15 +211,18 @@ def connect(row, org):
     t = row["title"]
     if row["id"] in MANUAL:
         row["story"] = MANUAL[row["id"]]
+    if row["id"] in STAGES:
+        row["stage"] = STAGES[row["id"]]
+    if row["id"] in LEGAL_NOTICES:
+        row["kind"] = "司法处置与冻结"
+    if row["id"] in ("oa6fe136ebc845446", "oc6da296925dd2f8a"):
+        row["kind"] = "诉讼仲裁"
+    if row["id"] in ALSO_COVERS:
+        row["alsoCovers"] = ALSO_COVERS[row["id"]]
+    if row["id"] == "o3b47bbb7d7e97de2":
+        row["links"].sort(key=lambda item: "1225602442" not in item[0])
     if row["id"] in DATES:
         row["dates"] = DATES[row["id"]]
-    if (
-        code == "000610.SZ"
-        and row["date"].startswith("2026")
-        and row["kind"] == "并购重组"
-        and "重整" in t
-    ):
-        row["story"] = "西安旅游 · 2026 年重整"
     if (
         code == "2418.HK"
         and row["date"].startswith("2026-12")

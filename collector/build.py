@@ -98,8 +98,9 @@ def dedup(events, people):
 def reviewed(docs):
     selected = read(ROOT / "collector/reviewed.json")
     out = []
-    for k, (code, d, kind, title, body, stage, page, story) in selected.items():
+    for k, (code, d, kind, title, body, stage, page, story, *calendar) in selected.items():
         check(k in docs and docs[k][1:3] == [code, d], "核读来源错误 " + k)
+        check(len(calendar) <= 1 and page and stage, "核读进度或页码无效 " + k)
         out.append(
             dict(
                 id=k,
@@ -110,9 +111,11 @@ def reviewed(docs):
                 stage=stage,
                 date=d,
                 level="原文核读",
-                source="巨潮资讯",
+                source="披露易" if k.startswith("h") else "巨潮资讯",
                 links=[[docs[k][4], docs[k][3], page]],
                 story=story,
+                dateType="披露日",
+                **({"dates": calendar[0]} if calendar else {}),
             )
         )
     return out
@@ -358,7 +361,7 @@ def build():
     stamp = now()
     source_history(reports, base.get("reports", []))
     idx = dict(
-        version=3,
+        version=4,
         at=stamp,
         today=TODAY,
         stats=stats,

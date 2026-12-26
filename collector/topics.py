@@ -134,10 +134,20 @@ def issuer_notice(title):
         title,
     ):
         return ""
-    if re.search(r"诉讼|仲裁|訴訟", title):
+    if re.search(r"诉讼|仲裁|訴訟|撤诉裁定|收到(?:一审|二审)?民事(?:判决书|裁定书)", title):
         return "诉讼仲裁"
-    if re.search(r"司法(拍卖|冻结|执行|标记|划转|处置|扣划)|轮候冻结|冻结|解冻", title):
+    if re.search(
+        r"司法(拍卖|冻结|执行|标记|划转|处置|扣划)|轮候冻结|冻结|解冻|"
+        r"(?:所持|股东|一致行动人).{0,22}股份.{0,10}拍卖",
+        title,
+    ):
         return "司法处置与冻结"
+    if re.search(
+        r"(?:法院|债权人|管理人).{0,18}重整|重整.{0,12}(?:招募|债权申报|管理人|继续经营|借款)|"
+        r"被申请破产清算|预重整(?:案件|申请|受理)",
+        title,
+    ) and not re.search(r"不存在|未涉及|不涉及|无关|无.{0,8}重整计划", title):
+        return "破产重整"
     if re.search(r"(股份|股权|股东).{0,22}质押|质押.{0,15}股份", title):
         return "股份质押"
     if re.search(r"(签订|签署|续签).{0,36}金融服务(框架)?协议", title):
@@ -170,14 +180,17 @@ def capital_action(title):
 
 def classify(title):
     t = re.sub(r"\s+", "", clean(title))
-    if SUPPORT.search(t):
+    if SUPPORT.search(t) or re.search(r"减值测试报告的审核报告|业绩承诺.*审核报告$", t):
         return ""
     if SECONDARY.search(t) or re.search(
         "前十名|前十大|本次交易前|董事会关于|独立董事|监事会|配套融资涉及的关联|财务顾问报告|保荐代表人|募集资金专(户|项账户)|募集资金使用完毕|持续督导|内幕信息|豁免|相关人员买卖|标的公司财务|涉及的资产|财务报表|发行人及|评估说明|合规性说明|发行方案论证|备考财务|报告书附录|审阅报告|专项核查|签字页|激励对象名单|书面确认|收购报告书附表|募集资金置换",
         t,
     ):
         return ""
-    if re.search("限售股份?.{0,12}上市流通|解除限售.{0,12}上市流通|股票解除限售公告|解禁上市", t):
+    if re.search(
+        "限售股份?.{0,12}上市流通|解除限售.{0,12}上市流通|股票解除限售公告|解禁上市|发行股份购买资产.{0,10}解除限售",
+        t,
+    ):
         return "限售解禁"
     if re.search("首次公开发行", t) and re.search(
         "股份回购|资金管理|专户|注销|部分募集|项目结项|超募资金|投向变更|募投项目|上市流通", t
@@ -194,6 +207,12 @@ def classify(title):
     notice = issuer_notice(t)
     if notice:
         return notice
+    if re.search("股权回购(?:款|协议|进展|的公告|暨)", t):
+        return "股权回购"
+    if re.search("清算注销.{0,7}(?:子公司|参股公司|合伙企业|基金)", t) and not re.search(
+        "终止|暂不|制度", t
+    ):
+        return "清算注销"
     if re.search("担保|贷款|借款|财务资助|质押|冻结|诉讼|仲裁|日常关联交易", t) and not re.search(
         "重大资产重组|发行股份.{0,10}购买资产", t
     ):
@@ -210,7 +229,7 @@ def categories(row, org):
     if org["kind"] != "source":
         tags.add(org["kind"])
     if re.search(
-        "并购|重组|重整|股权转让|资产出售|资产交易|收购|控制权|经营者集中|资产处置|股权与资产划转",
+        "并购|重组|重整|股权转让|股权回购|资产出售|资产交易|收购|控制权|经营者集中|资产处置|股权与资产划转",
         row["kind"],
     ):
         tags.add("deal")

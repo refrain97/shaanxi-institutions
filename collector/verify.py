@@ -7,8 +7,35 @@ from urllib.parse import urlsplit
 
 from . import positions
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
-from .build import BLOCK, CHANNELS, ORDER, urgency, valid_url
+from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
 from .portfolio import DISCLOSURES, check_anchor
+from .tracks import ALSO_COVERS, EVIDENCE
+
+
+def reviewed_coverage(events, docs):
+    """A selected docket, transaction or source must not silently vanish on refresh."""
+    by_id = {r["id"]: r for r in events}
+    for expected in reviewed(docs):
+        key = expected["id"]
+        actual = by_id.get(key)
+        check(actual and actual["links"][0] == expected["links"][0], "核读公告或原文页码缺失 " + key)
+        check(
+            all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key
+        )
+    for primary, extra in EVIDENCE.items():
+        event = by_id[primary]
+        for key in extra:
+            _, org, date, _, url = docs[key]
+            check(
+                key not in by_id
+                and (org, date) == (event["org"], event["date"])
+                and url.lower() in {x[0].lower() for x in event["links"]},
+                "同一事项的配套文件重复或错漏 " + key,
+            )
+    check(
+        {x["id"]: x["alsoCovers"] for x in events if x.get("alsoCovers")} == ALSO_COVERS,
+        "跨事项披露与核读记录不一致",
+    )
 
 
 def verify():
@@ -105,6 +132,7 @@ def verify():
                 "links",
                 "stage",
                 "story",
+                "alsoCovers",
                 "tags",
                 "number",
                 "dateType",
@@ -148,6 +176,8 @@ def verify():
     check(len(recent) == idx["stats"]["recent"], "七日计数错误")
     check(Counter(r["level"] for r in events) == idx["stats"]["levels"], "资料类型计数错误")
     check(Counter(t for r in events for t in r["tags"]) == idx["stats"]["topics"], "栏目计数错误")
+    if idx.get("version", 1) >= 4:
+        reviewed_coverage(events, {row[0]: row for row in docs})
     if idx.get("version", 1) >= 3:
         proof = {r["id"]: r for r in positions.reviewed(orgs, {d[0]: d for d in docs})}
         seen = {r["id"]: r for r in events if r["kind"] in positions.KINDS or r.get("shares")}
@@ -193,6 +223,15 @@ def verify():
         from .build import metrics
 
         counts = Counter(e["story"] for e in events if e.get("story"))
+        stories = {(e["org"], e["story"]) for e in events if e.get("story")}
+        for e in events:
+            if e.get("alsoCovers"):
+                check(
+                    e.get("story")
+                    and e["story"] != e["alsoCovers"]
+                    and (e["org"], e["alsoCovers"]) in stories,
+                    "跨事项公告缺少对应主体或独立事项",
+                )
         check(
             all((counts.get(e.get("story"), 0) or 1) == e.get("steps", 1) for e in events),
             "时间线未闭合",

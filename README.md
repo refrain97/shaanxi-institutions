@@ -12,6 +12,7 @@
 | 哪些基金参与了一笔融资 | [基金与项目](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects)列出已核对的关系。例如[武汉奕材增资](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225719981)可以回到方案、股东会、签约及交割公告。 |
 | 哪些产品进入股东表或获配定增 | [持股与获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio)按产品和证券代码查公开样本。点日期切换披露时点。 |
 | 并购进展到哪一步 | [涉及股份支付的交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=shares)可按交易标的查询。时间线保留变更、终止和交割记录。 |
+| 司法拍卖、诉讼或重整到了哪一步 | 在[司法与重整](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal)查公司或标的。曲江文旅的[上海浦东 800 万股](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal&item=scb38bdf5d85e6b73)及[西安雁塔 800 万股](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal&item=s26975469e75e19b0)按法院和股份批次分开。多案汇总另见[诉讼仲裁公告](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&range=all&kind=诉讼仲裁)。 |
 | 某份文件没有进入动态 | 用[公告原文](https://refrain97.github.io/shaanxi-institutions/#docs?range=all)搜索公司、证券代码、标题或公告编号。该目录保留已收录公司的未筛选标题和原文链接。 |
 | 找回此前公开的日报 | [V1 日报原件和旧版入口](https://refrain97.github.io/shaanxi-institutions/#history?level=v1)与[陕西资本观察](https://refrain97.github.io/shaanxi-capital-market-daily/observer/)保留历史时点。 |
 
@@ -23,6 +24,7 @@
 - [普通产品](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/index.html)和[券商私募产品](https://gs.amac.org.cn/amac-infodisc/res/pof/subfund/index.html)按备案日和产品编号归档。名称中含陕西地名的其他股权创投合伙企业列在“陕西关联备案”，与本地管理人产品分开。登记、备案、申请提交、状态观察各用各自的日期。
 - 基金下投按明确披露的投资或交割记录统计。同一公告的同一轮融资即使出现多只基金也只计一条。整轮融资额不分摊给单家机构。未披露产品全称时保留机构或品牌。增资前股东、被投企业再融资和投后走访单列。2026 年以前的基金公示只作为关系证据。
 - [巨潮资讯](https://www.cninfo.com.cn/)及[披露易](https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh)按披露日归档。定期报告和分红按证券代码、报告期、业务类型归并。股东表只反映所列时点，获配以发行结果为准。司法和质押公告可能涉及子公司或股东，也包括解除、撤回等阶段。
+- 同一交易的同日配套文件经核读后附在主记录下。公告同时涉及多笔交易或案件时，可以在详情里切换查看。诉请金额、裁判金额、实际执行或回款各有不同含义。日程沿用原公告的日期，后续变动需要结合最新披露核对。
 - 公开资料无法覆盖全部非公开投资和持仓。“公告标题”仅按标题筛选，“正文摘录”附原文页码。原文核读、往期核读、机构目录、公示字段各自标识。一个事件可以进入多个栏目，总览只计一次。资料以原始文件为准，仅供查阅。
 
 ## 云端更新
