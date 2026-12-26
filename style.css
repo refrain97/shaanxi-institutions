@@ -361,3 +361,123 @@ dialog::backdrop{background:#08262059;backdrop-filter:blur(2px)}
  .filter .select select{max-width:90px}
  .filter{gap:6px}
 }
+/* Follow a transaction from the first public notice to the last disclosure. */
+nav a small{display:none}
+.hero{min-height:232px}
+.hero:before{background-image:var(--cover-image,url(changan.svg))}
+.quick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:15px var(--pad) 0;font-size:13px;color:var(--mute)}
+.quick>span{font:600 13px var(--num);color:#5b6d67;margin-right:4px}
+.chip-link{display:inline-flex;gap:5px;align-items:center;justify-content:center;border-radius:7px;padding:6px 10px;color:var(--accent);background:#edf5f1;white-space:nowrap}
+.chip-link b{font:600 15px var(--num);color:var(--deep)}
+.chip-link svg{width:13px;height:13px}
+.chip-link:hover{background:#dceee5}
+.monthgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding-block:5px 14px}
+.monthgrid button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;gap:1px;border-radius:7px;background:var(--light);font-size:12px;color:var(--mute);overflow:hidden;position:relative}
+.monthgrid button b{font:600 19px/1.45 var(--num);color:var(--ink)}
+.monthgrid button i{position:absolute;bottom:0;left:0;background:#7eb59f;height:3px;border-radius:7px}
+.monthgrid button:hover,.monthgrid button.current{background:var(--deep);color:#c3ded4}
+.monthgrid button:hover b,.monthgrid button.current b{color:#fff}
+.monthgrid button:hover i,.monthgrid button.current i{background:#e8b771}
+.monthbox .quiet,.yearwrap .quiet,.sidecard .quiet{line-height:1.72}
+.yearwrap{padding:20px var(--pad) 23px}
+.yearwrap h2{font-size:20px;margin-bottom:5px}
+.yearwrap a,.memo p a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.year{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed;text-align:center;margin:18px 0}
+.year th,.year td{border-bottom:1px solid #e8eeeb;font-size:14px;padding:0}
+.year thead th{background:#eff5f2;color:#475f57;padding:10px 0;font-size:13px;font-weight:560}
+.year tbody th{color:#55675f;font-weight:500}
+.year th:first-child{width:12%}
+.year td button{color:var(--accent);width:100%;height:39px;display:block;font:550 15px var(--num)}
+.year td button:hover{background:var(--soft);text-decoration:underline}
+.year tr:hover{background:#f7faf8}
+.year tfoot{background:#eaf4ee;color:#114d40}
+.year tfoot th,.year tfoot td{font-weight:640;padding:11px 0}
+.yearwrap p+p{margin-top:6px}
+.track{margin:0 var(--pad);padding:20px 0;border-top:1px solid var(--line)}
+.track .headline{margin-top:10px;font-size:18px;font-weight:650}
+.track p{color:#495e56;margin:5px 0 12px;font-size:14px;line-height:1.75}
+.track .quiet{line-height:1.55}
+.trackfoot,.markers{display:flex;align-items:center}
+.markers i{width:7px;height:7px;border:1px solid #629587;border-radius:50%;position:relative;background:white}
+.markers i+i{margin-left:17px}
+.markers i+i:before{position:absolute;content:"";width:17px;height:1px;left:-18px;top:2px;background:#bed4cb}
+.markers i:last-child{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px #e4f1ec}
+.agenda{display:block;width:100%;text-align:left;font-size:13px;line-height:1.6;padding:14px 0;border-top:1px solid var(--line)}
+.agenda time{display:block;color:var(--accent);font:600 13px/1.5 var(--num);margin-bottom:2px}
+.agenda b{display:inline-block;margin-right:9px}
+.agenda:hover,.track .headline:hover,.storyline button:hover{color:var(--accent)}
+.action{flex-wrap:wrap}
+.action .smalllink{white-space:nowrap}
+.source-link span{overflow-wrap:anywhere}
+@media(max-width:1240px) and (min-width:781px){
+ nav{gap:20px}.top{gap:26px}#searchbox{width:210px}
+}
+@media(max-width:1099px) and (min-width:781px){
+ nav{gap:17px}nav a{font-size:14px}.top{gap:21px}#searchbox{width:170px}#marks span:last-child,kbd{display:none}
+}
+@media(max-width:930px) and (min-width:781px){
+ nav a span{display:none}nav a small{display:block;font-size:14px}nav{gap:22px}
+}
+@media(max-width:1080px){.hero{min-height:199px}}
+@media(max-width:780px){
+ .hero{min-height:190px}
+ nav{gap:11px}
+ .quick{gap:6px}.quick>span{font-size:12px}
+ .year{margin:14px 0}
+ .year th,.year td,.year thead th{font-size:12px}
+ .year td button{height:37px;font-size:14px}
+ .track .headline{font-size:16px}
+ .track .meta{gap:6px}.track .quiet{font-size:11px}
+}
+@media(max-width:600px){
+ nav a span{display:none}nav a small{display:block;font-size:14px}nav{justify-content:space-between;padding-inline:5px}
+ .hero{min-height:181px}.hero-inner{width:100%}
+ .hero:before{background-size:640px auto;right:-20px;background-position:right 0 top -3px}
+ .hero h1{font-size:clamp(23px,6.4vw,30px);margin:10px 0 16px}
+ .quick{padding:10px 10px 0;gap:5px}
+ .quick>span{display:none}
+ .chip-link{padding:6px 8px;font-size:12px;gap:3px}.chip-link b{font-size:13px}
+ .yearwrap{padding:14px 9px}.yearwrap h2,.yearwrap>p{padding-inline:4px}.yearwrap h2{font-size:17px}
+ .yearwrap>.muted{font-size:13px}.year th,.year td,.year thead th{font-size:clamp(10px,2.94vw,12px)}
+ .year td button{font-size:13px}.year th:first-child{width:10%}
+ .track{padding:15px 0}.track p{font-size:13px}.track .code{display:none}
+ .track .meta .quiet{font-size:11px}
+ .action{row-gap:5px}
+ .trackfoot{flex-wrap:wrap;gap:10px}
+ .markers i+i{margin-left:12px}.markers i+i:before{width:12px;left:-13px}
+ .tabs:has([data-hist]){gap:18px}
+ .tabs:has([data-hist]) button{font-size:13px}
+ .monthgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:368px){
+ nav a small{font-size:13px}
+ .tabs:has([data-hist]){gap:10px}
+ .track .tag{font-size:11px;padding:2px 5px}
+ .hero .date-stamp{font-size:11px}
+ .hero{min-height:170px}
+ .markers i:nth-last-child(n+8){display:none}
+}
+/* One real photograph. The vector skyline also works with a failed image load. */
+.hero{background:#092f30}
+.hero:before{
+ inset:0 0 0 25%;
+ background-image:var(--cover-image,url("cover.webp")),url("changan.svg");
+ background-size:cover,cover;
+ background-repeat:no-repeat;
+ background-position:50% 41%,right center
+}
+.hero:after{background:linear-gradient(90deg,#092f30 0%,#092f30 25%,#082f30ce 36%,#08343552 55%,#0a25271a 85%),linear-gradient(0deg,#031e26a1 0%,transparent 75%)}
+.hero h1{letter-spacing:.075em}
+@media(max-width:1099px){
+ .hero:before{left:27%}
+ .hero:after{background:linear-gradient(90deg,#092f30 27%,#092f30c9 42%,#0b343459 62%,#09252b1c),linear-gradient(0deg,#041e26c2 0%,transparent 71%)}
+}
+@media(max-width:780px){
+ .hero:before{left:10%}
+ .hero:after{background:linear-gradient(90deg,#092f30 10%,#092f30d9 35%,#0b343453 76%,transparent),linear-gradient(0deg,#021e26d1 0%,transparent 76%)}
+}
+@media(max-width:600px){
+ .hero:before{left:0;background-size:auto 159%,cover;background-position:5% 47%,right center}
+ .hero:after{background:linear-gradient(90deg,#082f30f0 2%,#092f30c4 34%,#092f3044 69%,#092f3010),linear-gradient(0deg,#031f27eb 0%,#051f2687 34%,transparent 80%)}
+ .hero h1{letter-spacing:.045em}
+}

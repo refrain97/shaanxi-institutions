@@ -27,7 +27,8 @@ const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const channels={all:'全部',listed:'上市公司',sec:'证券私募',pe:'股权创投',state:'国企动态',ipo:'IPO 与融资',deal:'并购交易',tender:'金融招采'};
 const pools={listed:'上市公司',sec:'证券私募',pe:'股权创投',state:'国企平台',ipo:'拟上市及融资企业'};
-const sections={feed:'动态总览',orgs:'机构名录',docs:'公告原文',history:'历史回看',sources:'数据来源'};
+const sections={feed:'动态总览',orgs:'机构名录',tracks:'业务时间线',docs:'公告原文',history:'历史回看',sources:'数据来源'};
+const shortNames={feed:'总览',orgs:'名录',tracks:'时间线',docs:'公告',history:'历史',sources:'来源'};
 const old='https://refrain97.github.io/shaanxi-capital-market-daily/';
 const repo='https://github.com/refrain97/shaanxi-institutions';
 const storage='sx-institutions:favs:1';
@@ -44,6 +45,64 @@ const clock=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).form
 const compact=s=>String(s??'').normalize('NFKC').toLowerCase().replace(/[\s·．、.，,()]/g,'');
 const has=(str,q)=>!q||q.trim().split(/\s+/).every(piece=>compact(str).includes(compact(piece)));
 const orgText=o=>[o.name,o.alias,o.full,o.code,o.scope,o.mid].filter(Boolean).join(' ');
+const searchable=e=>[orgText(orgs[e.org]),e.kind,e.title,e.body,e.number,e.stage,e.source,e.method,e.ticker,e.story,e.date,(e.dates||[]).flat().join(' ')].filter(Boolean).join(' ');
+const namedStory=e=>e.story&&!/^[a-f0-9]{16}$/.test(e.story)?e.story:'';
+const titleOf=e=>namedStory(e)||orgs[e.org].name+' · '+e.kind;
+const yearMonths=()=>Object.keys(info.months).filter(m=>m.startsWith(state.month?.slice(0,4).match(/^\d{4}$/)?.[0]||info.today.slice(0,4))).sort();
+const volume=(m,k)=>info.volumes?.[m]?.[k]||0;
+const totalFor=k=>yearMonths().reduce((a,m)=>a+volume(m,k),0);
+const countFor=(m,k)=>k==='docs'?info.months[m][1]:k==='events'?info.months[m][0]:volume(m,k);
+function monthBounds(m){
+ const first=m+'-01',last=new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).toISOString().slice(0,10);
+ return {range:'custom',from:first,to:last>info.today?info.today:last}
+}
+function jumpTo(k,m){
+ const period=m?monthBounds(m):{range:'all'};
+ if(k==='docs')return goto({view:'docs',...period},true);
+ const ch=k==='invest'?'pe':k==='events'?'all':k;
+ const kind=k==='invest'?'基金下投':['sec','pe'].includes(ch)?'产品备案':'';
+ return goto({view:'feed',ch,kind,...period},true)
+}
+function monthlyBox(k){
+ const title=k==='listed'?'上市公司动态':k==='invest'?'下投披露':'产品备案';
+ const units=k==='sec'||k==='pe'?'只':'条',ms=yearMonths(),max=Math.max(1,...ms.map(m=>volume(m,k)));
+ return `<section class="card sidecard monthbox"><div class="panel-title"><h2>${info.today.slice(0,4)} 年${title}</h2>${sublink('对照表','history?level=year')}</div>
+ <div class="monthgrid">${ms.map(m=>`<button data-metric="${k}" data-month="${m}" aria-label="${m} ${title} ${volume(m,k)}${units}" class="${m===state.from.slice(0,7)&&state.range==='custom'?'current':''}"><span>${+m.slice(5)}月</span><b>${volume(m,k)||'—'}</b><i style="width:${Math.ceil(100*volume(m,k)/max)}%"></i></button>`).join('')}</div>
+ <div class="quiet">${volumeNote(k)}</div></section>`
+}
+function volumeNote(k){
+ if(k==='invest')return '只列明示投资动作的公开披露。横线表示该月暂无收录。';
+ if(k==='listed')return '按各月收录动态计数，完整标题可查公告原文。';
+ const a=totalFor(k+'History');
+ return '基金编号去重，按备案日归档。'+(a?'含历史名单产品 '+a+' 只。':'')
+}
+function quickLinks(){
+ const ch=state.ch,year=info.today.slice(0,4);
+ const href=(url,t)=>`<a href="${url}" class="chip-link">${t}${icon('right')}</a>`;
+ const metric=(k,txt)=>`<button class="chip-link" data-metric="${k}">${txt} <b>${fmt(totalFor(k))}</b></button>`;
+ let links='';
+ if(ch==='sec'||ch==='pe'){
+  links=metric(ch,'新增备案')+(ch==='pe'?metric('invest','基金下投')+href('#feed?ch=pe&range=all&kind=被投企业融资','被投企业融资'):href('#feed?ch=sec&range=all&kind=变更申请','变更申请'))+href('#history?level=year','月度统计');
+ }else if(ch==='listed'){
+  links=metric('listed','上市动态')+href('#docs?range=all','全部公告')+href('#history?level=year','月度统计')
+ }else if(ch==='deal'){
+  links=href('#tracks?scope=deal','按项目查看')+href('#tracks?scope=shares','涉及股份支付')+href('#tracks?scope=closed','终止项目')
+ }else if(ch==='tender'){
+  links=href('#tracks?scope=bid','招采进展')+href('#feed?ch=tender&range=all','全部招采')
+ }
+ return links?`<div class="quick">${['deal','tender'].includes(ch)?'':'<span>'+year+' 年</span>'}${links}</div>`:''
+}
+function yearly(){
+ const ms=yearMonths(),cols={sec:'证券备案',pe:'股权备案',invest:'下投披露',listed:'上市动态',docs:'公告原文'};
+ const keys=Object.keys(cols);
+ const cells=m=>keys.map(k=>`<td><button data-metric="${k}" data-month="${m}" aria-label="${m} ${cols[k]}">${countFor(m,k)?fmt(countFor(m,k)):'—'}</button></td>`).join('');
+ return `<div class="yearwrap"><h2>${ms[0]?.slice(0,4)||''} 年月度统计</h2><p class="muted">点数字查看当月明细。备案按基金编号去重，公告为完整标题索引。</p>
+  <table class="year"><thead><tr><th>月份</th>${Object.values(cols).map(v=>'<th>'+esc(v)+'</th>').join('')}</tr></thead>
+  <tbody>${ms.map(m=>`<tr><th>${+m.slice(5)} 月</th>${cells(m)}</tr>`).join('')}</tbody>
+  <tfoot><tr><th>合计</th>${keys.map(k=>`<td>${fmt(ms.reduce((a,m)=>a+countFor(m,k),0))}</td>`).join('')}</tr></tfoot></table>
+  <p class="quiet">证券备案指证券私募管理人产品，股权备案指股权、创投管理人产品。历史口径分别含 ${totalFor('secHistory')} 只和 ${totalFor('peHistory')} 只。横线表示未收录该月披露，不能推断当月没有交易。</p>
+  <p class="quiet">下投以机构公开披露日计，覆盖范围见<a href="#sources">数据来源</a>。已投企业再融资与投后走访分开收录。各列口径不同，不可加总。</p></div>`
+}
 const label=(t,c='plain')=>`<span class="tag ${esc(c)}">${esc(t)}</span>`;
 const sublink=(txt,go)=>`<a class="smalllink" href="#${go}">${txt}${icon('right')}</a>`;
 function load(file){
@@ -94,7 +153,7 @@ const resultCount=n=>`<span class="total">共 ${fmt(n)} 条</span>${exportButton
 const plate=(main,side='')=>`<div class="columns"><section class="card">${main}</section><aside class="sidebar">${side||sidebar()}</aside></div>`;
 function hero(){
  const d=info.today;
- const unique=new Set(recent.map(x=>x.org)).size;
+ const unique=new Set(recent.filter(x=>orgs[x.org].kind!=='source').map(x=>x.org)).size;
  const s=info.stats;
  const num=info.stats.orgs;
  const metrics=[['近7日动态',recent.length,'feed'],['涉及机构',unique,'week'],['私募管理人',num.sec+num.pe,'funds'],['公告原文',s.docs,'docs']];
@@ -112,7 +171,11 @@ function coverageBox(){
  const failed=info.reports.filter(x=>x.done<x.total);
  return `<section class="card sidecard cover"><div class="panel-title"><h2>采集状态</h2>${sublink('查看详情','sources')}</div><p class="label"><i class="dot ${failed.length?'amber':''}"></i>${failed.length?failed.length+' 项来源需补查':'本轮各项来源均已返回'}</p><p class="quiet" style="margin-top:8px">最近发布 · ${info.at.slice(0,16).replace('T',' ')} 北京时间</p></section>`
 }
-function sidebar(){return poolBox()+graph()+coverageBox()}
+function sidebar(){
+ const ch=state.ch;
+ if(state.view==='feed'&&['pe','sec','listed'].includes(ch))return monthlyBox(ch==='pe'&&state.kind==='基金下投'?'invest':ch)+poolBox()+coverageBox();
+ return poolBox()+graph()+coverageBox()
+}
 function ranges(){
  const custom=state.range==='custom';
  return `<div class="period" role="group" aria-label="日期">${[['7','近7日'],['30','近30日'],['all','全部日期'],['custom',icon('cal')+(custom?esc(state.from.slice(5))+(state.to===state.from?'':' 至 '+esc(state.to.slice(5))):'')]].map(([k,t])=>`<button data-range="${k}" aria-label="${k==='custom'?'自选日期':t}" aria-pressed="${state.range===k}">${t}</button>`).join('')}</div>`
@@ -128,10 +191,10 @@ function chunks(a,size,draw){
 }
 function eventRow(e){
  const o=orgs[e.org],tagColor=e.tags.includes('deal')?'deal':o.kind;
- return `<article class="event"><div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(o.name)}</button>${o.code?'<span class="code">'+esc(o.code)+'</span>':''}${label(e.kind,tagColor)}</div>
+ return `<article class="event"><div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(o.name)}</button>${o.code||e.ticker?'<span class="code">'+esc(o.code||e.ticker)+'</span>':''}${label(e.kind,tagColor)}${o.stale?label('历史名单'):''}</div>
  <button class="headline" data-item="${esc(e.id)}">${esc(e.title)}</button>${e.body?'<p class="excerpt">'+esc(e.body)+'</p>':''}
  <div class="action"><span>${esc(e.source)}</span><i class="sep"></i><span>${esc(e.level)}</span>${e.dateType&&e.dateType!=='披露日'?'<i class="sep"></i><span>'+esc(e.dateType)+'</span>':''}${external(e.links[0][0],'原文'+icon('up'))}
- <button class="smalllink ml" data-item="${esc(e.id)}">详情${icon('right')}</button></div></div>${star('e:'+e.id)}</article>`
+ <button class="smalllink ml" data-item="${esc(e.id)}">${e.steps?'时间线 · '+e.steps:'详情'}${icon('right')}</button></div></div>${star('e:'+e.id)}</article>`
 }
 function timeline(rows){
  return chunks(rows,18,part=>{
@@ -159,14 +222,16 @@ async function feed(){
  const events=s.range==='7'?recent:await monthly('events',Object.keys(info.months).filter(m=>m>=from.slice(0,7)&&m<=to.slice(0,7)));
  const matched=events.filter(e=>e.date>=from&&e.date<=to&&(s.ch==='all'||e.tags.includes(s.ch)));
  const options=[...new Set(matched.map(e=>e.kind))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
- const rows=matched.filter(e=>(!s.kind||s.kind===e.kind)&&(!s.level||s.level===e.level)&&has([orgText(orgs[e.org]),e.kind,e.title,e.body,e.number,e.stage,e.source].join(' '),s.text));
+ const rows=matched.filter(e=>(!s.kind||s.kind===e.kind)&&(!s.level||s.level===e.level)&&has(searchable(e),s.text));
+ if(s.kind&&!options.includes(s.kind))options.unshift(s.kind);
  lastContent=rows;viewType='events';
  const levels=[...new Set(matched.map(e=>e.level))];
  const tip=s.range!=='all'&&!matched.length?'<div class="notice">这段时间没有收录该栏目动态。可查看<a href="#sources">来源覆盖</a>或切换日期。</div>':'';
  const clear=s.text?`<div class="notice">“${esc(s.text)}” 的检索结果　<button data-action="reset">清除</button></div>`:'';
  const fallback=!matched.length&&s.range!=='all';
  let list=rows.length?timeline(rows):empty(fallback?'这段时间暂无收录':'未找到匹配的动态',fallback?'可回看该频道其他日期的内容。':'试试名称、代码或其他日期。',fallback?'all':'reset');
- return plate(tablist(channels,s.ch)+`<div class="filter">${ranges()}${selection('kind',options,'业务类型',s.kind)}${selection('level',levels,'资料类型',s.level)}${resultCount(rows.length)}</div>`+tip+clear+orgSuggestions()+list)
+ const invest=s.kind==='基金下投'?'<div class="notice">仅统计明确披露投资或领投等动作的记录，按官网发布日归档。未披露具体基金的记录只归至机构品牌。<a href="#sources">覆盖说明</a></div>':'';
+ return plate(tablist(channels,s.ch)+quickLinks()+`<div class="filter">${ranges()}${selection('kind',options,'业务类型',s.kind)}${selection('level',levels,'资料类型',s.level)}${resultCount(rows.length)}</div>`+tip+invest+clear+orgSuggestions()+list)
 }
 function orgRow(k,o,n){
  return `<div class="org"><span class="tile ${o.kind}">${icon(o.kind)}</span><div class="eventmain"><button class="orgname" data-org="${esc(k)}">${esc(o.name)}</button><div class="quiet">${o.code?'<span class="code">'+esc(o.code)+'</span>':''}${label(o.stale?'历史档案':pools[o.kind]||o.scope,o.stale?'plain':o.kind)}<span>${esc(o.scope)}</span></div></div><button class="entries" data-org="${esc(k)}">${n?fmt(n)+' 条动态':'查看档案'}</button>${star('o:'+k)}</div>`
@@ -178,8 +243,8 @@ async function directory(){
  const isSaved=state.view==='saved';
  const map={all:'全部机构',...pools};
  const pool=orgHits().filter(([k,o])=>state.ch==='all'||o.kind===state.ch);
- const scopes=Object.fromEntries([['week','近7日有动态'],['funds','在册与关联私募'],...[...new Set(pool.map(([k,o])=>o.scope))].sort().map(x=>[x,x])]);
- const filtered=pool.filter(([k,o])=>!state.scope||(state.scope==='week'?recent.some(x=>x.org===k):state.scope==='funds'?['sec','pe'].includes(o.kind)&&!o.stale:state.scope===o.scope)).filter(([k,o])=>!isSaved||marks.includes('o:'+k));
+ const scopes=Object.fromEntries([['active','现行观察池'],['week','近7日有动态'],...(['all','sec','pe'].includes(state.ch)?[['funds','在册与关联私募']]:[]),...[...new Set(pool.map(([k,o])=>o.scope))].sort().map(x=>[x,x])]);
+ const filtered=pool.filter(([k,o])=>!state.scope||(state.scope==='active'?!o.stale:state.scope==='week'?recent.some(x=>x.org===k):state.scope==='funds'?['sec','pe'].includes(o.kind)&&!o.stale:state.scope===o.scope)).filter(([k,o])=>!isSaved||marks.includes('o:'+k));
  const keys=filtered.sort(([a,x],[b,y])=>(!!x.stale-!!y.stale)||(latest[b]||'').localeCompare(latest[a]||'')||(x.code||x.name).localeCompare(y.code||y.name,'zh-CN'));
  const selected=events.filter(e=>marks.includes('e:'+e.id)||marks.includes('o:'+e.org)).filter(e=>(state.ch==='all'||e.tags.includes(state.ch))&&has(orgText(orgs[e.org])+e.title+e.body,state.text));
  const list=isSaved?keys.map(([k,o])=>orgRow(k,o,count[k])).join(''):chunks(keys,25,items=>items.map(([k,o])=>orgRow(k,o,count[k])).join(''));
@@ -206,14 +271,20 @@ function archiveBox(){
 }
 async function historyPage(){
  const legacy=state.level==='v1';
- const tab=tablist({all:'按月回看',v1:'V1 日报原件'},legacy?'v1':'all','hist');
+ const tab=tablist({all:'按月回看',year:'月度统计',v1:'V1 日报原件'},legacy?'v1':state.level==='year'?'year':'all','hist');
+ if(state.level==='year'){
+  viewType='year';lastContent=[];
+  const years=[...new Set(Object.keys(info.months).map(m=>m.slice(0,4)))];
+  const chooser=years.length>1?selection('month',years,'选择年份',state.month):'';
+  return plate(tab+chooser+yearly(),archiveBox()+coverageBox())
+ }
  const m=state.month||(!legacy?Object.keys(info.months)[0]:'');
  let rows,rendered;
  if(legacy){
   rows=(await load('editions')).filter(([d,t])=>(!m||d.startsWith(m))&&has(t+d,state.text));
   rendered=chunks(rows,24,items=>items.map(([d,t,u])=>`<div class="edition"><span class="quiet">${d}</span><span class="eventmain">${esc(t)}</span>${external(u,'阅读'+icon('up'),'smalllink')}</div>`).join(''))
  }else{
-  rows=(await monthly('events',m==='all'?Object.keys(info.months):[m].filter(x=>Object.hasOwn(info.months,x)))).filter(e=>has(orgText(orgs[e.org])+e.title+(e.body||''),state.text));
+  rows=(await monthly('events',m==='all'?Object.keys(info.months):[m].filter(x=>Object.hasOwn(info.months,x)))).filter(e=>has(searchable(e),state.text));
   rendered=timeline(rows)
  }
  lastContent=rows;viewType=legacy?'v1':'events';
@@ -221,11 +292,54 @@ async function historyPage(){
  const select=selection('month',opts,'全部月份',m);
  return plate(tab+`<div class="filter">${select}${resultCount(rows.length)}</div>`+(rendered||empty('该月没有匹配记录','请选择其他月份。')),archiveBox()+coverageBox())
 }
+function schedule(rows){
+ const planned=rows.flatMap(e=>(e.dates||[]).map(([d,t])=>({d,t,e}))).filter(x=>x.d>=info.today).sort((a,b)=>a.d.localeCompare(b.d));
+ if(!planned.length)return '';
+ return `<section class="card sidecard"><div class="panel-title"><h2>公告日程</h2>${icon('cal')}</div>${planned.slice(0,6).map(({d,t,e})=>`<button data-item="${esc(e.id)}" class="agenda"><time>${d}</time><b>${esc(orgs[e.org].name)}</b>${esc(t)}</button>`).join('')}<p class="quiet">以公告所列安排为准，计划日期不代表已实施。</p></section>`
+}
+function trackCard(group){
+ const e=group[0],oldest=group.at(-1);
+ const stage=e.stage&&e.stage.length<=15?e.stage:e.kind;
+ const method=group.find(x=>x.method)?.method;
+ const where=orgs[e.org].code||e.ticker||'';
+ const latestDate=e.date===oldest.date?e.date:oldest.date+' 至 '+e.date;
+ return `<article class="track"><div class="meta">${label(stage,/终止|退回/.test(stage)?'state':'listed')}${method?label(method,'deal'):''}<span class="code">${esc(where)}</span><span class="quiet ml">${latestDate}</span></div>
+ <button class="headline" data-item="${esc(e.id)}">${esc(titleOf(e))}</button>
+ <p>${esc(e.title)}</p>
+ <div class="trackfoot"><div class="markers" aria-hidden="true">${group.slice(0,10).map(()=>'<i></i>').join('')}</div><button class="smalllink ml" data-item="${esc(e.id)}">${group.length>1?'查看 '+group.length+' 条进展':'查看公开披露'}${icon('right')}</button></div></article>`
+}
+async function tracksPage(){
+ const all=await monthly();
+ const map=new Map();
+ for(const e of all){
+  if(!e.story||!(e.steps||e.method||e.ticker||e.tags.includes('deal')&&e.level==='原文核读'))continue;
+  if(!map.has(e.story))map.set(e.story,[]);
+  map.get(e.story).push(e);
+ }
+ const groups=[...map.values()];
+ const opts={any:'全部事项',deal:'并购重组',shares:'股份支付',bid:'招采产权',pe:'私募动态',closed:'已终止'};
+ const selected=groups.filter(g=>{
+  if(state.text&&!g.some(e=>has(searchable(e),state.text)))return false;
+  switch(state.scope){
+   case 'deal':return g.some(e=>e.tags.includes('deal')&&e.kind!=='产权交易');
+   case 'shares':return g.some(e=>/股份/.test(e.method||''));
+   case 'bid':return g.some(e=>e.tags.includes('tender')||e.kind==='产权交易');
+   case 'pe':return g.some(e=>e.tags.includes('sec')||e.tags.includes('pe'));
+   case 'closed':return /终止/.test(g[0].stage||'');
+   default:return true;
+  }
+ });
+ lastContent=selected.flat();viewType='events';
+ const list=selected.length?chunks(selected,12,items=>items.map(trackCard).join('')):empty('未找到符合条件的事项','可搜索机构、标的企业或股票代码。');
+ return plate(tablist(opts,state.scope||'any','track')+`<div class="filter trackfilter"><b>${selected.length} 项业务</b><span class="muted">按最近披露排序</span><span class="ml">${exportButton()}</span></div>`+list,schedule(all)+'<section class="card sidecard"><h2>归并口径</h2><p class="muted" style="margin-top:12px">同一标的、同一笔交易或同一申请按时间串联。单次披露的重点项目也在这里保留。阶段只反映所列来源的披露时点。</p></section>'+coverageBox())
+}
 function sourcePage(){
  const all=info.reports,failed=all.filter(x=>x.done<x.total);
  const intro=`<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
+ <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按机构发布日整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
+ <p>“正文摘录”是按证券代码匹配的原文片段，页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
  <div class="row" style="gap:16px;flex-wrap:wrap">${external(repo+'/actions/workflows/publish.yml','维护者更新入口'+icon('up'),'smalllink')}${external(repo,'项目说明'+icon('up'),'smalllink')}</div></div>`;
  return intro+'<div class="coverage">'+[...all].sort((a,b)=>Number(b.done<b.total)-Number(a.done<a.total)).map(x=>{
   const partial=x.done<x.total;
@@ -233,9 +347,9 @@ function sourcePage(){
   return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status,partial?'deal':'listed')}</div><p>${esc(x.note)}</p>${x.missing?.length?'<details><summary>查看待核档案</summary>'+x.missing.map(k=>orgs[k]?`<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>`:esc(k)).join('<br>')+'</details>':''}<div class="foot"><span class="quiet">${x.time.slice(0,16).replace('T',' ')} 北京时间</span>${external(x.url,'来源入口'+icon('up'),'smalllink')}</div></section>`
  }).join('')+'</div>'
 }
-function facts(rows){return '<dl class="facts">'+rows.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'}
+function facts(rows){return rows.some(x=>x[1])?'<dl class="facts">'+rows.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>':''}
 function line(rows,active=''){
- return '<div class="storyline">'+rows.map(e=>`<button data-item="${esc(e.id)}" class="${active===e.id?'current':''}"><small>${e.date}　${esc(e.kind)}</small>${esc(e.title)}</button>`).join('')+'</div>'
+ return '<div class="storyline">'+rows.map(e=>`<button data-item="${esc(e.id)}" class="${active===e.id?'current':''}"><small>${e.date}　${esc(e.stage&&e.stage.length<=20?e.stage:e.kind)}</small>${esc(e.title)}</button>`).join('')+'</div>'
 }
 function citation(url,title,more){
  return external(url,icon('article')+'<div class="eventmain">'+esc(title)+'<span>'+esc(more)+'</span></div>'+icon('up'),'source-link')
@@ -246,7 +360,7 @@ function modalTop(title,more=''){
 function itemPage(e,events){
  const o=orgs[e.org];
  const same=events.filter(r=>r.org===e.org&&r.id!==e.id);
- const story=e.story?events.filter(r=>r.story===e.story&&r.org===e.org):[];
+ const story=e.story?events.filter(r=>r.story===e.story):[];
  const related=same.filter(r=>!story.includes(r));
  let levels={'公告标题':'仅按披露原题筛选，尚未核读正文。','正文摘录':'自动摘取的原文片段，需结合完整公告阅读。','历史目录':'历史目录，仅保留标题与来源。','官方目录':'官方栏目中可见的标题，详情以原文为准。'};
  return modalTop('动态详情',star('e:'+e.id))+`<div class="details"><div class="meta"><button class="orgname" data-org="${esc(e.org)}">${esc(o.name)}</button><span class="code">${esc(o.code||'')}</span>${label(e.kind,e.tags.includes('deal')?'deal':o.kind)}</div>
@@ -254,10 +368,10 @@ function itemPage(e,events){
  <div class="row muted">${esc(e.dateType||'资料日期')} · ${e.date}　${esc(e.level)}</div>
  ${e.body?'<p class="excerpt" style="margin-top:14px">'+esc(e.body)+'</p>':''}
  ${levels[e.level]?'<p class="muted" style="margin-top:12px">'+levels[e.level]+'</p>':''}
- ${e.stage||e.number?facts([['披露阶段',e.stage],['产品编号',e.number]]):''}
+ ${facts([['关联事项',namedStory(e)],['证券代码',e.ticker],['披露阶段',e.stage],['交易方式',e.method],['产品编号',e.number],...(e.dates||[]).map(([d,t])=>[d,t])])}
+ ${story.length>1?'<div class="label">'+icon('circle')+'同一事项进展 · '+story.length+' 条</div>'+line(story,e.id):''}
  <div class="label">${icon('article')}原始资料</div>
  ${e.links.map(([u,t,p])=>citation(u,t||e.title,[new URL(u).hostname,p].filter(Boolean).join(' · '))).join('')}
- ${story.length>1?'<div class="label">'+icon('circle')+'同一事项进展</div>'+line(story,e.id):''}
  ${related.length?'<div class="label">'+icon('circle')+'该主体其他动态</div>'+line(related.slice(0,6)):''}
  <button class="btn" data-org="${esc(e.org)}">查看主体档案${icon('right')}</button></div>`
 }
@@ -272,8 +386,8 @@ function profilePage(key,events){
  return modalTop(title)+`<div class="details"><div class="row">${label(pools[o.kind]||'专题',o.kind)}<span class="code">${esc(code)}</span></div><h2 id="dialog-title">${esc(o.name)}</h2>
  ${o.full?'<p class="muted">'+esc(o.full)+'</p>':''}<div class="row" style="margin-top:16px">${star('o:'+key,true)}${o.kind==='listed'?'<button data-find-docs="'+esc(key)+'" class="btn">全部公告'+icon('right')+'</button>':''}</div>
  ${facts([['收录口径',o.scope],['名称索引',o.alias],['资料时点',o.asof],['登记时间',o.registered],['收录动态',items.length+' 条'],['产品备案',products.length?'自 2026 年起收录 '+products.length+' 条':''],['详情核对',o.detailAsOf]])}
- ${o.stale?'<p class="muted">历史名录留存，本轮未确认符合当前区域口径，未计入现行机构数。原公示链接可能已失效。</p>':''}
- ${o.src?citation(o.src,o.kind==='sec'||o.kind==='pe'?'中基协管理人公示':o.kind==='ipo'?'后备名录或项目资料':'主体资料入口',new URL(o.src).hostname):''}
+ ${o.stale?'<p class="muted">历史名录留存，未计入现行机构数。'+esc(o.note||'本轮未确认符合当前区域口径。')+'</p>':''}
+ ${o.note?.includes('404')?citation('https://gs.amac.org.cn/amac-infodisc/res/pof/manager/index.html','协会管理人公示检索','可按登记编号 '+o.code+' 核对'):o.src?citation(o.src,o.kind==='sec'||o.kind==='pe'?'中基协管理人公示':o.kind==='ipo'?'后备名录或项目资料':'主体资料入口',new URL(o.src).hostname):''}
  ${app?'<div class="label">最近一次变更申请</div>'+facts([['提交时间',app.submitted],['申请事项',app.what],['公示状态',app.state],['首次查见',app.seen]])+'<p class="quiet">以本次公示为准，不推断生效时间。</p>':''}
  ${fd.length?'<div class="label">备案月历</div>'+fd.map(([k,rows])=>'<details><summary style="cursor:pointer;padding:5px 0">'+k+'　'+rows.length+' 条</summary>'+line(rows)+'</details>').join(''):''}
  <div class="label">${icon('circle')}全部动态</div>
@@ -301,6 +415,11 @@ function openEntry(key,id,back=false){
  if(back)savedFocus=null;
  history.replaceState(null,'',target({[key]:id,page:state.page}));state=route();details()
 }
+function refreshPlaceholder(){
+ const small=innerWidth<=680||innerWidth>=781&&innerWidth<1100;
+ $('#search').placeholder=state?.view==='docs'?(small?'查公告、代码':'检索标题、代码、公告编号'):(small?'查机构、代码':'查机构、代码、事项');
+}
+window.addEventListener('resize',refreshPlaceholder);
 async function render(scroll=true){
  if(!info||!orgs||!recent)return;
  const id=++serial;
@@ -311,14 +430,15 @@ async function render(scroll=true){
  if(scroll)window.scrollTo(0,0);
  if(!state.detail&&!state.org)savedFocus=null;
  document.title=name+' · 机构业务动态 · 陕西';
- $('#nav').innerHTML=Object.entries(sections).map(([k,t])=>'<a href="#'+k+'" '+(v===k?'aria-current="page"':'')+'>'+t+'</a>').join('');
+ $('#nav').innerHTML=Object.entries(sections).map(([k,t])=>'<a href="#'+k+'" aria-label="'+t+'" '+(v===k?'aria-current="page"':'')+'><span>'+t+'</span><small>'+shortNames[k]+'</small></a>').join('');
  $('#marks').setAttribute('aria-pressed',v==='saved');
  $('#search').value=state.text;
- $('#search').placeholder=v==='docs'?'检索标题、代码、公告编号':(innerWidth<=600?'查机构、代码':'查机构、代码、事项');
+ refreshPlaceholder();
  const count=info.stats;
  const titles={orgs:['机构名录','上市公司、私募管理人、国企平台和后备企业。点击机构可查历史动态及来源。'],
  docs:['公告原文','收录 '+fmt(count.docs)+' 份沪、深、北、港披露，保留原始标题。目录收录不代表已核读正文。'],
- history:['历史回看','按月份查看已收录的动态，也可打开早期日报原件或旧版站点。'],
+ tracks:['业务时间线','按交易标的和事项追踪进展，点开任一项目可查各次披露、关键日期与出处。'],
+ history:['历史回看','从 2026 年 1 月 1 日起按月查阅，早期日报原件和旧版站点单独留存。'],
  sources:['数据来源','本次发布于 '+info.at.slice(0,16).replace('T',' ')+'（北京时间）。未成功读取的来源单独列出。'],
  saved:['我的关注','在此回看已标星的事项和所关注机构的动态。仅保存在当前浏览器。']};
  const banner=$('#banner');
@@ -330,7 +450,7 @@ async function render(scroll=true){
  const screen=$('#screen');
  if(v!==before?.view)screen.innerHTML=busy();
  try{
-  const html=await ({feed,history:historyPage,docs:documents,orgs:directory,saved:directory,sources:sourcePage})[v]();
+  const html=await ({feed,tracks:tracksPage,history:historyPage,docs:documents,orgs:directory,saved:directory,sources:sourcePage})[v]();
   if(id!==serial)return;
   const offset=$('.tabs',screen)?.scrollLeft||0;
   screen.innerHTML=html;
@@ -351,7 +471,7 @@ async function render(scroll=true){
 }
 function download(){
  let data;
- if(viewType==='events')data=[['日期','日期口径','主体','代码','类型','标题','摘要','资料类型','原文链接'],...lastContent.map(r=>[r.date,r.dateType||'资料日期',orgs[r.org].name,orgs[r.org].code,r.kind,r.title,r.body,r.level,r.links[0][0]])];
+ if(viewType==='events')data=[['日期','日期口径','主体','代码','类型','标题','摘要','资料类型','原文链接','基金编号','关联事项','交易方式','披露阶段','公告日程'],...lastContent.map(r=>[r.date,r.dateType||'资料日期',orgs[r.org].name,orgs[r.org].code||r.ticker,r.kind,r.title,r.body,r.level,r.links[0][0],r.number,namedStory(r),r.method,r.stage,(r.dates||[]).map(d=>d.join(' ')).join(' / ')])];
  if(viewType==='orgs')data=[['名称','代码','类型','收录口径','动态来源'],...lastContent.map(([k,r])=>[r.name,r.code,pools[r.kind],r.scope,r.src])];
  if(viewType==='v1')data=[['日期','标题','原文链接'],...lastContent];
  if(viewType==='docs')data=[['日期','公司','证券代码','公告标题','原文链接'],...lastContent.map(([i,k,d,t,u])=>[d,orgs[k].name,k,t,u])];
@@ -394,12 +514,14 @@ document.addEventListener('click',async ev=>{
   if(b.go==='funds')return goto({view:'orgs',scope:'funds'},true);
   return goto({view:b.go,range:b.go==='docs'?'all':'7'},true)
  }
- if(b.pool)return goto({view:'orgs',ch:b.pool},true);
+ if(b.pool)return goto({view:'orgs',ch:b.pool,scope:'active'},true);
+ if(b.metric)return jumpTo(b.metric,b.month);
+ if(b.track)return goto({scope:b.track==='any'?'':b.track},false,false,false);
  if(b.ch){
   const showLatest=['tender','ipo','state','deal'].includes(b.ch)&&state.range==='7'&&!recent.some(x=>x.tags.includes(b.ch));
   return goto({ch:b.ch,kind:'',scope:'',level:'',range:showLatest?'all':state.range},false,false,false)
  }
- if(b.hist)return goto({level:b.hist==='v1'?'v1':'',month:''});
+ if(b.hist)return goto({level:b.hist==='all'?'':b.hist,month:'',text:''});
  if(b.range){
   if(b.range==='custom')return datePicker();
   return goto({range:b.range,from:'',to:'',kind:'',level:''},false,false,false)
@@ -434,7 +556,8 @@ function submitSearch(){
  const opts={view:v,text};
  if(v==='feed'||v==='docs'){opts.range=text?'all':'7';opts.ch='all';opts.kind='';opts.level='';opts.scope=''}
  if(v==='orgs'||v==='saved'){opts.ch='all';opts.scope=''}
- if(v==='history'&&!state.level)opts.month='all';
+ if(v==='history'&&state.level!=='v1'){opts.month='all';opts.level=''}
+ if(v==='tracks')opts.scope='';
  goto(opts,false,true)
 }
 $('#search').addEventListener('input',e=>{clearTimeout(debounce);if(!e.isComposing)debounce=setTimeout(submitSearch,220)});
