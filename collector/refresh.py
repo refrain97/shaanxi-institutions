@@ -10,6 +10,9 @@ def one(module):
     name = module.__name__.split(".")[-1]
     try:
         module.run()
+    except (NameError, AttributeError, ImportError):
+        # Broken integration must never be reported as one offline public source.
+        raise
     except Exception as exc:
         print("本轮保留旧资料", name, brief(exc), flush=True)
         source = {
@@ -41,6 +44,11 @@ def run():
     # If both critical public feeds are unavailable, do not advance the site date.
     listed_data = read(WORK / "listed.json")
     fund_data = read(WORK / "funds.json")
+    region_data = read(WORK / "regional.json")
+    expected = {name for name, _, _ in regional.public_sections()}
+    check(
+        expected == {r["name"] for r in region_data["reports"]}, "区域来源状态未逐项生成，保留上次发布"
+    )
     check(
         len(listed_data.get("good", {})) > 0 or len(fund_data.get("good", {})) > 0,
         "核心来源均不可用，停止发布",

@@ -2,9 +2,11 @@
 
 import unittest
 from copy import deepcopy
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from collector import local_funds as local
+from collector import refresh, regional
 from collector.base import DATA, month_rows, previous, read
 from collector.build import dedup, source_history
 from collector.portfolio import check_anchor
@@ -13,6 +15,35 @@ from collector.topics import classify
 
 
 class PublicSources(unittest.TestCase):
+    def test_regional_registration_and_dispatch(self):
+        sections = regional.public_sections()
+        names = [k for k, _, _ in sections]
+        self.assertEqual(len(set(names)), len(sections))
+        self.assertGreaterEqual(len(sections), 28)
+        self.assertTrue(all(url.startswith("https://") and callable(fn) for _, url, fn in sections))
+        self.assertTrue(
+            {"中基协 · 陕西关联备案", "中基协 · 券商私募子公司", "省政府投资引导基金"} <= set(names)
+        )
+        with (
+            patch.object(
+                regional,
+                "public_sections",
+                return_value=[(k, u, lambda: ([], {}, "测试来源")) for k, u, _ in sections],
+            ),
+            patch.object(regional, "write") as out,
+        ):
+            regional.run()
+        value = out.call_args.args[1]
+        self.assertEqual([r["name"] for r in value["reports"]], names)
+        self.assertTrue(all(r["done"] == 1 for r in value["reports"]))
+
+    def test_refresh_does_not_hide_programming_errors(self):
+        def broken():
+            raise AttributeError("source missing")
+
+        with self.assertRaises(AttributeError):
+            refresh.one(SimpleNamespace(__name__="regional", run=broken))
+
     def test_location(self):
         yes = [
             "陕西科技股权投资合伙企业（有限合伙）",

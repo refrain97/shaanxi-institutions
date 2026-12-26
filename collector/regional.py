@@ -28,6 +28,7 @@ from .base import (
     status,
     write,
 )
+from .funds import FUND
 
 SEEDS = read(ROOT / "collector/baseline.json")
 SSE = "https://www.sse.com.cn/listing/renewal/ipo/"
@@ -414,7 +415,7 @@ def tender():
     return list(records.values()), {}, "按承销、融资顾问、资产证券化、上市辅导各取最新 50 条。"
 
 
-def run():
+def initial_orgs():
     orgs = {}
     for n, area, link in SEEDS["state"]:
         orgs[eid(n)] = dict(name=n, kind="state", scope=area, asof="2026-07-28", src=link)
@@ -451,6 +452,10 @@ def run():
     orgs["casstar"] = dict(
         kind="source", name="中科创星", scope="陕西关联创投品牌", src=investments.STARS
     )
+    return orgs
+
+
+def public_sections():
     tasks = [
         ("上交所 · IPO", SSE, lambda: ipo_new("上交所")),
         ("深交所 · IPO", SZSE, lambda: ipo_new("深交所")),
@@ -465,10 +470,16 @@ def run():
         ("西工大 · 成果转化企业", university.SOURCE, university.collect),
         (associated.TOPIC, CNINFO, associated.scan),
         ("中基协 · 券商私募子公司", local_funds.SUB + "index.html", local_funds.brokers),
-        ("中基协 · 陕西关联备案", local_funds.FUND + "index.html", local_funds.regional),
+        ("中基协 · 陕西关联备案", FUND + "index.html", local_funds.regional),
     ]
     for k, (name, u) in NEWS.items():
         tasks.append((k, u, lambda k=k, u=u: state(k, u)))
+    return tasks
+
+
+def run():
+    orgs = initial_orgs()
+    tasks = public_sections()
     reports = []
     events = []
     with ThreadPoolExecutor(5) as pool:
@@ -498,6 +509,8 @@ def run():
                         e.setdefault("tags", []).append("state")
                 events += items
                 reports.append(status(k, u, 1, 1, note, count=len(items)))
+            except (NameError, ImportError):
+                raise
             except Exception as e:
                 reports.append(status(k, u, 0, 1, "未取得有效结果，沿用已有记录。" + brief(e)))
             print(k, reports[-1]["done"], reports[-1].get("count"), reports[-1]["note"][:45], flush=True)
