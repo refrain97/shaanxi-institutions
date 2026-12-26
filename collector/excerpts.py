@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from .base import ROOT, TODAY, WORK, grab, month_rows, read, shift, write
+from .dividends import dividend_info
 from .topics import classify
 
 PATTERNS = {
@@ -81,9 +82,13 @@ def pdf_pages(payload):
 
 def probe(sid, org, date, title, url):
     kind = classify(title)
-    if kind not in PATTERNS or not url.startswith("https://static.cninfo.com.cn/finalpage/"):
+    if (kind not in PATTERNS and kind != "权益分派") or not url.startswith(
+        "https://static.cninfo.com.cn/finalpage/"
+    ):
         return
     payload = grab(url, limit=6_000_000, timeout=(6, 12), tries=1)
+    if kind == "权益分派":
+        return dividend_info(pdf_pages(payload), org, date, title, url)
     if not payload.startswith(b"%PDF-"):
         return
     r = subprocess.run(
@@ -114,7 +119,7 @@ def run():
             and r[2] >= shift(TODAY, -6)
             and r[4].lower() not in used
             and r[0].startswith("c")
-            and classify(r[3]) in PATTERNS
+            and (classify(r[3]) in PATTERNS or classify(r[3]) == "权益分派")
         ],
         key=lambda r: r[2],
         reverse=True,

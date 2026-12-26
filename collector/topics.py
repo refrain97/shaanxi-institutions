@@ -46,6 +46,39 @@ SUPPORT = re.compile(
 )
 
 
+def report_period(title):
+    """Return an explicit reporting year and period, without using the filing date."""
+    text = re.sub(r"[\s_]", "", title)
+    text = text.translate(str.maketrans("〇零一二三四五六七八九", "00123456789"))
+    quarter = re.search(
+        r"(20\d\d)(?:年度?)?第?([13])季度报告(?:全文)?(?:[（(](?:更新后|更正后|修订[版稿后]|修正[版稿]|更正版)[)）])?$",
+        text,
+    )
+    if quarter:
+        return quarter[1], ("第一季度" if quarter[2] == "1" else "第三季度")
+    main = re.search(
+        r"(20\d\d)年?(半年度|年度)(?:报告|報告)(?:全文)?"
+        r"(?:[（(](?:更新后|更正后|修订[版稿后]|修正[版稿]|更正版)[)）]|20\d\d[.]\d\d[.]\d\d)?$",
+        text,
+    )
+    if main:
+        return main[1], main[2]
+    midterm = re.fullmatch(r"(20\d\d)年?中期报告", text)
+    if midterm:
+        return midterm[1], "半年度"
+    # In some Hong Kong titles the financial year is printed after the title.
+    hk = re.fullmatch(
+        r"(?:截至)?(20\d\d)(?:年(?:度?(?:[0-9十]+月[0-9十]+日止(?:6個月|年度)?(?:之|的)?)?)?)?"
+        r"(?:初步|未經審核)?(中期|終期|全年|年度|年報)(?:業績)?(?:報告|公告|公佈)?",
+        text,
+    )
+    if hk and re.search("年報|業績|報告", text):
+        return hk[1], ("半年度" if hk[2] == "中期" else "年度")
+    reverse = re.fullmatch(r"(年報|中期報告)(20\d\d)", text)
+    if reverse:
+        return reverse[2], ("半年度" if reverse[1] == "中期報告" else "年度")
+
+
 def operating(title):
     """Titles of operational events, with forecasts separate from actual reports."""
     if re.search(
@@ -57,10 +90,9 @@ def operating(title):
         return "业绩预告"
     if "业绩快报" in title:
         return "业绩快报"
-    if re.search(
-        r"(?:20\d\d(?:年)?(?:半年度|年度|中期|第[一三13]季度)(?:报告|報告)|20\d\d年報)(?:[（(](?:更新后|更正后|修订(?:版|稿|后)|修正(?:版|稿)|更正版)[)）])?$",
-        title,
-    ):
+    if report_period(title):
+        return "业绩公告" if re.search("業績(?:公告|公佈)?$", title) else "定期报告"
+    if re.fullmatch(r"[\u4e00-\u9fff]{2,20}第[一三]季度报告", title):
         return "定期报告"
     if re.search(
         "权益分派实施|分红派息实施|派发.{0,12}股息|分派.{0,8}股息|派付.{0,14}股息|利润分配实施", title

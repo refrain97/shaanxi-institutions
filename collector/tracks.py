@@ -4,6 +4,7 @@ import re
 
 from .base import ROOT, START, check, read
 from .procurement import license_timeline
+from .topics import report_period
 
 MERGER = "西安饮食 · 家和置业与泰晤士"
 METHOD = {"建设机械 · 蒲洁能化": "股份及现金", "天地源 · 房地产开发业务": "现金"}
@@ -74,6 +75,7 @@ PERIOD = re.compile(
 PERIOD_TYPES = {
     "业绩预告": "业绩",
     "业绩快报": "业绩",
+    "业绩公告": "业绩",
     "定期报告": "业绩",
     "分红方案": "分红",
     "权益分派": "分红",
@@ -95,7 +97,8 @@ def period_story(row, org):
     title = re.sub(r"\s+", "", row["title"])
     if re.search("子公司|参股|所投资|重要联营|拟收购|标的公司|参股企业", title):
         return
-    matches = PERIOD.findall(title)
+    report = report_period(title) if row["kind"] in ("定期报告", "业绩公告") else None
+    matches = [report] if report else PERIOD.findall(title)
     if len(matches) != 1:
         return
     year, period = matches[0]

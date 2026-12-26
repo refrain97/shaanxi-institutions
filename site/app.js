@@ -247,10 +247,15 @@ const sublink = (txt, go) => `<a class="smalllink" href="#${go}">${txt}${icon('r
 function load(file) {
   if (cache.has(file)) return cache.get(file);
   let url = 'data/' + file + '.json' + (file === 'index' ? '' : '?v=' + encodeURIComponent(info.at));
-  const p = fetch(url, { cache: file === 'index' ? 'no-cache' : 'default' })
-    .then((r) => {
-      if (!r.ok) throw Error('未读到 ' + file);
-      return r.json();
+  const read = async (retry = false) => {
+    const r = await fetch(url, { cache: retry || file === 'index' ? 'no-cache' : 'default' });
+    if (!r.ok) throw Error('未读到 ' + file);
+    return r.json();
+  };
+  const p = read()
+    .catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      return read(true);
     })
     .catch((e) => {
       cache.delete(file);
@@ -539,7 +544,9 @@ function orgRow(k, o, n) {
   return `<div class="org"><span class="tile ${o.kind}">${icon(o.kind)}</span><div class="eventmain"><button class="orgname" data-org="${esc(k)}">${esc(o.name)}</button><div class="quiet">${o.code ? '<span class="code">' + esc(o.code) + '</span>' : ''}${label(o.stale ? '历史档案' : pools[o.kind] || o.scope, o.stale ? 'plain' : o.kind)}<span>${esc(o.scope)}</span></div></div><button class="entries" data-org="${esc(k)}">${n ? fmt(n) + ' 条动态' : '查看档案'}</button>${star('o:' + k)}</div>`;
 }
 async function directory() {
+  const reading = serial;
   const events = await monthly();
+  if (reading !== serial) return '';
   const count = {},
     latest = {};
   for (const e of events) {
@@ -577,12 +584,8 @@ async function directory() {
       (x.code || x.name).localeCompare(y.code || y.name, 'zh-CN'),
   );
   const selected = events
-    .filter((e) => marks.includes('e:' + e.id) || marks.includes('o:' + e.org))
-    .filter(
-      (e) =>
-        (state.ch === 'all' || e.tags.includes(state.ch)) &&
-        has(orgText(orgs[e.org]) + e.title + e.body, state.text),
-    );
+    .filter((e) => marks.includes('e:' + e.id) || actors(e).some((k) => marks.includes('o:' + k)))
+    .filter((e) => (state.ch === 'all' || e.tags.includes(state.ch)) && has(searchable(e), state.text));
   const list = isSaved
     ? keys.map(([k, o]) => orgRow(k, o, count[k])).join('')
     : chunks(keys, 25, (items) => items.map(([k, o]) => orgRow(k, o, count[k])).join(''));
@@ -611,11 +614,13 @@ async function directory() {
   );
 }
 async function documents() {
+  const reading = serial;
   const [from, to] = bounds();
   const docs = await monthly(
     'docs',
     Object.keys(info.months).filter((m) => m >= from.slice(0, 7) && m <= to.slice(0, 7)),
   );
+  if (reading !== serial) return '';
   const markets = { SH: '上交所', SZ: '深交所', BJ: '北交所', HK: '港交所' };
   const rows = docs.filter(
     ([i, k, d, t]) =>
@@ -663,6 +668,7 @@ function archiveBox() {
   );
 }
 async function historyPage() {
+  const reading = serial;
   const legacy = state.level === 'v1';
   const tab = tablist(
     { all: '按月回看', year: '月度统计', v1: 'V1 日报原件' },
@@ -699,6 +705,7 @@ async function historyPage() {
     ).filter((e) => has(searchable(e), state.text));
     rendered = timeline(rows);
   }
+  if (reading !== serial) return '';
   lastContent = rows;
   viewType = legacy ? 'v1' : 'events';
   const opts = Object.fromEntries(months().filter(([v]) => !legacy || v <= '2026-07'));
@@ -710,13 +717,67 @@ async function historyPage() {
     archiveBox() + coverageBox(),
   );
 }
+function calendarView(all, opts) {
+  const events = all.filter((e) => e.dates?.length && has(searchable(e), state.text));
+  const days = events.flatMap((e) => e.dates.map(([d, t]) => ({ d, t, e })));
+  const months = [...new Set(days.map((x) => x.d.slice(0, 7)))].sort().reverse();
+  const options = Object.fromEntries([
+    ['future', '从发布日起'],
+    ['past', '已过日期'],
+    ...months.map((m) => [m, m.slice(0, 4) + ' 年 ' + Number(m.slice(5)) + ' 月']),
+  ]);
+  const rows = days
+    .filter((x) => {
+      if (!state.month || state.month === 'all') return true;
+      if (state.month === 'future') return x.d >= info.today;
+      if (state.month === 'past') return x.d < info.today;
+      return x.d.startsWith(state.month + '-');
+    })
+    .sort((a, b) => {
+      const fa = a.d >= info.today,
+        fb = b.d >= info.today;
+      if (fa !== fb) return Number(fb) - Number(fa);
+      return fa || months.includes(state.month) ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d);
+    });
+  const merged = new Map();
+  for (const row of rows) {
+    const k = row.d + ':' + row.e.id;
+    if (merged.has(k)) merged.get(k).t += '、' + row.t;
+    else merged.set(k, { ...row });
+  }
+  const list = [...merged.values()];
+  lastContent = rows;
+  viewType = 'calendar';
+  const draw = (items) =>
+    items
+      .map(
+        ({ e, d, t }) => `<article class="calendar-row">
+    <time datetime="${d}"><b>${d.slice(5)}</b><small>${d.slice(0, 4)} · ${weekday(d)}</small></time>
+    <div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(orgs[e.org].name)}</button>
+    ${d >= info.today ? label(d === info.today ? '发布当日' : '后续安排', 'listed') : ''}</div>
+    <button class="headline" data-item="${esc(e.id)}">${esc(t)}</button>
+    <p class="quiet">${esc(e.title)}</p>
+    <div class="action"><span>披露于 ${e.date}</span>${external(e.links[0][0], '原文' + icon('up'))}
+    <button data-item="${esc(e.id)}" class="ml smalllink">查看详情${icon('right')}</button></div></div></article>`,
+      )
+      .join('');
+  const side = `<section class="card sidecard"><h2>日程说明</h2><p class="muted" style="margin-top:12px">仅收录公告明确列出的日期。日程可能变动，实际进展以更新公告为准。股权登记、除权除息和现金红利发放分别记录。</p><p class="quiet" style="margin-top:12px">同一公告在同一天的安排合并展示，导出时逐项列出。全部日期优先展示后续安排。</p></section>`;
+  return plate(
+    tablist(opts, 'calendar', 'track') +
+      `<div class="filter">${selection('month', options, '全部日期', state.month)}<span class="total">${list.length} 条日程</span>${exportButton()}</div>` +
+      (list.length
+        ? chunks(list, 18, draw)
+        : empty('本次未收录匹配日程', '试试公司简称或换一个月份。', 'calendar-reset')),
+    side + coverageBox(),
+  );
+}
 function schedule(rows) {
   const planned = rows
     .flatMap((e) => (e.dates || []).map(([d, t]) => ({ d, t, e })))
     .filter((x) => x.d >= info.today)
     .sort((a, b) => a.d.localeCompare(b.d));
   if (!planned.length) return '';
-  return `<section class="card sidecard"><div class="panel-title"><h2>公告日程</h2>${icon('cal')}</div>${planned
+  return `<section class="card sidecard"><div class="panel-title"><h2>公告日程</h2>${sublink('全部日程', 'tracks?scope=calendar')}</div>${planned
     .slice(0, 6)
     .map(
       ({ d, t, e }) =>
@@ -742,7 +803,9 @@ function trackCard(group) {
    )}</div><button class="smalllink ml" data-item="${esc(e.id)}">${group.length > 1 ? '查看 ' + group.length + ' 条进展' : '查看公开披露'}${icon('right')}</button></div></article>`;
 }
 async function tracksPage() {
+  const reading = serial;
   const all = await monthly();
+  if (reading !== serial) return '';
   const map = new Map();
   for (const e of all) {
     if (
@@ -762,6 +825,7 @@ async function tracksPage() {
   const groups = [...map.values()];
   const opts = {
     any: '全部事项',
+    calendar: '公告日程',
     deal: '并购重组',
     shares: '股份支付',
     bid: '招采产权',
@@ -769,6 +833,7 @@ async function tracksPage() {
     report: '业绩分红',
     closed: '已终止',
   };
+  if (state.scope === 'calendar') return calendarView(all, opts);
   const selected = groups.filter((g) => {
     if (state.text && !g.some((e) => has(searchable(e), state.text))) return false;
     switch (state.scope) {
@@ -782,7 +847,7 @@ async function tracksPage() {
         return g.some((e) => e.tags.includes('sec') || e.tags.includes('pe'));
       case 'report':
         return g.some((e) =>
-          ['定期报告', '业绩预告', '业绩快报', '分红方案', '权益分派'].includes(e.kind),
+          ['定期报告', '业绩公告', '业绩预告', '业绩快报', '分红方案', '权益分派'].includes(e.kind),
         );
       case 'closed':
         return /终止/.test(g[0].stage || '');
@@ -811,7 +876,7 @@ function sourcePage() {
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
  <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按机构发布日整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
- <p>“正文摘录”是按证券代码匹配的原文片段，页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
+ <p>“正文摘录”按证券代码核对公告原文，包含原句和按公告表头整理的分派日期。页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
  <div class="row" style="gap:16px;flex-wrap:wrap">${external(repo + '/actions/workflows/publish.yml', '维护者更新入口' + icon('up'), 'smalllink')}${external(repo, '项目说明' + icon('up'), 'smalllink')}</div></div>`;
   return (
     intro +
@@ -905,7 +970,7 @@ function itemPage(e, events) {
   );
   let levels = {
     公告标题: '仅按披露原题筛选，尚未核读正文。',
-    正文摘录: '自动摘取的原文片段，需结合完整公告阅读。',
+    正文摘录: '自动摘取的公告原句或按原文日期栏整理的日程，需结合完整公告阅读。',
     历史目录: '历史目录，仅保留标题与来源。',
     官方目录: '官方栏目中可见的标题，详情以原文为准。',
   };
@@ -1124,6 +1189,20 @@ async function render(scroll = true) {
 }
 function download() {
   let data;
+  if (viewType === 'calendar')
+    data = [
+      ['公告安排日期', '主体', '证券代码', '事项', '公告标题', '公告披露日', '原文', '页码或出处'],
+      ...lastContent.map(({ d, t, e }) => [
+        d,
+        orgs[e.org].name,
+        e.ticker || orgs[e.org].code,
+        t,
+        e.title,
+        e.date,
+        e.links[0][0],
+        e.links[0][2],
+      ]),
+    ];
   if (viewType === 'events')
     data = [
       [
@@ -1273,7 +1352,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (b.pool) return goto({ view: 'orgs', ch: b.pool, scope: 'active' }, true);
   if (b.metric) return jumpTo(b.metric, b.month);
-  if (b.track) return goto({ scope: b.track === 'any' ? '' : b.track }, false, false, false);
+  if (b.track) return goto({ scope: b.track === 'any' ? '' : b.track, month: '' }, false, false, false);
   if (b.ch) {
     const showLatest =
       ['tender', 'ipo', 'state', 'deal'].includes(b.ch) &&
@@ -1335,6 +1414,9 @@ document.addEventListener('click', async (ev) => {
     case 'cancel-dates':
       $('#dates').close();
       break;
+    case 'calendar-reset':
+      goto({ view: 'tracks', scope: 'calendar' }, true);
+      break;
     case 'reset':
       goto({ view: state.view }, true);
       break;
@@ -1353,7 +1435,9 @@ document.addEventListener('change', (ev) => {
       {
         ...(el.dataset.filter === 'kind' ? { scope: '' } : {}),
         [el.dataset.filter]:
-          el.dataset.filter === 'month' && !el.value && state.level !== 'v1' ? 'all' : el.value,
+          el.dataset.filter === 'month' && !el.value && state.view === 'history' && state.level !== 'v1'
+            ? 'all'
+            : el.value,
       },
       false,
       false,
@@ -1387,7 +1471,7 @@ function submitSearch() {
     opts.month = 'all';
     opts.level = '';
   }
-  if (v === 'tracks') opts.scope = '';
+  if (v === 'tracks' && state.scope !== 'calendar') opts.scope = '';
   goto(opts, false, true);
 }
 $('#search').addEventListener('input', (e) => {

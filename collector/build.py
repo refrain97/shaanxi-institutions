@@ -89,8 +89,7 @@ def dedup(events, people):
                 continue
             seen.add(r["number"])
         seen.add(identity)
-        for link in r["links"]:
-            urls[link[0].lower()] = r["id"]
+        urls[url] = r["id"]
         unique[r["id"]] = r
     return sorted(unique.values(), key=urgency, reverse=True)
 
@@ -116,6 +115,35 @@ def reviewed(docs):
             )
         )
     return out
+
+
+def source_coverage(events, docs, excerpts):
+    """Separate an event's own source from background financial references."""
+    references = {d[4].lower(): d for d in docs.values()}
+    covered = set()
+    for event in events:
+        for i, citation in enumerate(event["links"]):
+            url = citation[0].lower()
+            doc = references.get(url)
+            if doc and event["org"] == doc[1]:
+                topic = classify(doc[3])
+                if i and topic in ("权益分派", "分红方案", "定期报告"):
+                    same = (topic == "定期报告" and "定期报告" in event["kind"]) or (
+                        topic != "定期报告" and re.search("分红|权益分派|利润分配", event["kind"])
+                    )
+                    if not same:
+                        continue
+                if not i and topic == "权益分派" and event["date"] == doc[2]:
+                    info = excerpts.get(doc[0], {})
+                    if info.get("dates") and info["links"][0][0] == doc[4] and info["title"] == doc[3]:
+                        event["dates"] = info["dates"]
+                        page = info["links"][0][2]
+                        if len(citation) == 2:
+                            citation.append(page)
+                        elif page not in citation[2]:
+                            citation[2] = " · ".join(filter(None, [citation[2], page]))
+            covered.add(url)
+    return covered
 
 
 def fund_archive(orgs, events):
@@ -254,9 +282,9 @@ def build():
             )
         )
     events = prepare(events, docs, orgs)
-    cited = {link[0].lower() for r in events for link in r["links"]}
     excerpts = read(WORK / "excerpts.json", {})
     excerpts.update({x["id"]: x for x in old if x["level"] == "正文摘录" and x["id"] not in excerpts})
+    cited = source_coverage(events, docs, excerpts)
     for key, org, date, title, url in docs.values():
         check(
             org in orgs and START <= date <= TODAY and valid_url(url) and len(title) <= 800,
@@ -281,6 +309,8 @@ def build():
             info = excerpts[key]
             if info["title"] == title and info["links"][0][0] == url:
                 row.update(level="正文摘录", body=info["body"], links=info["links"])
+                if info.get("dates") and kind == "权益分派":
+                    row.update(dates=info["dates"], dateType="披露日")
         events.append(row)
     rows = dedup(events, orgs)
     for row in rows:
