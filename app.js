@@ -143,6 +143,7 @@ const searchable = (e) =>
     e.method,
     e.ticker,
     e.story,
+    e.alsoCovers,
     e.date,
     e.recordDate,
     (e.dates || []).flat().join(' '),
@@ -248,6 +249,7 @@ function quickLinks() {
       metric('listed', '上市动态') +
       href('#tracks?scope=calendar', '公告日程') +
       href('#tracks?scope=report', '业绩分红') +
+      href('#tracks?scope=legal', '司法与重整') +
       href(annualLink(ch, '诉讼仲裁'), '诉讼仲裁') +
       href('#docs?range=all', '全部公告') +
       href('#history?level=year', '月度统计');
@@ -590,7 +592,7 @@ async function feed() {
           annualLink('listed', '司法处置与冻结') +
           '">司法处置与冻结</a>　<a href="' +
           annualLink('listed', '股份质押') +
-          '">股份质押</a></div>'
+          '">股份质押</a>　<a href="#tracks?scope=legal">按事项看进展</a></div>'
         : s.kind === '陕西关联备案'
           ? '<div class="notice">按合伙企业名称中的陕西地名补查，并核对协会公示的产品类型和管理人。单独计数，未并入本地管理人的备案量。不能据此认定实际投资地点。</div>'
           : s.kind === '持股披露' || s.kind === '定增获配'
@@ -870,6 +872,8 @@ function trackCard(group) {
      '',
    )}</div><button class="smalllink ml" data-item="${esc(e.id)}">${group.length > 1 ? '查看 ' + group.length + ' 条进展' : '查看公开披露'}${icon('right')}</button></div></article>`;
 }
+const isLegal = (e) =>
+  /司法处置与冻结|诉讼|仲裁|破产重整|破产清算/.test(e.kind) || /重整|司法拍卖/.test(e.story || '');
 async function tracksPage() {
   const reading = serial;
   const all = await monthly();
@@ -884,7 +888,7 @@ async function tracksPage() {
         e.method ||
         e.ticker ||
         e.kind === '基金下投' ||
-        (e.tags.includes('deal') && e.level === '原文核读')
+        ((e.tags.includes('deal') || isLegal(e)) && e.level === '原文核读')
       )
     )
       continue;
@@ -902,6 +906,7 @@ async function tracksPage() {
     projects: '基金与项目',
     portfolio: '持股与获配',
     report: '业绩分红',
+    legal: '司法与重整',
     closed: '已终止',
   };
   if (state.scope === 'calendar') return calendarView(all, opts);
@@ -920,6 +925,8 @@ async function tracksPage() {
         return g.some((e) => e.participants || (e.product && !e.shares));
       case 'portfolio':
         return g.some((e) => e.shares);
+      case 'legal':
+        return g.some(isLegal);
       case 'report':
         return g.some((e) =>
           ['定期报告', '业绩公告', '业绩预告', '业绩快报', '分红方案', '权益分派'].includes(e.kind),
@@ -938,6 +945,9 @@ async function tracksPage() {
   return plate(
     tablist(opts, state.scope || 'any', 'track') +
       `<div class="filter trackfilter"><b>${selected.length} 项业务</b><span class="muted">按最近披露排序</span><span class="ml">${exportButton()}</span></div>` +
+      (state.scope === 'legal'
+        ? '<div class="notice">按当事主体、案件和具体标的核对，包含解除、撤回和结案。股东的司法事项与公司自身的案件分列。<a href="#feed?ch=listed&range=all&kind=诉讼仲裁">全部诉讼仲裁公告</a>　<a href="#feed?ch=listed&range=all&kind=司法处置与冻结">司法处置与冻结</a></div>'
+        : '') +
       list,
     schedule(all) +
       '<section class="card sidecard"><h2>归并口径</h2><p class="muted" style="margin-top:12px">同一标的、同一笔交易或同一申请按时间串联。业绩和分红按证券代码及报告期分别串联。单次披露的重点项目也在这里保留。阶段只反映所列来源的披露时点。</p></section>' +
@@ -1074,8 +1084,14 @@ function itemPage(e, events) {
   const o = orgs[e.org];
   const same = events.filter((r) => actors(r).includes(e.org) && r.id !== e.id);
   const story = e.story ? events.filter((r) => r.story === e.story) : [];
+  const mentions = e.story ? same.filter((r) => r.alsoCovers === e.story) : [];
+  const separate = e.alsoCovers ? same.find((r) => r.story === e.alsoCovers) : null;
   const related = same.filter(
-    (r) => !story.includes(r) && (!e.product || r.product?.number !== e.product.number),
+    (r) =>
+      !story.includes(r) &&
+      !mentions.includes(r) &&
+      r !== separate &&
+      (!e.product || r.product?.number !== e.product.number),
   );
   let levels = {
     公告标题: '仅按披露原题筛选，尚未核读正文。',
@@ -1094,6 +1110,8 @@ function itemPage(e, events) {
  ${e.related?.length ? '<div class="label">' + (e.shares ? '上市公司档案' : '关联机构') + '</div><div class="orglinks">' + e.related.map((k) => '<button class="btn" data-org="' + esc(k) + '">' + esc(orgs[k].name) + icon('right') + '</button>').join('') + '</div>' : ''}
  ${e.shares ? holdingTable(e, story) : ''}
  ${story.length > 1 && !story.every((r) => r.recordDate) ? '<div class="label">' + icon('circle') + '同一事项进展 · ' + story.length + ' 条</div>' + line(story, e.id) : ''}
+ ${mentions.length ? '<div class="label">其他事项中也涉及本案的披露</div>' + line(mentions) : ''}
+ ${separate ? '<div class="label">相关事项 · 分开记录</div><button class="btn" data-item="' + esc(separate.id) + '">' + esc(e.alsoCovers) + icon('right') + '</button>' : ''}
  ${relationship(e, events)}
  <div class="label">${icon('article')}原始资料</div>
  ${e.links.map(([u, t, p]) => citation(u, t || e.title, [new URL(u).hostname, p].filter(Boolean).join(' · '))).join('')}
@@ -1186,6 +1204,11 @@ function closeDrawer() {
   details();
 }
 function openEntry(key, id, back = false) {
+  clearTimeout(debounce);
+  // Opening a result before the input debounce fires must not close the new drawer.
+  if (!back && !$('#drawer').open && $('#search').value.trim() !== state.text) {
+    return submitSearch({ [key]: id });
+  }
   if ($('#drawer').open && !back)
     savedFocus = state.detail ? ['detail', state.detail] : ['org', state.org];
   if (back) savedFocus = null;
@@ -1589,11 +1612,11 @@ $('#drawer').addEventListener('cancel', (e) => {
 $('#drawer').addEventListener('close', () => {
   if (state?.view === 'saved') render(false);
 });
-function submitSearch() {
+function submitSearch(entry = {}) {
   if (!state) return;
   const v = state.view === 'sources' ? 'feed' : state.view,
     text = $('#search').value.trim();
-  const opts = { view: v, text };
+  const opts = { view: v, text, ...entry };
   if (v === 'feed' || v === 'docs') {
     opts.range = text ? 'all' : '7';
     opts.ch = 'all';
@@ -1609,7 +1632,6 @@ function submitSearch() {
     opts.month = 'all';
     opts.level = '';
   }
-  if (v === 'tracks' && state.scope !== 'calendar') opts.scope = '';
   goto(opts, false, true);
 }
 $('#search').addEventListener('input', (e) => {

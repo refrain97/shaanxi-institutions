@@ -1237,7 +1237,10 @@ dialog::backdrop {
   padding: 6px 0;
 }
 .facts dt {
-  min-width: 78px;
+  flex: none;
+  min-width: 90px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--mute);
 }
 .facts dd {
