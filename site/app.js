@@ -282,7 +282,7 @@ function yearly() {
   <tfoot><tr><th>合计</th>${keys.map((k) => `<td>${fmt(ms.reduce((a, m) => a + countFor(m, k), 0))}</td>`).join('')}</tr></tfoot></table>
   <div class="quick"><span>私募产品</span>${sublink('持股披露 ' + totalFor('holding'), annualLink('all', '持股披露').slice(1))}${sublink('定增获配 ' + totalFor('allocation'), annualLink('all', '定增获配').slice(1))}${sublink('按产品与公司回看', 'tracks?scope=portfolio')}</div>
   <p class="quiet">证券备案指证券私募管理人产品，股权备案指股权、创投管理人产品，含在陕券商私募子公司产品 ${totalFor('broker')} 只。<a href="${annualLink('pe', '陕西关联备案')}">其他陕西关联备案 ${totalFor('localProduct')} 只</a>单列。历史口径分别含 ${totalFor('secHistory')} 只和 ${totalFor('peHistory')} 只。横线表示未收录该月披露，不能推断当月没有交易。</p>
-  <p class="quiet">下投按公开发布日计，覆盖范围见<a href="#sources">数据来源</a>。已投企业再融资与投后走访分开收录。各列口径不同，不可加总。10 月合入较多旧版核读稿，跨月比较披露量宜看公告原文列。</p></div>`;
+  <p class="quiet">下投按所列资料的公开发布日期计，覆盖范围见<a href="#sources">数据来源</a>。已投企业再融资与投后走访分开收录。各列口径不同，不可加总。10 月合入较多旧版核读稿，跨月比较披露量宜看公告原文列。</p></div>`;
 }
 const label = (t, c = 'plain') => `<span class="tag ${esc(c)}">${esc(t)}</span>`;
 const sublink = (txt, go) => `<a class="smalllink" href="#${go}">${txt}${icon('right')}</a>`;
@@ -950,7 +950,7 @@ function sourcePage() {
   const intro = `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
- <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按机构发布日整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
+ <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
  <p><a href="#tracks?scope=portfolio">持股与获配</a>为单独核读的公开样本，含陕西关联管理人对省外上市公司的投资。产品名、管理人及编号核对协会公示。每只产品在同一家公司同一时点只记一次，股东名册不用于推算交易日。“定增获配”按发行结果列示，剔除仅参与报价的产品。这部分随原文复核补充。</p>
  <p><a href="#tracks?scope=projects">基金与项目</a>按协会公示与公告中的产品全称逐项核对。融资协议、增资前股东、交割后股权分开标记。一则交割公告即使对应多只基金也只计一条下投。股权比例取自所注明时点，不据此折算基金投入金额。</p>
  <p>“正文摘录”按证券代码核对公告原文，包含原句和按公告表头整理的分派日期。页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
@@ -1044,10 +1044,16 @@ function relationship(e, events) {
   const peer = events.filter(
     (r) =>
       r.id !== e.id &&
-      (!e.shares || r.story !== e.story) &&
+      (!e.story || r.story !== e.story) &&
       (fundsOf(r).some((f) => f.number === ref.number) || r.number === ref.number),
   );
-  const role = e.shares ? '上市公司' : e.kind === '基金下投' ? '被投企业' : '关联企业';
+  const role = e.shares
+    ? '上市公司'
+    : e.kind === '基金认缴'
+      ? '新增有限合伙人'
+      : e.kind === '基金下投'
+        ? '被投企业'
+        : '关联企业';
   return `<section class="relationship"><h3>管理人、基金与${e.shares ? '上市公司' : '项目'}</h3>
   <button class="rel-org" data-org="${esc(ref.manager)}">${esc(orgs[ref.manager].name)} ${icon('right')}</button>
   <div><b>${esc(ref.name)}</b><span>${esc(ref.number)}　${esc(ref.filed)} 备案</span></div>

@@ -31,6 +31,7 @@ class PublicSources(unittest.TestCase):
                 return_value=[(k, u, lambda: ([], {}, "测试来源")) for k, u, _ in sections],
             ),
             patch.object(regional, "write") as out,
+            patch("builtins.print"),
         ):
             regional.run()
         value = out.call_args.args[1]
@@ -151,6 +152,29 @@ class PublicSources(unittest.TestCase):
         self.assertEqual(current[0]["lastSuccess"], first["time"])
         again = source_history([dict(missed, time="2026-03-12", done=0)], current)
         self.assertEqual(again[0]["lastSuccess"], first["time"])
+
+    @unittest.skipUnless((DATA / "index.json").exists(), "需加载正式站数据")
+    def test_multiple_sources_do_not_double_count_financing(self):
+        events = {row["id"]: row for row in month_rows("events")}
+        if "sxdfbd5c2560f75b0e" not in events:
+            return
+        notice = events["sxdfbd5c2560f75b0e"]
+        filing = events["f2603261747104014"]
+        self.assertEqual(notice["kind"], "基金认缴")
+        self.assertEqual(notice["story"], filing["story"])
+        self.assertEqual(filing["number"], notice["product"]["number"])
+        self.assertEqual(events["r955d875bc607d5a0"]["kind"], "先投后股")
+        self.assertEqual(events["p36cd1fa20817ecc5"]["story"], events["sx3bc0c61573cbdaf0"]["story"])
+        self.assertNotEqual(events["sxbe9fcb0454be7dd8"]["story"], events["sx3bc0c61573cbdaf0"]["story"])
+        self.assertEqual(
+            {
+                x["date"][:7]
+                for x in events.values()
+                if x["kind"] == "基金下投" and x["date"].startswith("2026-")
+            },
+            {f"2026-{n:02}" for n in range(1, 13)},
+        )
+        self.assertIn("oe977127f8b49f239", events["c1225401842"]["related"])
 
     def test_position_facts(self):
         records = read(FILE)

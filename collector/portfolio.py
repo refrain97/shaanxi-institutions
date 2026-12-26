@@ -62,6 +62,15 @@ def product(number):
     return dict(name=name, number=number, manager=manager, filed=date, url=FUND + ident + ".html")
 
 
+def same_manager(ref, orgs, allowed):
+    key = ref["manager"]
+    mid = ANCHORS[ref["number"]][2]
+    org = orgs[key]
+    if org["kind"] == "source" and "pe" in allowed:
+        return key == "regional" + mid and org["src"].endswith("/" + mid + ".html")
+    return org["kind"] in allowed and org.get("mid") == mid
+
+
 def check_anchor(row, orgs):
     parts = row.get("participants", [])
     if parts:
@@ -73,15 +82,7 @@ def check_anchor(row, orgs):
         check(len({x["number"] for x in parts}) == len(parts), "同轮同一产品被重复登记")
         for info, (number, role, pct, page) in zip(parts, expected[1]):
             check(info == dict(product(number), role=role, pct=pct, page=page), "基金及股东表位置不一致")
-            m = info["manager"]
-            org = orgs[m]
-            mid = ANCHORS[number][2]
-            check(
-                org.get("mid") == mid
-                if org["kind"] == "pe"
-                else m == "regional" + mid and org["src"].endswith("/" + mid + ".html"),
-                "参与产品的管理人不一致",
-            )
+            check(same_manager(info, orgs, ("pe",)), "参与产品的管理人不一致")
             check(
                 row["date"] >= info["filed"] and info["url"] in [x[0] for x in row["links"]],
                 "本轮备案日或公示不符",
@@ -97,9 +98,7 @@ def check_anchor(row, orgs):
     check(number in ANCHORS and ref == product(number), "产品档案与备案关联不一致")
     key = ref["manager"]
     allowed = ("sec", "pe") if row["kind"] in ("持股披露", "定增获配") else ("pe",)
-    check(
-        orgs[key]["kind"] in allowed and orgs[key]["mid"] == ANCHORS[number][2], "产品管理人身份不一致"
-    )
+    check(same_manager(ref, orgs, allowed), "产品管理人身份不一致")
     check(
         row["date"] >= ref["filed"] and ref["url"] in [x[0] for x in row["links"]],
         "缺少基金公示或披露日期早于备案",
@@ -120,10 +119,27 @@ def assign(row, number):
 
 
 def join(row):
+    if row["id"] == "f2603261747104014":
+        check(row["number"] == "SBST37" and row["org"] == "P1066106", "西安创星未来公示有变化")
+        row.update(story="西安创星未来 · 产品备案及新增入伙", stage="产品备案")
+    if row["id"] == "r955d875bc607d5a0" and "先投后股" in row["title"]:
+        check("4ba3fb17f13b49c6af8594f750c61f48" in row["links"][0][0], "先投后股来源不符")
+        row.update(
+            kind="先投后股",
+            level="公开报道",
+            stage="首批转股",
+            body="陕西丝路天图卫星科技有限公司、西安言古科技有限责任公司分别与西安财金先投后股投资合伙企业（有限合伙）签订股权投资协议。按财政资金转股记录，未归入新增私募备案或基金下投。",
+        )
+        proof = "https://www.xfigc.com/detail?menuId=ae935342266844fcb4d6ddb18e107371&postId=4ba3fb17f13b49c6af8594f750c61f48"
+        if not any(item[0] == proof for item in row["links"]):
+            row["links"].append([proof, "西安财金集团 · 首批转股企业及受托管理关系"])
     # One row per financing announcement, even when several verified funds participate.
     if row["id"] in DISCLOSURES["rounds"]:
         target, records = DISCLOSURES["rounds"][row["id"]]
         row["target"] = target
+        if row["id"] == "c1225401842" and target == "龙腾半导体股份有限公司":
+            row["related"] = ["o" + digest(target)]
+            row["tags"] = sorted(set(row["tags"]) | {"ipo"})
         if row["id"] == "o1ee498a9fa865aaa":
             check("1225649257" in row["links"][0][0], "武汉项目协议原文变化")
             row.update(story="西安奕材 · 武汉奕材增资", stage="签约并开始交割")
