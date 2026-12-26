@@ -7,3 +7,6 @@ __pycache__/
 .env*
 .venv/
 site/data/
+本地*.html
+本地*.md
+复盘*.md

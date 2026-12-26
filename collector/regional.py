@@ -8,6 +8,7 @@ from datetime import datetime
 import re
 import json
 from urllib.parse import urlencode,urljoin,urlsplit
+from . import investments, procurement
 
 SEEDS=read(ROOT/'collector/baseline.json')
 SSE='https://www.sse.com.cn/listing/renewal/ipo/'
@@ -24,7 +25,8 @@ NEWS={
  '西安财金':('西安财金投资管理有限公司',XF),
  '长安汇通':('长安汇通集团有限责任公司','https://www.ca-ht.com/lists/14'),
  '陕西水务':('陕西水务发展集团有限公司','https://www.sxswfzjt.com/news/6'),
- '陕旅集团':('陕西旅游集团有限公司','https://www.sxtourgroup.com/'),
+ '陕旅集团':('陕西旅游集团有限公司','https://www.sxtourgroup.com/news/tr_10120.htm'),
+ '陕汽集团':('陕西汽车控股集团有限公司','https://www.sxqc.com/news/news_center.htm'),
  '陕西地矿':('陕西地矿集团有限公司','https://www.sndk.cn/'),
  '陕西国际经贸':('陕西国际经贸集团有限公司','https://www.siet.com.cn/'),
  '陕西有色':('陕西有色金属控股集团有限责任公司','https://www.yousergroup.com/'),
@@ -83,21 +85,29 @@ def ipo_new(exchange):
     return events,others,f'按陕西注册地对照 {len(rows)} 个项目，仅收录 2026 年起的更新。每个项目取该次查询的最新状态。'
 
 def cases():
-    idx=soup(grab(AMR))
-    matches=idx.select('li.list-item a[href]')
-    check(matches,'经营者集中目录为空')
-    result=[]
-    for row in matches:
-        t=row.select_one('.text')
-        date=parse_day(row.get_text())
-        if not (t and START<=date<=TODAY):continue
-        title=clean(t.get_text())
-        if not LOCAL.search(title):continue
-        url=urljoin(AMR,row['href'])
-        check(url.startswith(AMR),'公示链接不在原栏目')
-        result.append(release('amr',date,title,'经营者集中','陕西省市场监管局',url,level='官方目录',
-             body='进入经营者集中简易案件公示。公示本身不能证明交易已获批准或完成交割。'))
-    return result,{},f'简易案件公示首屏 {len(matches)} 条，标题须含陕西地名。审批结果另查。'
+    out={}
+    count=0
+    for n in range(15):
+        idx=soup(grab(AMR+('index_'+str(n)+'.html' if n else '')))
+        matches=idx.select('li.list-item a[href]')
+        check(matches,'经营者集中目录为空')
+        dates=[]
+        for row in matches:
+            t=row.select_one('.text')
+            date=parse_day(row.get_text())
+            check(t and date,'公示标题或时间待核')
+            dates.append(date)
+            if not START<=date<=TODAY:continue
+            count+=1
+            title=clean(t.get_text())
+            if not LOCAL.search(title):continue
+            url=urljoin(AMR,row['href'])
+            check(url.startswith(AMR),'公示链接不在原栏目')
+            out[url]=release('amr',date,title,'经营者集中','陕西省市场监管局',url,level='官方目录',
+                 body='进入经营者集中简易案件公示。公示本身不能证明交易已获批准或完成交割。')
+        if min(dates)<START:break
+    else:raise ValueError('简易案件分页未抵达年初')
+    return list(out.values()),{},f'回溯 2026 年以来 {n+1} 页，共检查 {count} 条简易案件公示。仅取标题明确含陕西地名的项目，审批结果另查。'
 
 def financing():
     j=get_json(FIN+'dev-api/api/exam/v1/homepageNews/list',params=dict(pageNum=1,pageSize=20,statu=1,newsType='1'))
@@ -115,6 +125,24 @@ def financing():
     return events,{},'西安市科技金融公共服务平台最近 20 条，核对标题、详情 ID 和陕西地名。'
 
 def state_rows(name,url,idx):
+    if name=='陕汽集团':
+        for tag in idx.select('a[href^="/news/news-detail-"]'):
+            d,t=tag.select_one('.time'),tag.select_one('.t')
+            if d and t:
+                yield clean(t.get_text()),parse_day(d.get_text()),urljoin(url,tag['href'])
+        return
+    if name=='陕旅集团':
+        for tag in idx.select('a[href*="/xwzx/"]'):
+            day=tag.select_one('h1')
+            parts=tag.select('div p')
+            if not day or len(parts)<2:continue
+            month=parts[0].get_text(strip=True).strip('[]')
+            date=parse_day(month+'-'+day.get_text(strip=True).strip('[]'))
+            title=clean(parts[1].get_text())
+            href=urljoin(url,tag['href'])
+            if date and title and href.startswith('https://www.sxtourgroup.com/xwzx/'):
+                yield title,date,href
+        return
     if name=='西安财金':
         for tag in idx.select('#newbox1 [onclick]'):
             text=tag['onclick']
@@ -143,7 +171,10 @@ def state_rows(name,url,idx):
         if date:yield t,date,href
 
 def state(name,url):
-    index=soup(grab(url,tries=1,timeout=(6,12)))
+    if name=='陕汽集团':
+        index=soup(grab(urljoin(url,'/ext/ajax_news.jsp'),data={'flag':'news_center1','catId':'100452'},tries=1))
+    else:
+        index=soup(grab(url,tries=1,timeout=(6,12)))
     rows={u:(title,d) for title,d,u in state_rows(name,url,index) if d}
     check(rows,'未识别带日期和链接的栏目')
     items=[]
@@ -153,6 +184,12 @@ def state(name,url):
         kind=next((t for t,p in [('资产交易','股权转让|收购|并购|重组|资产转让|资产盘活|破产重整'),('企业融资','增资|完成.{0,16}融资|转股|首发|上市|股权投资|发行.*债|发债|REITs|资产证券化|基金.{0,10}(设立|成立|签约|备案|落地|投资)'),
          ('合作签约','签署|签约|签订|达成战略合作|战略合作协议'),('项目进展','正式开工|正式投产|项目投运|中标.{0,20}项目')] if re.search(p,title,re.I)),None)
         if not kind:continue
+        if name=='陕旅集团' and title.endswith(('...','…')):
+            article=soup(grab(href))
+            full=clean(article.title.get_text()) if article.title else ''
+            if not full.startswith(title.rstrip('.…')):continue
+            title=re.sub(r'\s*-\s*陕旅集团$','',full)
+        if '被投企业动态' in title:continue
         subject=NEWS[name][0]
         items.append(release(eid(subject),d,title,kind,name,href,level='官方目录',dateType='发布日'))
     return items,{},f'读取当期栏目 {len(rows)} 条可识别日期的链接，仅取资本运作、签约及重点项目标题。'
@@ -182,12 +219,17 @@ def run():
     for alias,(n,u) in NEWS.items():
         orgs.setdefault(eid(n),dict(name=n,kind='state' if '国资委' not in n else 'source',scope='公开平台',src=u))
         orgs[eid(n)]['alias']=alias
+        if orgs[eid(n)].get('src','').startswith('http://'):orgs[eid(n)]['src']=u
     for name in SEEDS['ipo']['names']:
         orgs[eid(name)]=dict(name=name,kind='ipo',scope='2026 年后备 A 档',asof=SEEDS['ipo']['date'],src=SEEDS['ipo']['url'])
-    for k,n,u in [('amr','陕西省市场监管局',AMR),('xfin','西财金服',FIN),('tender','金融招采',RES)]:
+    for k,n,u in [('amr','陕西省市场监管局',AMR),('xfin','西财金服',FIN),('tender','金融招采',procurement.SOURCE),('rights','陕西国有产权',procurement.SOURCE)]:
         orgs[k]=dict(name=n,kind='source',src=u,scope='公开目录')
     tasks=[('上交所 · IPO',SSE,lambda:ipo_new('上交所')),('深交所 · IPO',SZSE,lambda:ipo_new('深交所')),
-        ('陕西省市场监管局',AMR,cases),('西财金服',FIN,financing),('陕西公共资源交易平台',RES,tender)]
+        ('陕西省市场监管局',AMR,cases),('西财金服',FIN,financing),('陕西公共资源交易平台',RES,tender),
+        ('全国交易平台 · 陕西',procurement.SOURCE,procurement.national),
+        ('中科创星 · 机构资讯',investments.STARS,investments.stars),
+        ('省政府投资引导基金',investments.GUIDE,investments.guide),
+        ('陕西科控 · 投资动态',investments.KE,investments.tech)]
     for k,(name,u) in NEWS.items():
         tasks.append((k,u,lambda k=k,u=u:state(k,u)))
     reports=[]
@@ -201,6 +243,9 @@ def run():
                 for e in items:
                     if e['org']=='amr':e['tags']=['deal']
                     if e['org']=='xfin' or e['kind']=='企业融资':e['tags']=['ipo']
+                    if e['org']=='xfin' and '秦氢元' in e['title'] and e['date']=='2026-10-10':
+                        e.update(kind='被投企业融资',tags=['ipo','pe'],story='秦氢元 · 企业融资与投后进展',
+                          body='西安市人才发展基金的被投企业秦氢元完成数千万元新一轮融资。此次为上海宝合实业股份独家投资。')
                     if e['org']=='tender':e['tags']=['tender']
                     if e['kind']=='资产交易':e['tags']=['deal']
                     if k in NEWS:e.setdefault('tags',[]).append('state')

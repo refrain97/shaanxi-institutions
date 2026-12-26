@@ -42,6 +42,17 @@ def manager(x,scope=None):
               registered=day(x['registerDate']) if x.get('registerDate') else '',asof=TODAY)
     return item
 
+def reconcile(people, existing, complete):
+    """An incomplete scan cannot remove an institution from the watch list."""
+    for k,record in existing.items():
+        if record['kind'] not in LABEL or k in people:
+            continue
+        prior=dict(record)
+        if complete and not prior.get('stale') and prior['scope']!='陕西关联':
+            prior.update(stale=True,scope='历史名单',note='上次在册，本次注册地与办公地名录均未查到。原因待核。')
+        people[k]=prior
+    return people
+
 def directory():
     people={}
     reports=[]
@@ -60,13 +71,15 @@ def directory():
             bad.append(name+' '+brief(e))
     ok=len(sources)==2
     existing=read(DATA/'orgs.json',{})
-    if not ok:
-        for k,m in existing.items():
-            if m['kind'] in LABEL and k not in people:
-                people[k]=dict(m,stale=True)
     missing=[(k,n,mid,t) for k,n,mid,t in SEED if k not in people]
+    old_active={k for k,m in existing.items() if m['kind'] in LABEL and not m.get('stale') and m.get('scope')!='陕西关联'}
+    if ok and len(old_active-set(people))>max(8,len(old_active)//10):
+        bad.append('与上次名录差异过大，保留原池，等候复核。')
+        ok=False
     if ok:
         for k,n,mid,t in missing:
+            if t!='PF2':
+                continue
             try:
                 items=paged('manager/query',{'keyword':k})
                 item=next((x for x in items if x.get('registerNo')==k and str(x.get('id'))==mid),None)
@@ -81,18 +94,21 @@ def directory():
                     people[k]=dict(name=name,code=k,mid=mid,kind=TYPES[fields['机构类型']],scope='陕西关联',src=MANAGER+mid+'.html',asof=TODAY)
             except Exception as e:
                 print('历史关联核对',k,brief(e),flush=True)
-    unresolved=[k for k,n,mid,t in missing if k not in people]
+    reconcile(people,existing,ok)
     for k,n,mid,t in missing:
         if k not in people:
             people[k]=dict(name=n,code=k,kind='sec',mid=mid,scope='历史名单',src=MANAGER+mid+'.html',stale=True,asof='2026-08-13')
+    unresolved=sorted(k for k,m in people.items() if m.get('stale'))
     counts=Counter(x['kind'] for x in people.values() if not x.get('stale'))
     note='注册地与办公地分别分页，登记编号去重。'
     if ok:
         note+=f"注册地 {sources['registerProvince']} 家，办公地 {sources['officeProvince']} 家，含两地重合。"
+    else:
+        note+='名录本轮不完整，保留上次核对的机构及其资料时点。'
     note+='包含登记核对通过的陕西关联机构。'
     if unresolved:
         note+=f"原名单有 {len(unresolved)} 家未在本轮确认，单列历史档案。"
-    reports.append(status('中基协 · 管理人名录',MANAGER+'index.html',len(sources),2,note+' '.join(bad),
+    reports.append(status('中基协 · 管理人名录',MANAGER+'index.html',len(sources) if ok else min(1,len(sources)),2,note+' '.join(bad),
                           count=sum(counts.values()),missing=unresolved))
     print('名录',counts,'原名单待核',unresolved,flush=True)
     return people,reports
@@ -185,19 +201,20 @@ def run():
                                     title=app['what']+' · '+app['state'],body=app['submitted']+' 提交，当前公示状态为“'+app['state']+'”。仅记录申请状态，未推断生效日期。',
                                     source='中基协',links=[[m['src'],'管理人公示']],level='公示字段',dateType='观察日'))
                         if task==change:
+                            if not result:m.pop('application',None)
                             m['detailAsOf']=TODAY
                         completed.add(code)
                         streak=0
                     except Exception as e:
                         failures[code]=brief(e)
-                        if task==change:
-                            old=previous.get(code,{})
-                            for k in ('application','detailAsOf'):
-                                if k in old:m[k]=old[k]
                         streak+=1
             if i%60==0:
                 print(task.__name__,i,'完成',len(completed),'异常',len(failures),'累计',len(events),flush=True)
             write(WORK/'fund-progress.json',dict(people=people,events=events,good=good))
+        if task==change:
+            for code in failures:
+                for k in ('application','detailAsOf'):
+                    if k in previous.get(code,{}):people[code][k]=previous[code][k]
         print(task.__name__,len(completed),Counter(failures.values()),flush=True)
         for group in LABEL:
             codes={m['code'] for m in active if m['kind']==group}

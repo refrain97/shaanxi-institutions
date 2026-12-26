@@ -119,7 +119,8 @@ def run():
         local={}
         reports.append(status('陕西证监局 · 上市名录',JURIS,0,1,'名录未更新，沿用上次主体。'+brief(e)))
     names={k:(n,t) for k,n,t in SEED}
-    for k,v in read(DATA/'orgs.json',{}).items():
+    previous=read(DATA/'orgs.json',{})
+    for k,v in previous.items():
         if v['kind']=='listed':names.setdefault(k,(v['name'],'L1'))
     for k,(n,full) in local.items():
         names.setdefault(k,(n,'L1'))
@@ -141,10 +142,15 @@ def run():
            'src':HKSITE if ishk else CNINFO}
         if code in local:
             m.update(full=local[code][1],src=url,asof=stamp)
+        elif not local and code in previous:
+            m.update(previous[code])
         elif tier=='L1':
             m['scope']='历期辖区名单'
         orgs[code]=m
         if not master:
+            if code in previous:
+                for field in ('name','alias'):
+                    if field in previous[code]:m[field]=previous[code][field]
             failures[code]='无当期证券身份'
             continue
         if not ishk and master['zwjc']!=name:

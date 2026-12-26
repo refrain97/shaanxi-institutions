@@ -7,6 +7,7 @@ from urllib.parse import urlsplit,unquote
 from .base import (TODAY, START, DATA, WORK, ROOT, read, write, month_rows, previous,
                    digest, now, status, shift, check, clean)
 from .topics import classify,categories
+from .tracks import prepare, connect
 CHANNELS=['listed','sec','pe','state','ipo','deal','tender']
 SITE=ROOT/'site'
 BLOCK=re.compile(r'(/Users/|file://|localPath|工作底稿|开户优先级|客户分层|机会线索|原始对话|商业机密|[a-z0-9._+-]+@[a-z\d.-]+\.[a-z]{2,}|(?<!\w)1[3-9]\d{9}(?!\w)|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_|[?&](?:token|signature|password|key|access_token)=)',re.I)
@@ -50,6 +51,45 @@ def reviewed(docs):
                   level='原文核读',source='巨潮资讯',links=[[docs[k][4],docs[k][3],page]],story=story))
     return out
 
+def fund_archive(orgs,events):
+    previous=read(ROOT/'collector/fund_history.json')
+    for key,why in previous['notes'].items():
+        if orgs.get(key,{}).get('stale'):
+            orgs[key]['note']=why
+    for key,org in orgs.items():
+        if org['kind'] not in ('pe','sec') or org.get('stale'):continue
+        if START<=org.get('registered','')<=TODAY:
+            events.append(dict(id='reg'+key,org=key,kind='管理人登记',date=org['registered'],
+                 title=org['name']+'完成管理人登记',level='公示字段',source='中基协',
+                 dateType='登记日',links=[[org['src'],'管理人公示 · 登记时间']]))
+    events.extend(previous['filings'])
+    for e in events:
+        if e['kind']!='产品备案':continue
+        old=previous['alias'].get(e['number'])
+        if old and old!=e['title'] and old not in e['body']:
+            e['body']+=' 旧版收录名为“'+old+'”。'
+        if orgs[e['org']].get('stale') and '历史名单' not in e['body']:
+            e['body']+=' 按当时的陕西历史名单收录。'
+
+def metrics(events,orgs):
+    volume=defaultdict(Counter)
+    links=Counter()
+    for row in events:
+        o=orgs[row['org']]
+        month=volume[row['date'][:7]]
+        if row.get('story'):
+            links[row['story']]+=1
+        if row['kind']=='产品备案':
+            month[o['kind']]+=1
+            if o.get('stale'):month[o['kind']+'History']+=1
+        if row['kind']=='基金下投':month['invest']+=1
+        if 'listed' in row['tags']:month['listed']+=1
+        if row['kind'] in ('被投企业融资','投后动态'):month['portfolio']+=1
+    for row in events:
+        row.pop('steps',None)
+        if links.get(row.get('story'),0)>1:row['steps']=links[row['story']]
+    return volume
+
 def build():
     base=previous()
     orgs=read(DATA/'orgs.json',{})
@@ -74,6 +114,7 @@ def build():
     # Preserve previously verified facts across title-index refreshes.
     events.extend(reviewed(docs))
     events.extend([x for x in old if x['level'] not in ('公告标题','正文摘录')])
+    fund_archive(orgs,events)
     peers={v.get('full'):k for k,v in orgs.items() if v.get('full') and v['kind']=='listed'}
     for key,org in list(orgs.items()):
         if org['kind']=='ipo' and org['name'] in peers:
@@ -94,6 +135,7 @@ def build():
             dateType='提交日',title=app['what'].replace(',','、')+' · '+app['state'],
             body=app['seen']+' 查见该状态。以申请提交日归档，未据此认定变更已生效。',level='公示字段',source='中基协',
             links=[[m['src'],'管理人公示 · 最近一次重大事项变更']]))
+    events=prepare(events,docs,orgs)
     cited={l[0].lower() for r in events for l in r['links']}
     excerpts=read(WORK/'excerpts.json',{})
     excerpts.update({x['id']:x for x in old if x['level']=='正文摘录' and x['id'] not in excerpts})
@@ -110,6 +152,8 @@ def build():
                 row.update(level='正文摘录',body=info['body'],links=info['links'])
         events.append(row)
     rows=dedup(events,orgs)
+    for row in rows:connect(row,orgs[row['org']])
+    volumes=metrics(rows,orgs)
     check(len(rows)>=700 and len(docs)>=9000 and len(orgs)>=400,'异常收缩，保留上一次发布')
     bymonth=defaultdict(list)
     raw=defaultdict(list)
@@ -128,7 +172,7 @@ def build():
     for k in sorted(set(bymonth)|set(raw),reverse=True):
         monthcounts[k]=[len(bymonth[k]),len(raw[k])]
     stamp=now()
-    idx=dict(version=1,at=stamp,today=TODAY,stats=stats,months=monthcounts,lastGood=good,reports=reports)
+    idx=dict(version=2,at=stamp,today=TODAY,stats=stats,months=monthcounts,volumes=volumes,lastGood=good,reports=reports)
     bundle={'index.json':idx,'orgs.json':orgs,'recent.json':recent,
             'editions.json':read(DATA/'editions.json')}
     for k in monthcounts:

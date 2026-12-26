@@ -25,7 +25,7 @@ PATTERNS={
  '控制权变化':'本次变更|已完成|拟将|实际控制人将',
  '重大合同':'已签署|合同金额|公司中标|签订了|收到.*中标'
 }
-EXCLUDE=re.compile('保证|虚假记载|重要声明|提请|投资者|理性投资|备查|详情见|详见|以下简称.*以下简称.*以下简称|根据.*规定.*根据|咨询电话|邮箱|@|联系电话|身份证|银行账[户号]|开户行|联系地址|统一社会信用|\d{11}|https?://|\ufffd')
+EXCLUDE=re.compile(r'保证|虚假记载|重要声明|提请|投资者|理性投资|备查|详情见|详见|以下简称.*以下简称.*以下简称|根据.*规定.*根据|咨询电话|邮箱|@|联系电话|身份证|银行账[户号]|开户行|联系地址|统一社会信用|\d{11}|https?://|\ufffd|比例按|以.*为基数计算|进展情况如下|具体情况如下|签署页|签章页|证券简称|公告编号|^第.{0,5}页|[二三四五六七八九十一]+、|[（(][一二三四五六七八九十\d]+[）)]|[0-9]、|[\uE000-\uF8FF]|[【】]|各位委员|注[：:]|本报告书|披露义务人|大会审议情况|报告期内|附件|董事会认为|相关法律法规')
 def text_pick(pages,stock,topic):
     key=PATTERNS.get(topic)
     if not key or not pages or not re.search(r'证券代码[：:]?'+re.escape(stock)+r'(?!\d)',re.sub(r'\s+','',pages[0])):return
@@ -35,7 +35,8 @@ def text_pick(pages,stock,topic):
             sentence=m[1]
             if not re.search(key,sentence) or EXCLUDE.search(sentence):continue
             if not re.search('股份|元|本次交易|协议|股权|股东|股本|登记|注册|限售',sentence):continue
-            if re.search(r'^[。)）\d、零页]|[\uE000-\uF8FF]|[【】]|^第.{0,5}页',sentence):continue
+            if re.search(r'^[。)）\d、零页]|^[其若当上述这按仅]|本次.*本次.*本次|上述.*上述|均以.*为准',sentence):continue
+            if not re.search(r'\d|获批|尚需|已完成|已签署|已通过|[千百十]万元|尚未|终止|中止|无须|未获',sentence):continue
             if sentence.count('（')!=sentence.count('）') or sentence.count('《')!=sentence.count('》'):continue
             if not re.match(r'[\u4e00-\u9fff]',sentence) or len(re.findall('[一-龥]',sentence))<16:continue
             return p,sentence
