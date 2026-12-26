@@ -1,0 +1,455 @@
+'use strict';
+const $=(q,r=document)=>r.querySelector(q), $$=(q,r=document)=>[...r.querySelectorAll(q)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('en-US');
+const paths={
+  search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>',
+  star:'<path d="m12 2.7 3 6 6.7 1-4.85 4.7 1.15 6.7L12 18l-6 3.1 1.15-6.7L2.3 9.7l6.7-1z"/>',
+  right:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',up:'<path d="M5 19 18 6M6 6h12v12"/>',
+  down:'<path d="m6 9 6 6 6-6"/>', close:'<path d="M6 6l12 12M18 6 6 18"/>',
+  link:'<path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3"/>',
+  check:'<path d="m4 12 5 5L20 6"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+  article:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8m-8 4h6"/>',
+  listed:'<path d="M2 21h20M4 21V6l10-3v18m0-13 6 2v11M8 9h2m-2 4h2m-2 4h2m7-4h.2m-.2 4h.2"/>',
+  sec:'<path d="M3 20V4m0 16h18M6 15l5-6 4 3 6-8m-6 0h6v6"/>',
+  pe:'<path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8z"/>',
+  state:'<path d="M2 9 12 3l10 6H2zm1 9h18M2 21h20M6 9v9m4-9v9m4-9v9m4-9v9"/>',
+  ipo:'<path d="M3 21V11h5v10m3 0V7h4v14m3 0V3h4v18"/>',
+  bars:'<path d="M4 20V10m5 10V4m6 16v-6m5 6V7" stroke-width="3"/>',
+  db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  circle:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  plus:'<path d="M4 12h16M12 4v16"/>',
+  grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>'
+};
+const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">'+(paths[n]||paths.article)+'</svg>';
+$$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
+const channels={all:'全部',listed:'上市公司',sec:'证券私募',pe:'股权创投',state:'国企动态',ipo:'IPO 与融资',deal:'并购交易',tender:'金融招采'};
+const pools={listed:'上市公司',sec:'证券私募',pe:'股权创投',state:'国企平台',ipo:'拟上市及融资企业'};
+const sections={feed:'动态总览',orgs:'机构名录',docs:'公告原文',history:'历史回看',sources:'数据来源'};
+const old='https://refrain97.github.io/shaanxi-capital-market-daily/';
+const repo='https://github.com/refrain97/shaanxi-institutions';
+const storage='sx-institutions:favs:1';
+let info,orgs,recent,marks=[],state,serial=0,modalSerial=0,lastContent=[],viewType='',debounce,toastTimer;
+let savedFocus=null;
+const cache=new Map();
+try{const v=JSON.parse(localStorage.getItem(storage));if(Array.isArray(v))marks=v.filter(x=>typeof x==='string')}catch{}
+const external=(url,body,cls='link')=>/^https?:\/\//i.test(url)?`<a class="${cls}" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${body}</a>`:'';
+const say=t=>{clearTimeout(toastTimer);$('#toast').textContent=t;toastTimer=setTimeout(()=>$('#toast').textContent='',2200)};
+const plusDays=(date,offset)=>new Date(Date.parse(date+'T00:00Z')+86400000*offset).toISOString().slice(0,10);
+const weekday=d=>'星期'+'日一二三四五六'[new Date(d+'T00:00Z').getUTCDay()];
+const cnDate=(d,year=false)=>(year?d.slice(0,4)+'年':'')+Number(d.slice(5,7))+'月'+Number(d.slice(8,10))+'日';
+const clock=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
+const compact=s=>String(s??'').normalize('NFKC').toLowerCase().replace(/[\s·．、.，,()]/g,'');
+const has=(str,q)=>!q||q.trim().split(/\s+/).every(piece=>compact(str).includes(compact(piece)));
+const orgText=o=>[o.name,o.alias,o.full,o.code,o.scope,o.mid].filter(Boolean).join(' ');
+const label=(t,c='plain')=>`<span class="tag ${esc(c)}">${esc(t)}</span>`;
+const sublink=(txt,go)=>`<a class="smalllink" href="#${go}">${txt}${icon('right')}</a>`;
+function load(file){
+ if(cache.has(file))return cache.get(file);
+ let url='data/'+file+'.json'+(file==='index'?'':('?v='+encodeURIComponent(info.at)));
+ const p=fetch(url,{cache:file==='index'?'no-cache':'default'}).then(r=>{if(!r.ok)throw Error('未读到 '+file);return r.json()}).catch(e=>{cache.delete(file);throw e});
+ cache.set(file,p);return p
+}
+function monthly(kind='events',months=Object.keys(info.months)){
+ return Promise.all(months.map(m=>load(kind+'-'+m))).then(lists=>lists.flat())
+}
+function route(){
+ const [view,params='']=location.hash.slice(1).split('?');
+ const q=new URLSearchParams(params);
+ return {view:[...Object.keys(sections),'saved'].includes(view)?view:'feed',
+  ch:Object.hasOwn(channels,q.get('ch'))?q.get('ch'):'all',range:q.get('range')||'7',
+  text:q.get('q')||'',from:q.get('from')||'',to:q.get('to')||'',kind:q.get('kind')||'',level:q.get('level')||'',
+  month:q.get('month')||'',scope:q.get('scope')||'',page:Math.max(1,Number.parseInt(q.get('p'))||1),
+  detail:q.get('item')||'',org:q.get('org')||''}
+}
+function target(change,reset=false){
+ const v={...(reset?{}:state),page:1,detail:'',org:'',...change};
+ const params=new URLSearchParams();
+ for(const [a,b] of Object.entries({ch:v.ch==='all'?'':v.ch,range:v.range==='7'?'':v.range,q:v.text,from:v.from,to:v.to,kind:v.kind,level:v.level,scope:v.scope,month:v.month,p:v.page>1?v.page:'',item:v.detail,org:v.org}))if(b)params.set(a,b);
+ return '#'+(v.view||'feed')+(params.size?'?'+params:'')
+}
+function goto(change,reset=false,replace=false,scroll=true){
+ clearTimeout(debounce);
+ const url=target(change,reset);
+ if(replace){history.replaceState(null,'',url);render(scroll)}
+ else if(url!==location.hash){history.pushState(null,'',url);render(scroll)}
+ else if(scroll)window.scrollTo(0,0)
+}
+function busy(){return '<div class="waiting" role="status">正在读取公开资料…</div>'}
+function fail(){return '<div class="card empty"><h3>本次没有读到完整数据</h3><p>请检查网络，已保存的关注不受影响。</p><button class="btn" data-action="retry">重新加载</button></div>'}
+function empty(title,note,reset='reset'){
+ return `<div class="empty">${icon('search')}<h3>${esc(title)}</h3><p>${esc(note)}</p>${reset?'<button type="button" class="btn" data-action="'+reset+'">'+(reset==='all'?'查看全部日期':reset==='feed'?'查看最新动态':'清除筛选')+'</button>':''}</div>`
+}
+function selection(key,options,title,value=''){
+ const opts=Array.isArray(options)?options.map(o=>[o,o]):Object.entries(options);
+ return `<label class="select"><select data-filter="${key}" aria-label="${esc(title)}"><option value="">${esc(title)}</option>${opts.filter(x=>x[0]).map(([v,t])=>`<option value="${esc(v)}"${value===v?' selected':''}>${esc(t)}</option>`).join('')}</select>${icon('down')}</label>`
+}
+const heading=(title,note,button='')=>`<div class="page-heading"><div><h1>${esc(title)}</h1><p>${esc(note)}</p></div>${button}</div>`;
+const tablist=(map,active,attr='ch')=>`<div class="tabs" role="group" aria-label="栏目">${Object.entries(map).map(([k,v])=>`<button data-${attr}="${k}" aria-pressed="${active===k}">${v}</button>`).join('')}</div>`;
+const star=(key,text=false)=>`<button class="${text?'btn':'ico'} star ${marks.includes(key)?'saved':''}" data-star="${esc(key)}" aria-label="${marks.includes(key)?'取消关注':'添加关注'}" aria-pressed="${marks.includes(key)}" title="${marks.includes(key)?'取消关注':'添加关注'}">${icon('star')}${text?(marks.includes(key)?'已关注':'关注机构'):''}</button>`;
+const exportButton=()=>'<button class="export" data-action="csv" aria-label="导出筛选结果 CSV" title="导出筛选结果 CSV">'+icon('download')+'</button>';
+const resultCount=n=>`<span class="total">共 ${fmt(n)} 条</span>${exportButton()}`;
+const plate=(main,side='')=>`<div class="columns"><section class="card">${main}</section><aside class="sidebar">${side||sidebar()}</aside></div>`;
+function hero(){
+ const d=info.today;
+ const unique=new Set(recent.map(x=>x.org)).size;
+ const s=info.stats;
+ const num=info.stats.orgs;
+ const metrics=[['近7日动态',recent.length,'feed'],['涉及机构',unique,'week'],['私募管理人',num.sec+num.pe,'funds'],['公告原文',s.docs,'docs']];
+ return `<section class="hero"><div class="hero-inner"><div class="date-stamp">${icon('cal')}${cnDate(d,true)}　${weekday(d)}<span class="update">${info.at.slice(11,16)} 更新 · 北京时间</span></div><h1>陕西资本市场速览</h1><div class="stats">${metrics.map(([l,n,k])=>`<button class="metric" data-go="${k}"><b>${fmt(n)}</b><span>${l}</span></button>`).join('')}</div></div></section>`
+}
+function poolBox(){
+ return `<section class="card sidecard"><div class="panel-title"><h2>机构观察池</h2>${sublink('全部名录','orgs')}</div>${Object.entries(pools).map(([k,n])=>`<button class="pool" data-pool="${k}"><span class="tile ${k}">${icon(k)}</span>${n}<b>${fmt(info.stats.orgs[k])}</b><em>家</em>${icon('right')}</button>`).join('')}</section>`
+}
+function graph(){
+ const days=Array.from({length:7},(_,i)=>plusDays(info.today,i-6));
+ const values=days.map(d=>recent.filter(x=>x.date===d).length),mx=Math.max(1,...values);
+ return `<section class="card sidecard"><div class="panel-title"><h2>近 7 日动态</h2><span class="muted">共 ${recent.length} 条</span></div><div class="histogram">${days.map((d,i)=>`<button data-day="${d}" class="bar ${state.from===d&&state.to===d?'active':''}" title="${cnDate(d)} · ${values[i]} 条"><b>${values[i]}</b><i style="height:${Math.round(68*values[i]/mx)}px"></i><span>${d.slice(5).replace('-','/')}</span></button>`).join('')}</div></section>`
+}
+function coverageBox(){
+ const failed=info.reports.filter(x=>x.done<x.total);
+ return `<section class="card sidecard cover"><div class="panel-title"><h2>采集状态</h2>${sublink('查看详情','sources')}</div><p class="label"><i class="dot ${failed.length?'amber':''}"></i>${failed.length?failed.length+' 项来源需补查':'本轮各项来源均已返回'}</p><p class="quiet" style="margin-top:8px">最近发布 · ${info.at.slice(0,16).replace('T',' ')} 北京时间</p></section>`
+}
+function sidebar(){return poolBox()+graph()+coverageBox()}
+function ranges(){
+ const custom=state.range==='custom';
+ return `<div class="period" role="group" aria-label="日期">${[['7','近7日'],['30','近30日'],['all','全部日期'],['custom',icon('cal')+(custom?esc(state.from.slice(5))+(state.to===state.from?'':' 至 '+esc(state.to.slice(5))):'')]].map(([k,t])=>`<button data-range="${k}" aria-label="${k==='custom'?'自选日期':t}" aria-pressed="${state.range===k}">${t}</button>`).join('')}</div>`
+}
+function bounds(){
+ if(state.range==='custom'&&/^\d{4}-\d\d-\d\d$/.test(state.from+'' )&&/^\d{4}-\d\d-\d\d$/.test(state.to))return [state.from,state.to];
+ return [state.range==='all'?'2026-01-01':plusDays(info.today,state.range==='30'?-29:-6),info.today]
+}
+function chunks(a,size,draw){
+ const pages=Math.ceil(a.length/size),page=Math.min(state.page,Math.max(1,pages));
+ const list=a.slice((page-1)*size,page*size);
+ return draw(list)+(pages>1?`<div class="pager"><button class="btn" data-page="${page-1}" ${page===1?'disabled':''}>${icon('left')}上一页</button><span>${page} / ${pages}</span><button class="btn" data-page="${page+1}" ${page===pages?'disabled':''}>下一页${icon('right')}</button></div>`:'')
+}
+function eventRow(e){
+ const o=orgs[e.org],tagColor=e.tags.includes('deal')?'deal':o.kind;
+ return `<article class="event"><div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(o.name)}</button>${o.code?'<span class="code">'+esc(o.code)+'</span>':''}${label(e.kind,tagColor)}</div>
+ <button class="headline" data-item="${esc(e.id)}">${esc(e.title)}</button>${e.body?'<p class="excerpt">'+esc(e.body)+'</p>':''}
+ <div class="action"><span>${esc(e.source)}</span><i class="sep"></i><span>${esc(e.level)}</span>${e.dateType&&e.dateType!=='披露日'?'<i class="sep"></i><span>'+esc(e.dateType)+'</span>':''}${external(e.links[0][0],'原文'+icon('up'))}
+ <button class="smalllink ml" data-item="${esc(e.id)}">详情${icon('right')}</button></div></div>${star('e:'+e.id)}</article>`
+}
+function timeline(rows){
+ return chunks(rows,18,part=>{
+  let oldDate='';
+  return part.map(e=>{
+   let header='';
+   if(e.date!==oldDate){
+    header=`<div class="statday"><b>${cnDate(e.date,e.date.slice(0,4)!==info.today.slice(0,4))}</b><span>${weekday(e.date)}</span><span class="ml">${rows.filter(x=>x.date===e.date).length} 条动态</span></div>`;
+    oldDate=e.date
+   }
+   return header+eventRow(e)
+  }).join('')
+ })
+}
+function orgHits(){
+ return Object.entries(orgs).filter(([k,o])=>o.kind!=='source'&&has(orgText(o),state.text))
+}
+function orgSuggestions(){
+ if(!state.text)return '';
+ const entries=orgHits();
+ return `<div class="orglinks">${entries.slice(0,4).map(([k,o])=>`<button class="btn" data-org="${esc(k)}">${esc(o.name)}${icon('right')}</button>`).join('')}${entries.length?'<a class="btn" href="'+target({view:'orgs',text:state.text},true)+'">'+entries.length+' 家机构</a>':''}<a class="btn" href="${target({view:'docs',text:state.text,range:'all'},true)}">检索公告原文${icon('right')}</a></div>`
+}
+async function feed(){
+ const [from,to]=bounds(),s=state;
+ const events=s.range==='7'?recent:await monthly('events',Object.keys(info.months).filter(m=>m>=from.slice(0,7)&&m<=to.slice(0,7)));
+ const matched=events.filter(e=>e.date>=from&&e.date<=to&&(s.ch==='all'||e.tags.includes(s.ch)));
+ const options=[...new Set(matched.map(e=>e.kind))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+ const rows=matched.filter(e=>(!s.kind||s.kind===e.kind)&&(!s.level||s.level===e.level)&&has([orgText(orgs[e.org]),e.kind,e.title,e.body,e.number,e.stage,e.source].join(' '),s.text));
+ lastContent=rows;viewType='events';
+ const levels=[...new Set(matched.map(e=>e.level))];
+ const tip=s.range!=='all'&&!matched.length?'<div class="notice">这段时间没有收录该栏目动态。可查看<a href="#sources">来源覆盖</a>或切换日期。</div>':'';
+ const clear=s.text?`<div class="notice">“${esc(s.text)}” 的检索结果　<button data-action="reset">清除</button></div>`:'';
+ const fallback=!matched.length&&s.range!=='all';
+ let list=rows.length?timeline(rows):empty(fallback?'这段时间暂无收录':'未找到匹配的动态',fallback?'可回看该频道其他日期的内容。':'试试名称、代码或其他日期。',fallback?'all':'reset');
+ return plate(tablist(channels,s.ch)+`<div class="filter">${ranges()}${selection('kind',options,'业务类型',s.kind)}${selection('level',levels,'资料类型',s.level)}${resultCount(rows.length)}</div>`+tip+clear+orgSuggestions()+list)
+}
+function orgRow(k,o,n){
+ return `<div class="org"><span class="tile ${o.kind}">${icon(o.kind)}</span><div class="eventmain"><button class="orgname" data-org="${esc(k)}">${esc(o.name)}</button><div class="quiet">${o.code?'<span class="code">'+esc(o.code)+'</span>':''}${label(o.stale?'历史档案':pools[o.kind]||o.scope,o.stale?'plain':o.kind)}<span>${esc(o.scope)}</span></div></div><button class="entries" data-org="${esc(k)}">${n?fmt(n)+' 条动态':'查看档案'}</button>${star('o:'+k)}</div>`
+}
+async function directory(){
+ const events=await monthly();
+ const count={},latest={};
+ for(const e of events){count[e.org]=(count[e.org]||0)+1;latest[e.org]??=e.date}
+ const isSaved=state.view==='saved';
+ const map={all:'全部机构',...pools};
+ const pool=orgHits().filter(([k,o])=>state.ch==='all'||o.kind===state.ch);
+ const scopes=Object.fromEntries([['week','近7日有动态'],['funds','在册与关联私募'],...[...new Set(pool.map(([k,o])=>o.scope))].sort().map(x=>[x,x])]);
+ const filtered=pool.filter(([k,o])=>!state.scope||(state.scope==='week'?recent.some(x=>x.org===k):state.scope==='funds'?['sec','pe'].includes(o.kind)&&!o.stale:state.scope===o.scope)).filter(([k,o])=>!isSaved||marks.includes('o:'+k));
+ const keys=filtered.sort(([a,x],[b,y])=>(!!x.stale-!!y.stale)||(latest[b]||'').localeCompare(latest[a]||'')||(x.code||x.name).localeCompare(y.code||y.name,'zh-CN'));
+ const selected=events.filter(e=>marks.includes('e:'+e.id)||marks.includes('o:'+e.org)).filter(e=>(state.ch==='all'||e.tags.includes(state.ch))&&has(orgText(orgs[e.org])+e.title+e.body,state.text));
+ const list=isSaved?keys.map(([k,o])=>orgRow(k,o,count[k])).join(''):chunks(keys,25,items=>items.map(([k,o])=>orgRow(k,o,count[k])).join(''));
+ if(isSaved){
+  lastContent=selected;viewType='events';
+  return plate(tablist(channels,state.ch)+`<div class="filter"><b>已关注机构 · ${keys.length}</b><span class="ml muted">仅此浏览器保存</span></div>`+list+`<div class="filter"><b>关注的动态</b>${resultCount(selected.length)}</div>`+(selected.length?timeline(selected):empty('还没有匹配的关注动态','点击星标收藏事项，或关注机构查看其全部动态。','feed')))
+ }
+ lastContent=keys;viewType='orgs';
+ return plate(tablist(map,state.ch)+`<div class="filter">${selection('scope',scopes,'全部范围',state.scope)}<span class="muted">${keys.length} 家 · 含历史档案 ${keys.filter(([k,o])=>o.stale).length} 家</span><span class="ml">${exportButton()}</span></div>`+(list||empty('没有匹配机构','试试简称、证券代码、登记编号或重置筛选。')),graph()+coverageBox()+`<div class="card sidecard"><h2>名录口径</h2><p class="muted" style="margin-top:12px">股权创投包括私募股权、创业投资基金管理人。陕西注册和陕西办公按登记编号去重，另列陕西关联及历史档案。后备企业名录仅说明入选时点。</p></div>`)
+}
+async function documents(){
+ const [from,to]=bounds();
+ const docs=await monthly('docs',Object.keys(info.months).filter(m=>m>=from.slice(0,7)&&m<=to.slice(0,7)));
+ const markets={SH:'上交所',SZ:'深交所',BJ:'北交所',HK:'港交所'};
+ const rows=docs.filter(([i,k,d,t])=>d>=from&&d<=to&&(!state.scope||k.endsWith('.'+state.scope))&&has(orgText(orgs[k])+t+i.slice(1),state.text));
+ lastContent=rows;viewType='docs';
+ const list=chunks(rows,25,items=>items.map(([i,k,d,t,url])=>`<article class="doc"><div class="eventmain"><div class="meta"><button data-org="${esc(k)}">${esc(orgs[k].name)}</button><span class="code">${esc(k)}</span><span class="muted ml">${d}</span></div>${external(url,esc(t),'headline')}</div>${external(url,'原文'+icon('up'),'btn')}</article>`).join(''));
+ return plate(`<div class="filter">${ranges()}${selection('scope',markets,'全部市场',state.scope)}${resultCount(rows.length)}</div>`+(list||empty('没有匹配的公告','可按公司、公告编号或标题关键词检索。')),coverageBox()+poolBox())
+}
+function months(){return Object.keys(info.months).map(m=>[m,m.slice(0,4)+'年'+Number(m.slice(5))+'月'])}
+function archiveBox(){
+ const versions=[['observer/','陕西资本观察','历次发布'],['v3/site/','V3 工作台','频道与跟踪'],['v2/','V2 日报','六类业务'],['v2-hourly-dashboard/','V2 小时看板','历史时点'],['v1/','V1 日报库','原始日报'],['soe-radar/','国企雷达','原站留档']];
+ return '<div class="card sidecard"><div class="panel-title"><h2>旧版站点</h2></div>'+versions.map(([url,t,subtitle])=>external(old+url,t+'<small>'+subtitle+'</small>'+icon('up'),'oldversion')).join('')+'</div>'
+}
+async function historyPage(){
+ const legacy=state.level==='v1';
+ const tab=tablist({all:'按月回看',v1:'V1 日报原件'},legacy?'v1':'all','hist');
+ const m=state.month||(!legacy?Object.keys(info.months)[0]:'');
+ let rows,rendered;
+ if(legacy){
+  rows=(await load('editions')).filter(([d,t])=>(!m||d.startsWith(m))&&has(t+d,state.text));
+  rendered=chunks(rows,24,items=>items.map(([d,t,u])=>`<div class="edition"><span class="quiet">${d}</span><span class="eventmain">${esc(t)}</span>${external(u,'阅读'+icon('up'),'smalllink')}</div>`).join(''))
+ }else{
+  rows=(await monthly('events',m==='all'?Object.keys(info.months):[m].filter(x=>Object.hasOwn(info.months,x)))).filter(e=>has(orgText(orgs[e.org])+e.title+(e.body||''),state.text));
+  rendered=timeline(rows)
+ }
+ lastContent=rows;viewType=legacy?'v1':'events';
+ const opts=Object.fromEntries(months().filter(([v])=>!legacy||v<='2026-07'));
+ const select=selection('month',opts,'全部月份',m);
+ return plate(tab+`<div class="filter">${select}${resultCount(rows.length)}</div>`+(rendered||empty('该月没有匹配记录','请选择其他月份。')),archiveBox()+coverageBox())
+}
+function sourcePage(){
+ const all=info.reports,failed=all.filter(x=>x.done<x.total);
+ const intro=`<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
+ <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
+ <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
+ <div class="row" style="gap:16px;flex-wrap:wrap">${external(repo+'/actions/workflows/publish.yml','维护者更新入口'+icon('up'),'smalllink')}${external(repo,'项目说明'+icon('up'),'smalllink')}</div></div>`;
+ return intro+'<div class="coverage">'+[...all].sort((a,b)=>Number(b.done<b.total)-Number(a.done<a.total)).map(x=>{
+  const partial=x.done<x.total;
+  const status=x.total===1?(x.done?'已读取':'待补查'):(x.done+' / '+x.total+(partial?' · 需补查':''));
+  return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status,partial?'deal':'listed')}</div><p>${esc(x.note)}</p>${x.missing?.length?'<details><summary>查看待核档案</summary>'+x.missing.map(k=>orgs[k]?`<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>`:esc(k)).join('<br>')+'</details>':''}<div class="foot"><span class="quiet">${x.time.slice(0,16).replace('T',' ')} 北京时间</span>${external(x.url,'来源入口'+icon('up'),'smalllink')}</div></section>`
+ }).join('')+'</div>'
+}
+function facts(rows){return '<dl class="facts">'+rows.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'}
+function line(rows,active=''){
+ return '<div class="storyline">'+rows.map(e=>`<button data-item="${esc(e.id)}" class="${active===e.id?'current':''}"><small>${e.date}　${esc(e.kind)}</small>${esc(e.title)}</button>`).join('')+'</div>'
+}
+function citation(url,title,more){
+ return external(url,icon('article')+'<div class="eventmain">'+esc(title)+'<span>'+esc(more)+'</span></div>'+icon('up'),'source-link')
+}
+function modalTop(title,more=''){
+ return `<div class="drawer-top"><div class="row">${savedFocus?'<button class="ico" data-action="back" aria-label="返回">'+icon('left')+'</button>':''}${title}</div><div class="row">${more}<button class="ico" data-action="copy" title="复制链接" aria-label="复制链接">${icon('link')}</button><button class="ico" data-action="close" aria-label="关闭">${icon('close')}</button></div></div>`
+}
+function itemPage(e,events){
+ const o=orgs[e.org];
+ const same=events.filter(r=>r.org===e.org&&r.id!==e.id);
+ const story=e.story?events.filter(r=>r.story===e.story&&r.org===e.org):[];
+ const related=same.filter(r=>!story.includes(r));
+ let levels={'公告标题':'仅按披露原题筛选，尚未核读正文。','正文摘录':'自动摘取的原文片段，需结合完整公告阅读。','历史目录':'历史目录，仅保留标题与来源。','官方目录':'官方栏目中可见的标题，详情以原文为准。'};
+ return modalTop('动态详情',star('e:'+e.id))+`<div class="details"><div class="meta"><button class="orgname" data-org="${esc(e.org)}">${esc(o.name)}</button><span class="code">${esc(o.code||'')}</span>${label(e.kind,e.tags.includes('deal')?'deal':o.kind)}</div>
+ <h2 id="dialog-title">${esc(e.title)}</h2>
+ <div class="row muted">${esc(e.dateType||'资料日期')} · ${e.date}　${esc(e.level)}</div>
+ ${e.body?'<p class="excerpt" style="margin-top:14px">'+esc(e.body)+'</p>':''}
+ ${levels[e.level]?'<p class="muted" style="margin-top:12px">'+levels[e.level]+'</p>':''}
+ ${e.stage||e.number?facts([['披露阶段',e.stage],['产品编号',e.number]]):''}
+ <div class="label">${icon('article')}原始资料</div>
+ ${e.links.map(([u,t,p])=>citation(u,t||e.title,[new URL(u).hostname,p].filter(Boolean).join(' · '))).join('')}
+ ${story.length>1?'<div class="label">'+icon('circle')+'同一事项进展</div>'+line(story,e.id):''}
+ ${related.length?'<div class="label">'+icon('circle')+'该主体其他动态</div>'+line(related.slice(0,6)):''}
+ <button class="btn" data-org="${esc(e.org)}">查看主体档案${icon('right')}</button></div>`
+}
+function profilePage(key,events){
+ const o=orgs[key];
+ const items=events.filter(e=>e.org===key);
+ const products=items.filter(e=>e.kind==='产品备案');
+ const app=o.application;
+ const fd=Object.entries(products.reduce((x,e)=>{const k=e.date.slice(0,7);(x[k]??=[]).push(e);return x},{}));
+ const code=o.code||o.alias||'';
+ const title=o.kind==='source'?'资料来源':'机构档案';
+ return modalTop(title)+`<div class="details"><div class="row">${label(pools[o.kind]||'专题',o.kind)}<span class="code">${esc(code)}</span></div><h2 id="dialog-title">${esc(o.name)}</h2>
+ ${o.full?'<p class="muted">'+esc(o.full)+'</p>':''}<div class="row" style="margin-top:16px">${star('o:'+key,true)}${o.kind==='listed'?'<button data-find-docs="'+esc(key)+'" class="btn">全部公告'+icon('right')+'</button>':''}</div>
+ ${facts([['收录口径',o.scope],['名称索引',o.alias],['资料时点',o.asof],['登记时间',o.registered],['收录动态',items.length+' 条'],['产品备案',products.length?'自 2026 年起收录 '+products.length+' 条':''],['详情核对',o.detailAsOf]])}
+ ${o.stale?'<p class="muted">历史名录留存，本轮未确认符合当前区域口径，未计入现行机构数。原公示链接可能已失效。</p>':''}
+ ${o.src?citation(o.src,o.kind==='sec'||o.kind==='pe'?'中基协管理人公示':o.kind==='ipo'?'后备名录或项目资料':'主体资料入口',new URL(o.src).hostname):''}
+ ${app?'<div class="label">最近一次变更申请</div>'+facts([['提交时间',app.submitted],['申请事项',app.what],['公示状态',app.state],['首次查见',app.seen]])+'<p class="quiet">以本次公示为准，不推断生效时间。</p>':''}
+ ${fd.length?'<div class="label">备案月历</div>'+fd.map(([k,rows])=>'<details><summary style="cursor:pointer;padding:5px 0">'+k+'　'+rows.length+' 条</summary>'+line(rows)+'</details>').join(''):''}
+ <div class="label">${icon('circle')}全部动态</div>
+ ${items.length?line(items):'<p class="muted">本次收录范围内还没有可展示的动态。</p>'}</div>`
+}
+async function details(){
+ const drawer=$('#drawer'),i=++modalSerial,s=state;
+ if(!s.detail&&!s.org){if(drawer.open)drawer.close();return}
+ drawer.innerHTML=modalTop('读取档案')+busy();
+ if(!drawer.open)drawer.showModal();
+ try{
+  const all=await monthly();
+  if(i!==modalSerial)return;
+  const e=s.detail&&all.find(x=>x.id===s.detail);
+  drawer.innerHTML=e?itemPage(e,all):Object.hasOwn(orgs,s.org)?profilePage(s.org,all):modalTop('资料')+empty('没有找到这条资料','请在首页重新检索。','feed');
+  drawer.scrollTo(0,0);$('[data-action=close]',drawer)?.focus({preventScroll:true})
+ }catch{drawer.innerHTML=modalTop('资料')+fail()}
+}
+function closeDrawer(){
+ savedFocus=null;
+ history.replaceState(null,'',target({page:state.page}));state=route();details()
+}
+function openEntry(key,id,back=false){
+ if($('#drawer').open&&!back)savedFocus=state.detail?['detail',state.detail]:['org',state.org];
+ if(back)savedFocus=null;
+ history.replaceState(null,'',target({[key]:id,page:state.page}));state=route();details()
+}
+async function render(scroll=true){
+ if(!info||!orgs||!recent)return;
+ const id=++serial;
+ const before=state;
+ state=route();
+ const v=state.view;
+ const name=sections[v]||'我的关注';
+ if(scroll)window.scrollTo(0,0);
+ if(!state.detail&&!state.org)savedFocus=null;
+ document.title=name+' · 机构业务动态 · 陕西';
+ $('#nav').innerHTML=Object.entries(sections).map(([k,t])=>'<a href="#'+k+'" '+(v===k?'aria-current="page"':'')+'>'+t+'</a>').join('');
+ $('#marks').setAttribute('aria-pressed',v==='saved');
+ $('#search').value=state.text;
+ $('#search').placeholder=v==='docs'?'检索标题、代码、公告编号':(innerWidth<=600?'查机构、代码':'查机构、代码、事项');
+ const count=info.stats;
+ const titles={orgs:['机构名录','上市公司、私募管理人、国企平台和后备企业。点击机构可查历史动态及来源。'],
+ docs:['公告原文','收录 '+fmt(count.docs)+' 份沪、深、北、港披露，保留原始标题。目录收录不代表已核读正文。'],
+ history:['历史回看','按月份查看已收录的动态，也可打开早期日报原件或旧版站点。'],
+ sources:['数据来源','本次发布于 '+info.at.slice(0,16).replace('T',' ')+'（北京时间）。未成功读取的来源单独列出。'],
+ saved:['我的关注','在此回看已标星的事项和所关注机构的动态。仅保存在当前浏览器。']};
+ const banner=$('#banner');
+ banner.innerHTML=v==='feed'?hero():heading(...titles[v]);
+ const age=Math.round((Date.parse(clock())-Date.parse(info.today))/86400000);
+ if(age>1||info.reports.some(x=>x.done===0&&/巨潮|披露易|中基协/.test(x.name))){
+  banner.insertAdjacentHTML('beforeend','<div class="notice" style="margin-inline:0">当前展示 '+esc(info.today)+' 的发布快照，部分数据可能滞后。<a href="#sources">查看更新时间与覆盖</a></div>')
+ }
+ const screen=$('#screen');
+ if(v!==before?.view)screen.innerHTML=busy();
+ try{
+  const html=await ({feed,history:historyPage,docs:documents,orgs:directory,saved:directory,sources:sourcePage})[v]();
+  if(id!==serial)return;
+  const offset=$('.tabs',screen)?.scrollLeft||0;
+  screen.innerHTML=html;
+  const tabs=$('.tabs',screen);
+  if(tabs){
+   const active=$('[aria-pressed=true]',tabs);
+   if(before?.view===v)tabs.scrollLeft=offset;
+   if(active){
+    const a=active.getBoundingClientRect(),b=tabs.getBoundingClientRect();
+    if(a.left<b.left||a.right>b.right)tabs.scrollLeft+=a.left-b.left-20
+   }
+  }
+  if(scroll&&before&&before.view===v&&(state.page!==before.page||state.ch!==before.ch||state.range!==before.range)&&innerWidth<780){
+   window.scrollBy(0,Math.max(0,screen.getBoundingClientRect().top-$('#mast').offsetHeight-7))
+  }
+  details()
+ }catch(err){console.error(err);if(id===serial)screen.innerHTML=fail()}
+}
+function download(){
+ let data;
+ if(viewType==='events')data=[['日期','日期口径','主体','代码','类型','标题','摘要','资料类型','原文链接'],...lastContent.map(r=>[r.date,r.dateType||'资料日期',orgs[r.org].name,orgs[r.org].code,r.kind,r.title,r.body,r.level,r.links[0][0]])];
+ if(viewType==='orgs')data=[['名称','代码','类型','收录口径','动态来源'],...lastContent.map(([k,r])=>[r.name,r.code,pools[r.kind],r.scope,r.src])];
+ if(viewType==='v1')data=[['日期','标题','原文链接'],...lastContent];
+ if(viewType==='docs')data=[['日期','公司','证券代码','公告标题','原文链接'],...lastContent.map(([i,k,d,t,u])=>[d,orgs[k].name,k,t,u])];
+ if(!data||data.length<=1){say('当前没有导出内容');return}
+ const quote=x=>'"'+String(x??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
+ const blob=new Blob(['\ufeff',data.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download='机构业务动态_'+(sections[state.view]||'我的关注')+'_'+info.today+'.csv';
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function datePicker(){
+ const d=$('#dates'),[a,b]=bounds();
+ d.innerHTML=`<form><div class="head"><h2 id="date-title">自选日期</h2><button type="button" class="ico" data-action="cancel-dates" aria-label="关闭">${icon('close')}</button></div>${[['起始日期',a],['结束日期',b]].map(([n,val],i)=>`<label>${n}<input required type="date" name="d${i}" value="${esc(val)}" min="2026-01-01" max="${info.today}"></label>`).join('')}<button type="submit" class="btn solid">应用日期</button></form>`;
+ $('form',d).onsubmit=e=>{
+  e.preventDefault();
+  const from=e.target.elements.d0.value,to=e.target.elements.d1.value;
+  if(from>to){const end=e.target.elements.d1;end.setCustomValidity('结束日期不能早于起始日期');end.reportValidity();end.oninput=()=>end.setCustomValidity('');return}
+  d.close();goto({range:'custom',from,to,kind:'',level:''})
+ };
+ d.showModal()
+}
+function toggle(key){
+ const was=marks.includes(key);
+ marks=was?marks.filter(k=>k!==key):[...marks,key];
+ let msg=was?'已取消关注':'已加入我的关注';
+ try{localStorage.setItem(storage,JSON.stringify(marks))}catch{msg='浏览器限制存储，仅本次有效'}
+ $$('[data-star]').filter(el=>el.dataset.star===key).forEach(el=>{el.outerHTML=star(key,el.classList.contains('btn'))});
+ if(state.view==='saved'&&!$('#drawer').open)render(false);
+ say(msg)
+}
+document.addEventListener('click',async ev=>{
+ const btn=ev.target.closest('button');
+ if(ev.target===$('#drawer')&&ev.clientX<ev.target.getBoundingClientRect().left){closeDrawer();return}
+ if(!btn)return;
+ if(btn.dataset.action==='retry')return location.reload();
+ if(!state)return;
+ const b=btn.dataset;
+ if(b.go){
+  if(b.go==='week')return goto({view:'orgs',scope:'week'},true);
+  if(b.go==='funds')return goto({view:'orgs',scope:'funds'},true);
+  return goto({view:b.go,range:b.go==='docs'?'all':'7'},true)
+ }
+ if(b.pool)return goto({view:'orgs',ch:b.pool},true);
+ if(b.ch){
+  const showLatest=['tender','ipo','state','deal'].includes(b.ch)&&state.range==='7'&&!recent.some(x=>x.tags.includes(b.ch));
+  return goto({ch:b.ch,kind:'',scope:'',level:'',range:showLatest?'all':state.range},false,false,false)
+ }
+ if(b.hist)return goto({level:b.hist==='v1'?'v1':'',month:''});
+ if(b.range){
+  if(b.range==='custom')return datePicker();
+  return goto({range:b.range,from:'',to:'',kind:'',level:''},false,false,false)
+ }
+ if(b.day)return goto({view:'feed',from:b.day,to:b.day,range:'custom'},true);
+ if(b.page)return goto({page:Number(b.page)});
+ if(b.org)return openEntry('org',b.org);
+ if(b.item)return openEntry('detail',b.item);
+ if(b.findDocs)return goto({view:'docs',text:b.findDocs,range:'all'},true);
+ if(b.star)return toggle(b.star);
+ switch(b.action){
+  case 'back':if(savedFocus)openEntry(...savedFocus,true);else closeDrawer();break;
+  case 'close':closeDrawer();break;
+  case 'copy':try{await navigator.clipboard.writeText(location.href);btn.innerHTML=icon('check');setTimeout(()=>btn.innerHTML=icon('link'),1800)}catch{window.prompt('复制本条链接',location.href)}break;
+  case 'retry':location.reload();break;
+  case 'csv':download();break;
+  case 'cancel-dates':$('#dates').close();break;
+  case 'reset':goto({view:state.view},true);break;
+  case 'all':goto({range:'all',kind:'',level:'',from:'',to:''});break;
+  case 'feed':goto({view:'feed'},true);break;
+ }
+});
+document.addEventListener('change',ev=>{
+ const el=ev.target;
+ if(el.dataset.filter)goto({[el.dataset.filter]:el.dataset.filter==='month'&&!el.value&&state.level!=='v1'?'all':el.value},false,false,false)
+});
+$('#drawer').addEventListener('cancel',e=>{e.preventDefault();closeDrawer()});
+$('#drawer').addEventListener('close',()=>{if(state?.view==='saved')render(false)});
+function submitSearch(){
+ if(!state)return;
+ const v=state.view==='sources'?'feed':state.view,text=$('#search').value.trim();
+ const opts={view:v,text};
+ if(v==='feed'||v==='docs'){opts.range=text?'all':'7';opts.ch='all';opts.kind='';opts.level='';opts.scope=''}
+ if(v==='orgs'||v==='saved'){opts.ch='all';opts.scope=''}
+ if(v==='history'&&!state.level)opts.month='all';
+ goto(opts,false,true)
+}
+$('#search').addEventListener('input',e=>{clearTimeout(debounce);if(!e.isComposing)debounce=setTimeout(submitSearch,220)});
+$('#search').addEventListener('compositionend',()=>{clearTimeout(debounce);debounce=setTimeout(submitSearch,180)});
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')){e.preventDefault();$('#search').select()}
+ if(e.target===$('#search')&&!e.isComposing&&e.key==='Enter'){clearTimeout(debounce);submitSearch();e.target.blur()}
+});
+window.addEventListener('hashchange',()=>{clearTimeout(debounce);render()});
+window.addEventListener('storage',e=>{if(e.key===storage){try{marks=JSON.parse(e.newValue)||[];render(false)}catch{}}});
+async function init(){
+ try{
+  info=await load('index');
+  [orgs,recent]=await Promise.all([load('orgs'),load('recent')]);
+  await render(false)
+ }catch(e){console.error(e);$('#screen').innerHTML=fail()}
+}
+init();
