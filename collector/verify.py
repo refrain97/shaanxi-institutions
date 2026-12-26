@@ -5,9 +5,10 @@ import re
 from collections import Counter
 from urllib.parse import urlsplit
 
-from .base import DATA, ROOT, check, month_rows, read, shift
+from . import positions
+from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, urgency, valid_url
-from .portfolio import check_anchor
+from .portfolio import DISCLOSURES, check_anchor
 
 
 def verify():
@@ -62,7 +63,15 @@ def verify():
         )
         if v.get("src"):
             check(valid_url(v["src"]), "机构来源 " + key)
-        if v["kind"] in ("sec", "pe"):
+        if key.startswith("member"):
+            check(
+                key == "member" + v["mid"]
+                and v["kind"] == "pe"
+                and re.fullmatch("[A-Z]{2}[0-9]{8,14}", v["code"])
+                and v["src"] == AMAC + "res/pof/member/" + v["mid"] + ".html",
+                "券商私募子公司身份",
+            )
+        elif v["kind"] in ("sec", "pe"):
             check(
                 key == v["code"]
                 and re.fullmatch("P[0-9]+", key)
@@ -106,6 +115,11 @@ def verify():
                 "product",
                 "target",
                 "related",
+                "shares",
+                "allocation",
+                "recordDate",
+                "unrestricted",
+                "participants",
             },
             "动态异常字段",
         )
@@ -131,6 +145,50 @@ def verify():
             "月统计不符",
         )
     recent = read(DATA / "recent.json")
+    check(len(recent) == idx["stats"]["recent"], "七日计数错误")
+    check(Counter(r["level"] for r in events) == idx["stats"]["levels"], "资料类型计数错误")
+    check(Counter(t for r in events for t in r["tags"]) == idx["stats"]["topics"], "栏目计数错误")
+    if idx.get("version", 1) >= 3:
+        proof = {r["id"]: r for r in positions.reviewed(orgs, {d[0]: d for d in docs})}
+        seen = {r["id"]: r for r in events if r["kind"] in positions.KINDS or r.get("shares")}
+        check(seen.keys() == proof.keys(), "定增、持股来源数量变化")
+        for key, r in seen.items():
+            check(
+                all(
+                    r.get(field) == proof[key].get(field)
+                    for field in (
+                        "shares",
+                        "allocation",
+                        "recordDate",
+                        "unrestricted",
+                        "org",
+                        "ticker",
+                        "date",
+                        "product",
+                        "links",
+                        "kind",
+                        "body",
+                        "title",
+                        "target",
+                    )
+                ),
+                "上市公司原文和持股、获配数据不符",
+            )
+        check(
+            {r["id"] for r in events if r.get("participants")} == set(DISCLOSURES["rounds"]),
+            "项目与参与基金关联缺失",
+        )
+        products_by_no = {r["number"]: r for r in events if r["kind"] in ("产品备案", "陕西关联备案")}
+        for r in events:
+            for ref in r.get("participants", []) + ([r["product"]] if r.get("product") else []):
+                if ref["filed"] >= "2026-01-01":
+                    filing = products_by_no[ref["number"]]
+                    check(
+                        filing["org"] == ref["manager"]
+                        and filing["date"] == ref["filed"]
+                        and filing["links"][0][0] == ref["url"],
+                        "项目公示与备案未对应",
+                    )
     if idx.get("version", 1) >= 2:
         from .build import metrics
 
@@ -141,6 +199,14 @@ def verify():
         )
         check(metrics(events, orgs) == idx["volumes"], "月历计数不符")
         products = [e for e in events if e["kind"] == "产品备案"]
+        extra = [e for e in events if e["kind"] == "陕西关联备案"]
+        check(
+            all(e["org"].startswith("regional") and e["dateType"] == "备案日" for e in extra),
+            "专题产品口径异常",
+        )
+        check(
+            len({x["number"] for x in products + extra}) == len(products + extra), "协会各栏目产品重复"
+        )
         check(len({e["number"] for e in products}) == len(products), "产品备案重复")
         check(
             all(orgs[e["org"]]["kind"] in ("sec", "pe") and e["dateType"] == "备案日" for e in products),

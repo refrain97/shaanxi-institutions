@@ -127,6 +127,47 @@ def operating(title):
     return ""
 
 
+def issuer_notice(title):
+    """Classify only issuer announcements, without assuming the outcome of a dispute or deal."""
+    if not re.search(r"公告(?:[（(][^()（）]{1,12}[）)])?$", title) or re.search(
+        r"管理(制度|办法)|提案|议事规则|会议通知|董事会决议|股东会决议|不存在.{0,10}(诉讼|质押|冻结|仲裁)|无重大诉讼|不涉及.{0,12}(诉讼|投资|质押)",
+        title,
+    ):
+        return ""
+    if re.search(r"诉讼|仲裁|訴訟", title):
+        return "诉讼仲裁"
+    if re.search(r"司法(拍卖|冻结|执行|标记|划转|处置|扣划)|轮候冻结|冻结|解冻", title):
+        return "司法处置与冻结"
+    if re.search(r"(股份|股权|股东).{0,22}质押|质押.{0,15}股份", title):
+        return "股份质押"
+    if re.search(r"(签订|签署|续签).{0,36}金融服务(框架)?协议", title):
+        return "金融服务协议"
+    return ""
+
+
+def capital_action(title):
+    if not re.search(r"公告(?:[（(][^()（）]{1,12}[）)])?$", title) or re.search(
+        r"管理(制度|办法)|专项(核查|报告)|管理规则|募集资金投资项目|不涉及.{0,8}投资|未发生.{0,12}投资|无对外投资|不存在.{0,14}投资|关于对外投资的说明|自查|问询函|公告的回复",
+        title,
+    ):
+        return ""
+    if re.search(r"股权收购|受让.{0,30}股权", title):
+        return "资产交易"
+    if re.search(r"股权划转|划转.{0,18}股权|(?:股权|股份|资产组).{0,4}无偿划转", title):
+        return "股权与资产划转"
+    if re.search(
+        r"增资扩股|(?:子公司|参股公司|控股企业|联营企业).{0,14}增资|增资.{0,18}(?:子公司|参股公司)|增资入股|引入战略投资",
+        title,
+    ):
+        return "股权增资"
+    if re.search(
+        r"共同投资|对外投资|投资设立|与专业投资机构.{0,8}(?:投资|合伙|设立)|参与.{0,8}设立.{0,18}(?:基金|合伙企业)|认购.{0,14}合伙份额|投资基金.{0,12}进展",
+        title,
+    ):
+        return "对外投资"
+    return ""
+
+
 def classify(title):
     t = re.sub(r"\s+", "", clean(title))
     if SUPPORT.search(t):
@@ -150,6 +191,9 @@ def classify(title):
     # Equity incentives can involve repurchases of restricted stock, not market buybacks.
     if re.search("限制性股票|股权激励|员工持股", t):
         return "股权激励"
+    notice = issuer_notice(t)
+    if notice:
+        return notice
     if re.search("担保|贷款|借款|财务资助|质押|冻结|诉讼|仲裁|日常关联交易", t) and not re.search(
         "重大资产重组|发行股份.{0,10}购买资产", t
     ):
@@ -158,7 +202,7 @@ def classify(title):
         if "减持" in t and "增持" in t:
             return "持股变动"
         return "减持" if "减持" in t else "增持"
-    return next((key for key, p in GROUPS if re.search(p, t)), "") or operating(t)
+    return next((key for key, p in GROUPS if re.search(p, t)), "") or capital_action(t) or operating(t)
 
 
 def categories(row, org):
@@ -166,7 +210,8 @@ def categories(row, org):
     if org["kind"] != "source":
         tags.add(org["kind"])
     if re.search(
-        "并购|重组|重整|股权转让|资产出售|资产交易|收购|控制权|经营者集中|资产处置", row["kind"]
+        "并购|重组|重整|股权转让|资产出售|资产交易|收购|控制权|经营者集中|资产处置|股权与资产划转",
+        row["kind"],
     ):
         tags.add("deal")
     if re.search(

@@ -5,6 +5,7 @@ import re
 from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit
 
+from . import positions
 from .base import (
     DATA,
     ROOT,
@@ -19,7 +20,7 @@ from .base import (
     shift,
     write,
 )
-from .portfolio import join
+from .portfolio import checked_disclosures, join
 from .topics import categories, classify
 from .tracks import connect, prepare
 
@@ -66,7 +67,7 @@ def dedup(events, people):
     unique = {}
     urls = {}
     seen = set()
-    for r in sorted(events, key=lambda o: ORDER.index(o["level"])):
+    for r in sorted(events, key=lambda o: (ORDER.index(o["level"]), o["kind"] == "陕西关联备案")):
         check(r["org"] in people, "未知主体 " + r["org"])
         r["tags"] = categories(r, people[r["org"]])
         check(r["tags"], "缺少栏目 " + r["title"])
@@ -76,7 +77,7 @@ def dedup(events, people):
             "来源错误 " + r["id"],
         )
         # Do not merge separate proposals sharing one meeting or issuer.
-        url = r["links"][0][0].lower()
+        url = (r["org"], r["links"][0][0].lower())
         identity = (r["org"], r["date"], keytext(r["title"]))
         if r["id"] in unique:
             continue
@@ -84,7 +85,7 @@ def dedup(events, people):
             continue
         if r["level"] in ["公告标题", "正文摘录", "历史目录"] and url in urls:
             continue
-        if r["kind"] == "产品备案":
+        if r["kind"] in ("产品备案", "陕西关联备案"):
             if r["number"] in seen:
                 continue
             seen.add(r["number"])
@@ -122,6 +123,8 @@ def source_coverage(events, docs, excerpts):
     references = {d[4].lower(): d for d in docs.values()}
     covered = set()
     for event in events:
+        if event["kind"] in positions.KINDS:
+            continue
         for i, citation in enumerate(event["links"]):
             url = citation[0].lower()
             doc = references.get(url)
@@ -189,10 +192,18 @@ def metrics(events, orgs):
             links[row["story"]] += 1
         if row["kind"] == "产品备案":
             month[o["kind"]] += 1
+            if row["org"].startswith("member"):
+                month["broker"] += 1
             if o.get("stale"):
                 month[o["kind"] + "History"] += 1
+        if row["kind"] == "陕西关联备案":
+            month["localProduct"] += 1
         if row["kind"] == "基金下投":
             month["invest"] += 1
+        if row["kind"] in positions.KINDS:
+            metric = "holding" if row["kind"] == "持股披露" else "allocation"
+            month[metric] += 1
+            month[o["kind"] + "_" + metric] += 1
         if "listed" in row["tags"]:
             month["listed"] += 1
         if row["kind"] in ("被投企业融资", "投后动态"):
@@ -242,8 +253,12 @@ def build():
             )
             docs[row[0]] = row
     # Preserve previously verified facts across title-index refreshes.
+    events.extend(checked_disclosures(orgs, docs))
     events.extend(reviewed(docs))
-    events.extend([x for x in old if x["level"] not in ("公告标题", "正文摘录")])
+    events.extend(positions.reviewed(orgs, docs))
+    events.extend(
+        [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
+    )
     fund_archive(orgs, events)
     peers = {v.get("full"): k for k, v in orgs.items() if v.get("full") and v["kind"] == "listed"}
     for key, org in list(orgs.items()):
@@ -343,7 +358,7 @@ def build():
     stamp = now()
     source_history(reports, base.get("reports", []))
     idx = dict(
-        version=2,
+        version=3,
         at=stamp,
         today=TODAY,
         stats=stats,

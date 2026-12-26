@@ -94,6 +94,7 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
         time.sleep(max(p - time.monotonic(), 0))
         try:
             method = "POST" if ("json" in kw or "data" in kw) else "GET"
+            deadline = time.monotonic() + 40
             with thread.http.request(
                 method, url, headers=headers, timeout=timeout, stream=True, **kw
             ) as res:
@@ -103,6 +104,7 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
                 check(res.url.startswith("https://"), "拒绝降级连接")
                 body = bytearray()
                 for chunk in res.iter_content(32768):
+                    check(time.monotonic() < deadline, "单次下载超时")
                     check(len(body) + len(chunk) <= limit, "超出单次响应上限")
                     body.extend(chunk)
                 return bytes(body)

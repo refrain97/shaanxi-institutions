@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from urllib.parse import urlencode, urljoin, urlsplit
 
-from . import associated, investments, portfolio, procurement, university
+from . import associated, investments, local_funds, portfolio, procurement, university
 from .base import (
     CN,
     CNINFO,
@@ -464,6 +464,8 @@ def run():
         ("西安经开金信 · 经发资产", portfolio.JK, portfolio.jingkai),
         ("西工大 · 成果转化企业", university.SOURCE, university.collect),
         (associated.TOPIC, CNINFO, associated.scan),
+        ("中基协 · 券商私募子公司", local_funds.SUB + "index.html", local_funds.brokers),
+        ("中基协 · 陕西关联备案", local_funds.FUND + "index.html", local_funds.regional),
     ]
     for k, (name, u) in NEWS.items():
         tasks.append((k, u, lambda k=k, u=u: state(k, u)))

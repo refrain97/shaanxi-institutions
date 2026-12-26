@@ -115,7 +115,8 @@ def directory():
         except Exception as e:
             bad.append(name + " " + brief(e))
     ok = len(sources) == 2
-    existing = read(DATA / "orgs.json", {})
+    # The association publishes broker subsidiaries in a different register.
+    existing = {k: m for k, m in read(DATA / "orgs.json", {}).items() if not k.startswith("member")}
     missing = [(k, n, mid, t) for k, n, mid, t in SEED if k not in people]
     old_active = {
         k

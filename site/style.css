@@ -2479,3 +2479,67 @@ nav a small {
     gap: 7px;
   }
 }
+
+.holding-panel {
+  margin: 22px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+.holding-panel h3 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.holding-panel p {
+  margin: 10px 0 0;
+}
+.holding-line {
+  display: grid;
+  grid-template-columns: 1.05fr 1.05fr 1fr;
+  width: 100%;
+  font-size: 14px;
+  gap: 5px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  padding: 11px 6px;
+  border-top: 1px solid var(--line);
+}
+.holding-line > :last-child {
+  text-align: right;
+}
+.holding-line.heading {
+  font-size: 12px;
+  color: var(--mute);
+  border: none;
+  padding-block: 5px;
+}
+button.holding-line:hover,
+button.holding-line[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+@media (max-width: 480px) {
+  .holding-panel {
+    padding: 10px;
+  }
+  .holding-line {
+    font-size: clamp(10px, 3.2vw, 13px);
+    gap: 3px;
+    padding: 10px 2px;
+  }
+}
+.round .to-filing {
+  display: flex;
+  width: fit-content;
+  margin: 4px 0 2px;
+  color: #436859;
+}
+.round .rel-org {
+  font-size: 14px;
+}
+.round strong {
+  color: var(--text);
+}
+.round > div:not(.storyline) {
+  padding-bottom: 6px;
+}
