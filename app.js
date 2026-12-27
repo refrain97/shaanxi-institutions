@@ -243,6 +243,7 @@ function quickLinks() {
       metric(ch, '新增备案') +
       (ch === 'pe'
         ? metric('invest', '基金下投') +
+          href('#tracks?scope=projects&level=listed', '发行与持股结构') +
           metric('localProduct', '陕西关联备案') +
           href(annualLink(ch, '被投企业融资'), '被投企业融资')
         : href(annualLink(ch, '定增获配'), '定增获配') + href(annualLink(ch, '变更申请'), '变更申请')) +
@@ -1261,7 +1262,7 @@ function trackCard(group) {
   return `<article class="track"><div class="meta">${label(stage, /终止|退回/.test(stage) ? 'state' : 'listed')}${method ? label(method, 'deal') : ''}<span class="code">${esc(where)}</span><span class="quiet ml">${latestDate}</span></div>
  <button class="headline" data-item="${esc(e.id)}">${esc(titleOf(e))}</button>
  <p>${esc(e.title)}</p>
- ${state.scope === 'projects' ? projectLinks(group) : ''}
+ ${state.scope === 'projects' || state.scope === 'portfolio' ? projectLinks(group) : ''}
  <div class="trackfoot"><div class="markers" aria-hidden="true">${group
    .slice(0, 10)
    .map(() => '<i></i>')
@@ -1274,20 +1275,25 @@ const isLegal = (e) =>
   !isRegulatory(e) &&
   (/司法处置与冻结|诉讼|仲裁|破产重整|破产清算|重整与清算招募|资产预处置/.test(e.kind) ||
     /重整|司法拍卖/.test(e.story || ''));
+const equityOffering = (e) =>
+  e.tags.includes('pe') &&
+  ['定增获配', '发行前股东', '间接持股结构', '基金出资结构', '基石投资结构'].includes(e.kind);
 const projectEvent = (e) =>
-  !e.shares &&
-  (e.ticker?.endsWith('.NQ') ||
-    fundsOf(e).length > 0 ||
-    [
-      '基金下投',
-      '被投企业融资',
-      '融资线索',
-      '基金认缴',
-      '先投后股',
-      '投后动态',
-      '基金设立',
-      '股权签约',
-    ].includes(e.kind));
+  equityOffering(e) ||
+  (!e.shares &&
+    (e.ticker?.endsWith('.NQ') ||
+      fundsOf(e).length > 0 ||
+      [
+        '基金下投',
+        '基金投资汇总',
+        '被投企业融资',
+        '融资线索',
+        '基金认缴',
+        '先投后股',
+        '投后动态',
+        '基金设立',
+        '股权签约',
+      ].includes(e.kind)));
 function projectLinks(group) {
   const refs = new Map(group.flatMap(fundsOf).map((f) => [f.number, f]));
   if (!refs.size) return '';
@@ -1322,10 +1328,14 @@ function projectView(all, opts) {
     ['reports', '报告附注', (e) => e.reportId],
     ['leads', '融资线索', (e) => e.kind === '融资线索'],
   ];
-  const placement = (e) => e.ticker?.endsWith('.NQ') || e.kind === '申购报价';
-  const classified = [...choices.slice(1), ['placement', '发行认购', placement]];
+  const placement = (e) => e.ticker?.endsWith('.NQ') || ['申购报价', '认购意向'].includes(e.kind);
+  const classified = [
+    ...choices.slice(1),
+    ['listed', '发行与持股结构', equityOffering],
+    ['placement', '发行认购', placement],
+  ];
   choices.push(['other', '其他关联', (e) => !classified.some(([, , test]) => test(e))]);
-  choices.push(classified.at(-1));
+  choices.push(...classified.slice(-2));
   const s = state;
   const selected = choices.find((x) => x[0] === s.level) || choices[0];
   const managers = [
@@ -1361,28 +1371,90 @@ function projectView(all, opts) {
   const issues = subset.filter(placement);
   const companies = new Set(issues.map((r) => r.ticker));
   const paid = issues.filter((r) => r.kind === '基金下投' && paymentSummary(r));
+  const capital = subset.filter(equityOffering);
+  const allotments = capital.filter((e) => e.kind === '定增获配');
   const card = `<div class="project-filters">${choices
-    .slice(0, -1)
+    .slice(0, -2)
     .map(
       ([key, title, test]) =>
         `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`,
     )
     .join('')}
-   <a class="placements" href="${esc(target({ level: 'placement' }))}" ${selected[0] === 'placement' ? 'aria-current="true"' : ''}><strong>发行认购</strong><span>${companies.size} 家企业　${issues.length} 条披露　${paid.length} 轮实投</span>${icon('right')}</a></div>`;
+   <a class="placements" href="${esc(target({ level: 'placement' }))}" ${selected[0] === 'placement' ? 'aria-current="true"' : ''}><strong>发行认购</strong><span>${companies.size} 家企业　${issues.length} 条披露　${paid.length} 轮实投</span>${icon('right')}</a>
+   <a class="placements" href="${esc(target({ level: 'listed' }))}" ${selected[0] === 'listed' ? 'aria-current="true"' : ''}><strong>发行与持股结构</strong><span>${allotments.length} 条定增获配　${capital.length - allotments.length} 条股权结构披露</span>${icon('right')}</a></div>`;
   const dates = Object.keys(info.months);
   const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
+    <p class="muted">部分机构只公布阶段合计。${sublink('查看机构投资汇总', 'feed?ch=pe&kind=基金投资汇总&range=all')}，这些数字与逐项明细有重合。</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
     <p class="muted">设立与出资涵盖基金备案、认缴和实缴。并购换股单列原股东取得的股份和现金对价。报告附注按来源筛选，与各业务分类有重合。各项不宜相加，整轮融资额也不能分摊给单个投资人。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
   const issueNote =
     s.level === 'placement'
       ? `<p class="placement-note">汇总陕西挂牌企业融资、陕西基金异地认购与持股、上市公司申购报价。仅将认购结果确认的出资计入实投，同轮多只基金合并计一次。计划、终止和原有持股单列。</p>`
-      : '';
+      : s.level === 'listed'
+        ? `<p class="placement-note">股权私募定增获配合计 ${allocationCash(allotments)} 元。发行前持股、合伙人出资比例和间接持股单列。</p>`
+        : '';
   const listing = rows.length
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
   return plate(
     tablist(opts, 'projects', 'track') + card + controls + issueNote + listing,
+    side + coverageBox(),
+  );
+}
+function allocationCash(rows) {
+  const cents = rows.reduce((sum, r) => sum + Number(r.allocation.replace('.', '')), 0);
+  return (cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function portfolioView(all, opts) {
+  const data = all.filter((e) => e.shares && positionKey(e.kind));
+  const types = { '': '全部记录', ...positionTypes };
+  const level = Object.hasOwn(types, state.level) ? state.level : '';
+  const managers = [...new Set(data.map((e) => e.org))]
+    .map((k) => [k, orgs[k].name])
+    .sort((a, b) => a[1].localeCompare(b[1], 'zh-CN'));
+  const subset = data.filter(
+    (e) =>
+      (!state.manager || state.manager === e.org) &&
+      (!state.month || e.date.startsWith(state.month)) &&
+      has(searchable(e), state.text),
+  );
+  const rows = level ? subset.filter((e) => e.kind === types[level]) : subset;
+  const groups = new Map();
+  for (const e of rows) {
+    const key = e.story || e.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  lastContent = rows;
+  viewType = 'events';
+  const menu = `<div class="project-filters position-tabs">${Object.entries(types)
+    .map(
+      ([k, title]) =>
+        `<a href="${esc(target({ level: k }))}" ${k === level ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(k ? subset.filter((r) => r.kind === title).length : subset.length)}</b></a>`,
+    )
+    .join('')}</div>`;
+  const controls = `<div class="filter project-select">${selection('month', Object.keys(info.months), '披露月份', state.month)}${selection('manager', managers, '管理人', state.manager)}${resultCount(rows.length)}</div>`;
+  const money = Object.entries(positionTypes)
+    .filter(([group]) => ['allocation', 'offline'].includes(group))
+    .map(([k, title]) => {
+      const detail = rows.filter((e) => e.kind === title);
+      if (!detail.length) return '';
+      const companyCount = new Set(detail.map((e) => e.ticker)).size;
+      const fundCount = new Set(detail.map((e) => e.product.number)).size;
+      return `<a href="${esc(target({ level: k }))}" class="position-value"><span>${title} · ${companyCount} 家发行人 · ${fundCount} 只产品</span><b>${allocationCash(detail)} <small>元</small></b></a>`;
+    })
+    .join('');
+  const listing = rows.length
+    ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
+    : empty('没有符合条件的持股或获配记录', '可按公司、产品编号或管理人查询。', 'portfolio-reset');
+  const side = `<section class="card sidecard"><h2>如何看持股与获配</h2><p class="muted">持股数按期末或名册日列示，多个时点不能相加。管理人、月份和搜索条件同时作用于明细和金额。</p><p class="muted">获配金额仅汇总已核对的发行结果。新股网下获配逐笔核对初配表、发行价格和网下弃购情况。申购报价和原有持股另列。</p><p>${sublink('证券私募备案与托管', 'custody')}</p><p>${sublink('股权私募发行与持股结构', 'tracks?scope=projects&level=listed')}</p></section>`;
+  return plate(
+    tablist(opts, 'portfolio', 'track') +
+      menu +
+      controls +
+      (money ? `<div class="position-cash">${money}</div>` : '') +
+      listing,
     side + coverageBox(),
   );
 }
@@ -1430,14 +1502,7 @@ async function tracksPage() {
   };
   if (state.scope === 'calendar') return calendarView(all, opts);
   if (state.scope === 'projects') return projectView(all, opts);
-  const positionsMenu =
-    state.scope === 'portfolio'
-      ? `<div class="quick"><span>年度明细</span>${Object.entries(positionTypes)
-          .map(([k, t]) => sublink(t + ' ' + totalFor(k), annualLink('all', t).slice(1)))
-          .join(
-            '',
-          )}</div><div class="notice">持股按报告期末或名册日核对，资管计划单列。新股网下获配须同时有配售明细和发行结果。公告未披露的期间不补零。</div>`
-      : '';
+  if (state.scope === 'portfolio') return portfolioView(all, opts);
   const selected = groups.filter((g) => {
     if (state.text && !g.some((e) => has(searchable(e), state.text))) return false;
     switch (state.scope) {
@@ -1449,8 +1514,6 @@ async function tracksPage() {
         return g.some((e) => e.tags.includes('tender') || e.kind === '产权交易');
       case 'pe':
         return g.some((e) => e.tags.includes('sec') || e.tags.includes('pe'));
-      case 'portfolio':
-        return g.some((e) => e.shares);
       case 'legal':
         return g.some(isLegal);
       case 'oversight':
@@ -1472,7 +1535,6 @@ async function tracksPage() {
     : empty('未找到符合条件的事项', '可搜索机构、标的企业或股票代码。');
   return plate(
     tablist(opts, state.scope || 'any', 'track') +
-      positionsMenu +
       `<div class="filter trackfilter"><b>${selected.length} 项业务</b><span class="muted">按最近披露排序</span><span class="ml">${exportButton()}</span></div>` +
       (state.scope === 'oversight'
         ? '<div class="notice">立案、监管措施、事先告知、正式决定与整改分列。公司公告与同一监管文书合并保留两处来源。<a href="#feed?ch=risk&range=all">全部司法与监管记录</a></div>'
@@ -1512,6 +1574,7 @@ function sourcePage() {
     : '';
   const log = runtime
     ? `<div class="memo card runlog"><h2>更新与补查</h2>
+  <p>${external('https://github.com/refrain97/shaanxi-institutions/actions/workflows/publish.yml', 'GitHub 云端更新' + icon('up'), 'smalllink')} 由维护者发起，尚未定时运行。每次采集会补查失败项，保留上次可用记录。</p>
   <p>最近一次采集于 ${esc(runtime.at.slice(0, 16).replace('T', ' '))}，用时 ${Math.floor(Math.round(runtime.seconds) / 60)} 分 ${Math.round(runtime.seconds) % 60} 秒。云端采集进程峰值 RSS 约 ${runtime.rssMiB} MiB。网页浏览占用另计。</p>
   <p>新增公告 ${runtime.newDocs} 条，动态净变动 ${runtime.netEvents} 条。补查 ${runtime.retried} 项，补回 ${runtime.recovered} 项，仍有 ${failed.length} 个来源待补查。</p>
   <details><summary>最近 ${info.runs.length} 次采集记录</summary>${info.runs.map((r) => `<p>${esc(r.at.slice(0, 16).replace('T', ' '))}　${r.mode === 'history' ? '历史复查' : '增量更新'}　${r.seconds} 秒　${r.rssMiB} MiB　${r.run ? external('https://github.com/refrain97/shaanxi-institutions/actions/runs/' + r.run, '运行记录' + icon('up'), 'smalllink') : ''}</p>`).join('')}</details></div>`
@@ -1735,10 +1798,15 @@ function itemPage(e, events) {
          ['初配表序号', String(e.ipo.row)],
          ['每股发行价', (e.ipo.priceFen / 100).toFixed(2) + ' 元'],
          ['获配金额', Number(e.allocation).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) + ' 元'],
-         ['其中限售', fmt(e.ipo.restricted) + ' 股'],
-         ['无限售', fmt(e.ipo.tradable) + ' 股'],
+         ['其中限售', Number.isInteger(e.ipo.restricted) ? fmt(e.ipo.restricted) + ' 股' : ''],
+         ['无限售', Number.isInteger(e.ipo.tradable) ? fmt(e.ipo.tradable) + ' 股' : ''],
        ])
-     : ''
+     : e.allocation
+       ? facts([
+           ['每股发行价', e.priceFen ? (e.priceFen / 100).toFixed(2) + ' 元' : ''],
+           ['获配金额', allocationCash([e]) + ' 元'],
+         ])
+       : ''
  }
  ${issueSource ? `<button class="btn" data-item="${esc(issueSource.id)}">查看发行结果与其他产品${icon('right')}</button>` : ''}
  ${allocations.length ? '<div class="label">' + icon('article') + '已核对的网下获配 · ' + allocations.length + ' 只产品 · ' + fmt(allocations.reduce((a, r) => a + r.shares, 0)) + ' 股</div>' + line(allocations) : ''}
@@ -2075,7 +2143,7 @@ function download() {
         r.shares,
         r.allocation,
         r.ipo?.row,
-        r.ipo ? (r.ipo.priceFen / 100).toFixed(2) : '',
+        r.ipo || r.priceFen ? ((r.ipo?.priceFen || r.priceFen) / 100).toFixed(2) : '',
         r.ipo?.restricted,
         r.ipo?.tradable,
         r.plan,
@@ -2303,6 +2371,8 @@ document.addEventListener('click', async (ev) => {
   if (b.findDocs) return goto({ view: 'docs', text: b.findDocs, range: 'all' }, true);
   if (b.star) return toggle(b.star);
   switch (b.action) {
+    case 'portfolio-reset':
+      return goto({ view: 'tracks', scope: 'portfolio' }, true);
     case 'projects-reset':
       return goto({ view: 'tracks', scope: 'projects' }, true);
     case 'back':
