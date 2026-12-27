@@ -5,9 +5,16 @@ import unicodedata
 
 from .dividends import dividend_info
 
-VERSION = 5
+VERSION = 6
 RULES = {
-    "一致行动关系": r"一致行动关系|一致行动协议|解除一致行动|不再合并计算",
+    "一致行动关系": r"一致行动关系|一致行动人?协议|解除一致行动|不再合并计算",
+    "专项贷款": r"专项贷款|并购贷款|贷款金额|授信额度|增持贷款|授信协议",
+    "挂牌进展": r"挂牌日期|正式挂牌|公开转让|挂牌并公开|证券简称",
+    "承销资格": r"主承销业务|主承销商|承销资格|交易商协会",
+    "经营合同": r"合同金额|合同总价|服务费|签订了|合同期限|合同总金额|合同含税",
+    "股份合并": r"每手買賣單位|合併股份|股份合併",
+    "风险披露": r"涉嫌|挪用|存貨|核查|刑事",
+    "工商变更": r"變更|完成.{1,16}登记|法定代表人变更|变更登记手续",
     "监管立案": r"立案告知书|决定对.{0,12}立案|立案调查",
     "监管措施": r"出具警示函|采取责令改正|行政监管措施决定书|采取监管谈话",
     "行政处罚告知": r"行政处罚事先告知书|拟对.{0,32}(?:警告|罚款|处罚)",
@@ -216,6 +223,15 @@ def quote(pages, kind, title="", posted=""):
             )
             val += min(110, len(text)) / 70 - 0.65 * (p - 1) - ix / 22
             if kind == "业绩预告":
+                # A prior-year or adjusted-only amount can look like the new forecast.
+                if re.search(r"扣除非经常|扣非|上年同期净利润|上年同期[:：]", text) and not re.search(
+                    r"预计.{0,38}归属于(?:上市公司股东|母公司所有者|母公司股东)的?净利润", text
+                ):
+                    continue
+                if re.match(r"^(?:归属|净利润|基本每股收益)", text) and not re.search(
+                    "预计|預計|预告|本报告期", text
+                ):
+                    continue
                 if re.search(r"净利润|净亏损|应占溢利|淨利潤|淨虧損|應佔溢利", text):
                     val += 8
                 if not n or re.search("主要由于|主要由於|同比承压|主要原因", text):
@@ -298,7 +314,7 @@ def quote(pages, kind, title="", posted=""):
 
 NUM = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,4})?"
 TAB_MONEY = re.compile(
-    r"^(营业总?收入|归属于上市公司股东的净利润|归属于母公司股东的净利润|归属于母公司所有者的净利润|归属于挂牌公司股东的净利润|归属上市公司股东的净利润)(?:\(?(?:人民币)?(万?元)\)?)?[:：]?$"
+    r"^(营业总?收入|归属于上市公司股东的净利润|归属于母公司股东的净利润|归属于母公司所有者的净利润|归属于挂牌公司股东的净利润|归属上市公司股东的净利润)(?:\(?(?:人民币)?([千万]?元)\)?)?[:：]?$"
 )
 
 
@@ -321,7 +337,7 @@ def fin_data(pages, kind, corrected=False):
                 continue
             if "美元" in context[-110:]:
                 continue
-            units = re.findall(r"单位[:：]?(?:人民币)?(万元|元)(?![/元])", context)
+            units = re.findall(r"单位[:：]?(?:人民币)?(万元|千元|元)(?![/元])", context)
             raw = raw.replace("−", "-").replace("–", "-")
             if not re.search(r"\d", raw) and i + 1 < len(ls):
                 raw += " " + ls[i + 1]
@@ -395,6 +411,55 @@ def hk_data(pages):
             if not re.search(r"20[12]\d|二零二[五六七]|財務摘要|截至", meta):
                 continue
             return p, f"财务报表首列，{rec[1]} {raw[0]} {units[0]}。"
+
+
+def forecast_text(pages, title):
+    """Read a dated forecast in continuous text. No extrapolation from growth or comparatives."""
+    title = flat(title)
+    period = re.search(r"(20\d{2})年(年度|度|半年度|上半年|第一季度|前三季度|第三季度|一季度)业绩", title)
+    if not period or re.search("修正|更正|调整|补充|子公司|参股", title):
+        return
+    year, term = period.groups()
+    actual = {
+        "年度": "年?度",
+        "度": "年?度",
+        "半年度": "(?:半年度|上半年度?)",
+        "上半年": "(?:半年度|上半年度?)",
+        "第一季度": "第?一季度",
+        "一季度": "第?一季度",
+    }.get(term, term)
+    regex = re.compile(
+        year
+        + "年"
+        + actual
+        + r"(?:\(以下简称[“「]?报告期[”」]?\))?(?:将)?(?:实现)?归属于(?:上市公司(?:股东)?|母公司(?:所有者|股东))的?净利润"
+        r"(?:(?:将出现亏损|与上年同期相比[,，]将实现扭亏为盈)[,，]实现归属于(?:上市公司(?:股东)?|母公司(?:所有者|股东))的?净利润)?"
+        r"(?:为)?(约为?|大约)?(" + NUM + r")(万元|亿元|元)"
+        r"(?:(?:至|到|~|—|–)(" + NUM + r")(万元|亿元|元))?(左右)?(?=[,，。；;])"
+    )
+    values = {}
+    for n, ls in enumerate(pages[:2], 1):
+        raw = flat("".join(ls)).replace("−", "-")
+        for m in regex.finditer(raw):
+            before = re.split(r"[;；。]", raw[: m.start()])[-1][-50:]
+            if not re.search("预计|预估|测算", before) or re.search(
+                "上年同期|去年|扣非|扣除非|修正前|相比", before
+            ):
+                continue
+            approx, amt, unit, other, u2, about = m.groups()
+            if u2 and unit != u2:
+                continue
+            if other:
+                amounts = sorted([amt, other], key=lambda x: float(x.replace(",", "")))
+                display = f"{amounts[0]} {unit} 至 {amounts[1]} {unit}"
+            else:
+                display = f"{amt} {unit}"
+            label = {"度": "年度", "年度": "年度", "上半年": "半年度", "一季度": "第一季度"}.get(term, term)
+            text = f"{year} 年{label.removeprefix('年')}预计归母净利润{'约' if approx or about else ''}为 {display}。"
+            values.setdefault(text, n)
+    if len(values) == 1:
+        value, page = next(iter(values.items()))
+        return page, value
 
 
 def outlook(pages):
@@ -689,7 +754,7 @@ def match(pages, code, title, kind, posted, url):
     ):
         hit = appointments(ls)
     if not hit and kind == "业绩预告":
-        hit = outlook(ls)
+        hit = forecast_text(ls, title) or outlook(ls)
     if not hit and kind == "股份质押":
         hit = pledge(ls, title)
     if not hit and kind == "分红方案":

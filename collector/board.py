@@ -15,7 +15,9 @@ from .recovery import retry
 HOST = "https://www.neeq.com.cn"
 INDEX = HOST + "/disclosure/announcement.html"
 ENDPOINT = HOST + "/disclosureInfoController/companyAnnouncement.do"
-KEYWORDS = ("发行认购结果", "定向发行情况报告", "定向发行说明书")
+# “股票定向发行认购提前结束暨认购结果公告” places a phrase between
+# the issuance and the result. Search the result itself, then verify its title.
+KEYWORDS = ("认购结果", "定向发行情况报告", "定向发行说明书")
 REGION = re.compile(
     "陕西|西安|咸阳|宝鸡|铜川|渭南|延安|榆林|汉中|安康|商洛|杨凌|西咸|陕投|陕财|陕金|陕煤|陕建|陕国投|西高投|中科创星"
 )
@@ -69,7 +71,7 @@ def trusted(record):
         return False
     return bool(
         re.fullmatch(r"\d{6}\.NQ", stock)
-        and word in KEYWORDS
+        and word in (*KEYWORDS, "发行认购结果")
         and word in title
         and re.fullmatch("n" + FILE, ident)
         and url == HOST + "/disclosure/" + date[:4] + "/" + date + "/" + ident[1:] + ".pdf"

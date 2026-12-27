@@ -24,7 +24,7 @@ SZ_TEXT = re.compile(
 LABELS = ["股权登记日", "除权除息日", "现金红利发放日"]
 
 NEW_SHARES = "新增无限售条件流通股份上市日"
-IMPLEMENTATION = r"权益分派实施|分红派息实施|利润分配(?:及|暨)?(?:资本公积金?转增股本)?实施"
+IMPLEMENTATION = r"权益分派(?:方案)?实施|分红派息实施|利润分配(?:及|暨)?(?:资本公积金?转增股本)?实施"
 
 
 def transfer_table(cash):

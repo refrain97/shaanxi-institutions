@@ -167,6 +167,22 @@ def incremental(old_events, old_docs, current, checked, ledger, today, full=Fals
     for key, e in old.items():
         if e["level"] == "公告标题" and key in previous_docs and e["kind"] in RULES:
             todo[key] = previous_docs[key] + [e["kind"]]
+    if full:
+        # Reapply new topic rules to the saved register even when its PDF URLs
+        # have not changed or one exchange is unavailable on this run.
+        linked = {
+            (r[1], r[2], re.sub(r"\s+", "", r[3]))
+            for r in previous_docs.values()
+            if r[4].lower() in used or r[0] in old or r[0] in checked
+        }
+        for key, row in previous_docs.items():
+            identity = (row[1], row[2], re.sub(r"\s+", "", row[3]))
+            if key in old or key in checked or identity in linked or row[4].lower() in used:
+                continue
+            topic = classify(row[3])
+            if topic in RULES:
+                todo[key] = row + [topic]
+                linked.add(identity)
     for row in current:
         key, code, posted, title, url = row
         # Prior issuer & day are checked again by build() before publication.
@@ -229,6 +245,7 @@ def run():
     checked.update(read(ROOT / "collector/supplement.json"))
     checked.update(read(ROOT / "collector/milestones.json"))
     checked.update(read(ROOT / "collector/capital_actions.json"))
+    checked.update(read(ROOT / "collector/notice_reviews.json"))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),

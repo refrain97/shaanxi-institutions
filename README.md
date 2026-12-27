@@ -9,6 +9,7 @@
 | 想查什么 | 从哪里看 |
 | --- | --- |
 | 每家证券私募新备案多少只、由谁托管 | 在[管理人榜](https://refrain97.github.io/shaanxi-institutions/#custody?level=managers&year=2026)看产品数和托管分布。在[托管机构榜](https://refrain97.github.io/shaanxi-institutions/#custody?year=2026)和[交叉表](https://refrain97.github.io/shaanxi-institutions/#custody?level=matrix&year=2026)点数字查产品、公示和核对日。各表都可按年、季、月和属地筛选并导出 CSV。 |
+| 基金拟认购后有没有缴款 | 打开[发行认购](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement)，查看[两只基金共同认购](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqxj1210)、[认购终止](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqly1020)或[陕西挂牌企业融资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqsl0605)。导出后按“挂牌认购口径”筛选，联名认购明细在最后一列。 |
 | 证券私募和股权创投有哪些新产品 | 在[月度统计](https://refrain97.github.io/shaanxi-institutions/#history?level=year)点当月备案数量。可按托管人筛选，再按基金编号打开公示。 |
 | 哪些基金参与了一笔融资 | [基金与项目](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects)列出已核对的关系。例如[武汉奕材增资](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225719981)可以回到方案、股东会、签约及交割公告。 |
 | 有哪些已披露投资和其他投后进展 | [投资披露](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=invest)、[可对应产品的投资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched)、[后续融资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=later)和[境外上市全流通申请](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=flow)各有入口。 |
@@ -34,6 +35,7 @@
 - [普通产品](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/index.html)和[券商私募产品](https://gs.amac.org.cn/amac-infodisc/res/pof/subfund/index.html)按备案日和产品编号归档。名称含陕西地名或有陕西机构参与设立披露的其他股权创投合伙企业列在“陕西关联备案”，与本地管理人产品分开。登记、备案、申请提交、状态观察各用各自的日期。
 - 证券私募按基金编号去重。总表含历史名录，可切换至当前名录、陕西注册或办公、仅陕西注册等范围。托管人取自公示，未列明和核对不一致时单列。证券产品向中基协备案，公示的托管机构不能用来推算交易券商、开户数、托管资产或佣金。零值表示筛选范围内未收录。
 - 基金下投按明确披露的投资或交割记录统计。同一公告的同一轮融资即使出现多只基金也只计一条。整轮融资额不分摊给单家机构。未披露产品全称时保留机构或品牌。增资前股东、被投企业再融资和投后走访单列。2026 年以前的基金公示只作为关系证据。
+- [全国股转系统](https://www.neeq.com.cn/disclosure/announcement.html)的定向发行说明书、修订稿、认购结果和发行报告按同一事项核对。挂牌企业募集总额、方案中拟认购上限、存量持股和未获配报价均不计入已确认的基金投资。玖行能源的两份文件均列认购款 2,500 万元，股数乘以披露单价相差 29.45 元，保留原金额和核对说明。
 - [证监会境外上市公示](https://www.csrc.gov.cn/csrc/c105984/zfxxgk_zdgk.shtml)用已核产品全称比对全流通附件，保留申请数量与表格行号。申请股数不代表本年投资或实际转换。股权投资、公示股东和后续融资三种口径不能相加。
 - [巨潮资讯](https://www.cninfo.com.cn/)及[披露易](https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh)按披露日归档。定期报告和分红按证券代码、报告期、业务类型归并。股东表只反映所列时点，获配以发行结果为准。司法和质押公告可能涉及子公司或股东，也包括解除、撤回等阶段。
 - 同一交易的同日配套文件经核读后附在主记录下。公告同时涉及多笔交易或案件时，可以在详情里切换查看。诉请金额、裁判金额、实际执行或回款各有不同含义。日程沿用原公告的日期，后续变动需要结合最新披露核对。
@@ -59,6 +61,7 @@
 - 公开来源按上次成功日期回看。单个证券、管理人或栏目读取失败时，优先在本次运行内补查。遇到访问限制保留上次数据及状态。公告正文另记失败原因和上次尝试时间，给新增公告和历史缺口分别保留处理名额。
 - 勾选“从 2026 年起重新核对公告目录和基金备案”可重扫主要目录及可用的历史栏目。勾选“仅复核历史正文”只生成保留一天的中间结果，不发布。不会把原始 PDF、网页整页或抓取缓存存到站点。
 - 同时勾选年度重查与正文复核时，改为在年内定期报告、并购及投融资等公告中搜索基金全称。按中基协登记编号和管理人 ID 读取产品，补充已核验的公示。名称归一后出现同名或身份冲突的候选不会进入匹配结果。临时结果记录命中页码、检索提示和失败编号。每份文件最多读 800 页，文字层缺失、表格断行、简称或繁简差异可能造成遗漏。正文提及不自动进入下投、持股或定增获配统计。
+- 勾选“仅复核全国股转系统定向发行原文”后优先执行此项，检查认购结果（含提前结束）、说明书和发行报告书。输出索引、关联页码和读取失败编号，结果只保留一天，不会发布。逐项核实备案身份、结果表、缴款、后续终止或挂牌文件后再更新 `collector/placements.json`。扫描件需另核原件。
 - 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
 
 ## 原文检索和业务核读

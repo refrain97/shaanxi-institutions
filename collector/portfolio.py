@@ -43,7 +43,8 @@ DISCLOSURES = read(ROOT / "collector/disclosures.json")
 DEALS = read(ROOT / "collector/deployments.json")
 EXTENSIONS = read(ROOT / "collector/evidence.json")
 ISSUERS = read(ROOT / "collector/issuers.json")
-REGISTERS = (DEALS, EXTENSIONS, ISSUERS)
+PLACEMENTS = read(ROOT / "collector/placements.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS)
 ROUNDS = {}
 for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
@@ -144,6 +145,20 @@ def participant(record):
     """Financial tables have a percentage and page. News has only an attributed role."""
     number, role, *detail = record
     ref = product(number)
+    if role in ("现金认购", "方案列名", "新增股份持有人"):
+        page, *payment = detail
+        check(type(page) is int and page > 0, "缺少发行文件页码")
+        check(len(payment) == int(role == "现金认购"), "方案与认购结果混淆")
+        if not payment:
+            return dict(ref, role=role, page=page)
+        received = payment[0]
+        check(
+            set(received) == {"priceFen", "quantity", "cashFen"}
+            and all(type(x) is int and 0 < x < 2**53 for x in received.values())
+            and received["quantity"] * received["priceFen"] == received["cashFen"],
+            "逐只基金认购金额不符",
+        )
+        return dict(ref, role=role, page=page, subscription=deepcopy(received))
     if role in ("公司控制的结构化主体", "未纳入合并范围的结构化主体"):
         check(len(detail) == 1 and type(detail[0]) is int and detail[0] > 0, "基金附注缺少页码")
         return dict(ref, role=role, reportPage=detail[0])
@@ -175,7 +190,7 @@ def participant(record):
     return dict(ref, role=role, citedName=name)
 
 
-def check_anchor(row, orgs, version=8):
+def check_anchor(row, orgs, version=9):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:
@@ -190,6 +205,15 @@ def check_anchor(row, orgs, version=8):
         check(len({x["number"] for x in parts}) == len(parts), "同轮同一产品被重复登记")
         for info, record in zip(parts, expected[1]):
             check(info == participant(record), "基金名称、角色或股东表位置不一致")
+            if "subscription" in info:
+                check(
+                    row["kind"] == "基金下投"
+                    and row["source"] == "全国股转系统"
+                    and "认购结果" in row["links"][0][1]
+                    and not row.get("subscription")
+                    and info["manager"] == row["org"],
+                    "多只产品认购非同一事项",
+                )
             if "consideration" in info:
                 check(row["kind"] == "并购重组" and not row.get("shares"), "重组对价混入新投资")
             if "reportPage" in info:
@@ -214,6 +238,7 @@ def check_anchor(row, orgs, version=8):
     allowed = (
         ("sec", "pe")
         if row["kind"] in ("持股披露", "定增获配", "新股网下获配", "资管计划持股")
+        or (row.get("ticker", "").endswith(".NQ") and row["kind"] in ("认购方案", "发行终止", "发行进度"))
         else ("pe",)
     )
     check(same_manager(ref, orgs, allowed), "产品管理人身份不一致")

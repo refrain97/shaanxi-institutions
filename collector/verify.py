@@ -13,11 +13,52 @@ from .references import public_index
 from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
 
-def reviewed_coverage(events, docs, version=8):
+def verify_subscription(row):
+    obj = row["subscription"]
+    # The two published amounts in the JIUXING result differ by less than a
+    # share. Never reconstruct the reported cash from a rounded unit price.
+    difference = row.get("differenceFen", 0)
+    if "differenceFen" in row:
+        check(
+            row["id"] == "nqjx0313"
+            and row["ticker"] == "874949.NQ"
+            and type(difference) is int
+            and difference == 2945
+            and obj == {"priceFen": 4595, "quantity": 544069, "cashFen": 2500000000}
+            and "29.45 元" in row["body"],
+            "公告金额差异缺少复核",
+        )
+    check(
+        set(obj) == {"priceFen", "cashFen", "quantity"}
+        and all(type(n) is int and 0 < n < 2**53 for n in obj.values())
+        and obj["quantity"] * obj["priceFen"] + difference == obj["cashFen"],
+        "认购股数、单价和金额不符",
+    )
+    check(
+        row.get("product")
+        and not row.get("shares")
+        and not row.get("allocation")
+        and row.get("source") == "全国股转系统"
+        and row["ticker"].endswith(".NQ")
+        and (row["kind"], row["stage"])
+        in {("认购方案", "修订方案"), ("基金下投", "已缴足认购款"), ("基金下投", "认购完成")},
+        "认购计划和实缴需分列",
+    )
+    if row["kind"] == "基金下投":
+        check(
+            "认购结果" in row["links"][0][1]
+            and any(("缴足" in label or "完成认购" in label) for _, label in row["dates"]),
+            "缺少结果公告或缴款日期",
+        )
+
+
+def reviewed_coverage(events, docs, version=9):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
     registers = REGISTERS[: max(0, version - 5)]
+    if version >= 9:
+        records += reviewed(docs, "notice_reviews.json")
     if version >= 8:
         records += reviewed(docs, "capital_actions.json")
         notes = list(report_notes(docs))
@@ -63,6 +104,29 @@ def reviewed_coverage(events, docs, version=8):
                 and all(link in entry["links"] for link in item["links"]),
                 "投融资出处或摘要不一致 " + item["id"],
             )
+            if version >= 9 and item.get("ticker", "").endswith(".NQ"):
+                check(
+                    all(
+                        entry.get(key) == item.get(key)
+                        for key in (
+                            "stage",
+                            "target",
+                            "ticker",
+                            "dates",
+                            "story",
+                            "subscription",
+                            "differenceFen",
+                            "source",
+                        )
+                    )
+                    and (
+                        entry.get("product")
+                        or entry.get("participants")
+                        or entry["kind"] in ("挂牌融资", "股东名册核对")
+                    )
+                    and entry["source"] == "全国股转系统",
+                    "股转发行结果、日期或关联基金不符",
+                )
         for event_id, update in register["updates"].items():
             entry = by_id.get(event_id, {})
             check(
@@ -244,6 +308,8 @@ def verify():
                 "unrestricted",
                 "participants",
                 "reportId",
+                "subscription",
+                "differenceFen",
             },
             "动态异常字段",
         )
@@ -252,7 +318,23 @@ def verify():
         for when, label in r.get("dates", []):
             check(dt.date.fromisoformat(when) and label, "无效的披露日程")
         if r.get("ticker"):
-            check(re.fullmatch(r"\d{4,6}\.(SH|SZ|HK|BJ)", r["ticker"]), "项目证券代码错误")
+            if r["ticker"].endswith(".NQ"):
+                check(
+                    re.fullmatch(r"\d{6}\.NQ", r["ticker"])
+                    and r.get("source") == "全国股转系统"
+                    and r["links"][0][0].startswith(
+                        "https://www.neeq.com.cn/disclosure/" + r["date"][:4] + "/" + r["date"] + "/"
+                    )
+                    and (
+                        "listed" not in r["tags"]
+                        or (orgs[r["org"]]["kind"] == "listed" and r["kind"] == "股东名册核对")
+                    ),
+                    "挂牌公司公告代码或地址错误",
+                )
+            else:
+                check(re.fullmatch(r"\d{4,6}\.(SH|SZ|HK|BJ)", r["ticker"]), "项目证券代码错误")
+        if "subscription" in r or "differenceFen" in r:
+            verify_subscription(r)
         check(r["org"] in orgs and r["date"] <= date and dt.date.fromisoformat(r["date"]), "主体或日期")
         check(
             r["level"] in ORDER and r["title"] and r["tags"] and set(r["tags"]) <= set(CHANNELS),
