@@ -8,14 +8,16 @@ from urllib.parse import urlsplit
 from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
-from .portfolio import DEALS, DISCLOSURES, ROUNDS, check_anchor
-from .tracks import ALSO_COVERS, EVIDENCE
+from .portfolio import DEALS, DISCLOSURES, EXTENSIONS, check_anchor
+from .tracks import ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
 
-def reviewed_coverage(events, docs, version=6):
+def reviewed_coverage(events, docs, version=7):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
+    if version >= 7:
+        records += reviewed(docs, "milestones.json")
     if version >= 6:
         records += reviewed(docs, "supplement.json")
         check(all("ct" + key in by_id for key in dockets.KNOWN), "法院公示遗漏")
@@ -26,7 +28,8 @@ def reviewed_coverage(events, docs, version=6):
             "监管文书遗漏",
         )
         check(all("fc" + key in by_id for key in listing_flow.BOOK), "境外上市备案附件遗漏")
-        for item in DEALS["events"]:
+    for register in [DEALS] if version == 6 else [DEALS, EXTENSIONS] if version >= 7 else []:
+        for item in register["events"]:
             entry = by_id.get(item["id"])
             check(
                 entry
@@ -36,16 +39,30 @@ def reviewed_coverage(events, docs, version=6):
                 and all(link in entry["links"] for link in item["links"]),
                 "投融资出处或摘要不一致 " + item["id"],
             )
-        for event_id, update in DEALS["updates"].items():
+        for event_id, update in register["updates"].items():
             entry = by_id.get(event_id, {})
             check(
+                entry and update["expected"] in entry["links"][0][0],
+                "融资原始出处不一致 " + event_id,
+            )
+            check(
                 all(
-                    entry.get(field) == value
+                    (
+                        set(value) <= set(entry.get(field, []))
+                        if field in {"related", "tags"}
+                        else entry.get(field) == value
+                    )
                     for field, value in update.items()
-                    if field not in {"links", "expected"}
+                    if field not in {"links", "expected", "attach", "page"}
                 ),
                 "历史融资关联不完整 " + event_id,
             )
+            if "attach" in update:
+                check(
+                    entry.get("product", {}).get("number") == update["attach"], "关联公示缺失 " + event_id
+                )
+            if "page" in update:
+                check(entry["links"][0][2:] == [update["page"]], "引用页数变化 " + event_id)
             check(all(link in entry["links"] for link in update.get("links", [])), "融资关联缺少出处")
     for expected in records:
         key = expected["id"]
@@ -53,9 +70,11 @@ def reviewed_coverage(events, docs, version=6):
         check(actual and actual["links"][0] == expected["links"][0], "核读公告或原文页码缺失 " + key)
         if version >= 6:
             check(all(link in actual["links"] for link in expected["links"]), "遗漏配套出处 " + key)
+        if version >= 7 and not expected.get("story") and key in EXTENSIONS["updates"]:
+            expected["story"] = EXTENSIONS["updates"][key].get("story", "")
         check(all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key)
     pending_additions = set(read(ROOT / "collector/supplement.json")) if version < 6 else set()
-    for primary, extra in EVIDENCE.items():
+    for primary, extra in (EVIDENCE | (FINANCING_FILES if version >= 7 else {})).items():
         if primary in pending_additions:
             continue
         event = by_id[primary]
@@ -240,9 +259,13 @@ def verify():
                 ),
                 "上市公司原文和持股、获配数据不符",
             )
+        rounds = set(DISCLOSURES["rounds"])
+        if idx["version"] >= 6:
+            rounds.update(DEALS["rounds"])
+        if idx["version"] >= 7:
+            rounds.update(EXTENSIONS["rounds"])
         check(
-            {r["id"] for r in events if r.get("participants") and r["kind"] != listing_flow.KIND}
-            == set(ROUNDS if idx["version"] >= 6 else DISCLOSURES["rounds"]),
+            {r["id"] for r in events if r.get("participants") and r["kind"] != listing_flow.KIND} == rounds,
             "项目与参与基金关联缺失",
         )
         products_by_no = {r["number"]: r for r in events if r["kind"] in ("产品备案", "陕西关联备案")}

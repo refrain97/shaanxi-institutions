@@ -226,6 +226,7 @@ def run():
     prior = previous().get("reading", {}).get("queue", {})
     checked = set(read(ROOT / "collector/reviewed.json"))
     checked.update(read(ROOT / "collector/supplement.json"))
+    checked.update(read(ROOT / "collector/milestones.json"))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),

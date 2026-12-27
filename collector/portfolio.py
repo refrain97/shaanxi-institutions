@@ -41,18 +41,22 @@ for _number, _fund in read(ROOT / "collector/positions.json")["funds"].items():
     ANCHORS[_number] = tuple(_fund)
 DISCLOSURES = read(ROOT / "collector/disclosures.json")
 DEALS = read(ROOT / "collector/deployments.json")
-for _bank in (DISCLOSURES, DEALS):
+EXTENSIONS = read(ROOT / "collector/evidence.json")
+ROUNDS = {}
+for _bank in (DISCLOSURES, DEALS, EXTENSIONS):
     for _number, _fund in _bank["funds"].items():
         check(_number not in ANCHORS, "同一产品只保存一份身份")
         ANCHORS[_number] = tuple(_fund)
-check(not set(DEALS["rounds"]).intersection(DISCLOSURES["rounds"]), "重复登记项目")
-ROUNDS = {**DISCLOSURES["rounds"], **DEALS["rounds"]}
+    check(not set(ROUNDS).intersection(_bank["rounds"]), "重复登记项目")
+    ROUNDS.update(_bank["rounds"])
 
 
 def checked_disclosures(orgs, docs):
     """Cross-check archival exchange documents against the unfiltered title register."""
     orgs.update(DISCLOSURES["orgs"])
     orgs.update(DEALS["orgs"])
+    orgs.update(EXTENSIONS["orgs"])
+    yield from deepcopy(EXTENSIONS["events"])
     yield from deepcopy(DEALS["events"])
     lookup = {row[4].lower(): row for row in docs.values()}
     for record in DISCLOSURES["events"]:
@@ -180,9 +184,15 @@ def join(row):
             if target:
                 row.setdefault("target", target[1])
         row.setdefault("story", row.get("target", row["title"]) + " · 股权融资")
-    if row["id"] in DEALS["updates"]:
-        fields = deepcopy(DEALS["updates"][row["id"]])
+    for register in (DEALS, EXTENSIONS):
+        if row["id"] not in register["updates"]:
+            continue
+        fields = deepcopy(register["updates"][row["id"]])
         check(fields.pop("expected") in row["links"][0][0], "历史融资原始出处变化")
+        if "page" in fields:
+            row["links"][0][2:] = [fields.pop("page")]
+        if "attach" in fields:
+            assign(row, fields.pop("attach"))
         for link in fields.pop("links", []):
             if not any(x[0] == link[0] for x in row["links"]):
                 row["links"].append(link)

@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit
 
-from . import custody, dockets, listing_flow, oversight, positions, progress
+from . import custody, dockets, listing_flow, members, oversight, positions, progress
 from .base import (
     DATA,
     ROOT,
@@ -274,6 +274,7 @@ def build():
     events.extend(flows)
     events.extend(reviewed(docs))
     events.extend(reviewed(docs, "supplement.json"))
+    events.extend(reviewed(docs, "milestones.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -345,7 +346,7 @@ def build():
                 if info.get("dates") and kind == "权益分派":
                     row.update(dates=info["dates"], dateType="披露日")
         events.append(row)
-    rows = dedup(events, orgs)
+    rows = dedup(members.reconcile(events), orgs)
     for row in rows:
         connect(join(row), orgs[row["org"]])
         row["tags"] = categories(row, orgs[row["org"]])
@@ -379,7 +380,7 @@ def build():
     reading = read(WORK / "reading-log.json", base.get("reading", {}))
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     idx = dict(
-        version=6,
+        version=7,
         reading=ledger,
         at=stamp,
         today=TODAY,

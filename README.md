@@ -12,6 +12,8 @@
 | 证券私募和股权创投有哪些新产品 | 在[月度统计](https://refrain97.github.io/shaanxi-institutions/#history?level=year)点当月备案数量。可按托管人筛选，再按基金编号打开公示。 |
 | 哪些基金参与了一笔融资 | [基金与项目](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects)列出已核对的关系。例如[武汉奕材增资](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225719981)可以回到方案、股东会、签约及交割公告。 |
 | 有哪些已披露投资和其他投后进展 | [投资披露](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=invest)、[可对应产品的投资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched)、[后续融资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=later)和[境外上市全流通申请](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=flow)各有入口。 |
+| 如何区分签约、已投和股东变更 | [天翌科技](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=tykj0616)分签约、完成投资两个阶段。[金资金隆](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=amc2591)将产品备案、投资落地与股东变更分别列示。可单查[投后动态](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=after)和[设立与认缴](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=fund)。 |
+| 希望回查发行和转股 | [泰金新能](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225049402)按招股书核对股东的基金编号，再看发行后的股东表。[宝钛转债](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225598477)和[莱特转债](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225616703)分别追踪受理、发行、上市、转股价格变动或下修决定。 |
 | 监管文书如何与公告关联 | [监管进展](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=oversight)分别展示立案、事先告知、措施、决定和整改。已核对同一事项的交易所公告及监管文书保留两个出处。 |
 | 哪些产品进入股东表或获配定增 | [持股与获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio)按产品和证券代码查公开样本。点日期切换披露时点。 |
 | 并购进展到哪一步 | [涉及股份支付的交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=shares)可按交易标的查询。时间线保留变更、终止和交割记录。 |
@@ -30,6 +32,7 @@
 - [证监会境外上市公示](https://www.csrc.gov.cn/csrc/c105984/zfxxgk_zdgk.shtml)用已核产品全称比对全流通附件，保留申请数量与表格行号。申请股数不代表本年投资或实际转换。股权投资、公示股东和后续融资三种口径不能相加。
 - [巨潮资讯](https://www.cninfo.com.cn/)及[披露易](https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh)按披露日归档。定期报告和分红按证券代码、报告期、业务类型归并。股东表只反映所列时点，获配以发行结果为准。司法和质押公告可能涉及子公司或股东，也包括解除、撤回等阶段。
 - 同一交易的同日配套文件经核读后附在主记录下。公告同时涉及多笔交易或案件时，可以在详情里切换查看。诉请金额、裁判金额、实际执行或回款各有不同含义。日程沿用原公告的日期，后续变动需要结合最新披露核对。
+- [陕西省创业投资协会会员资讯](https://sxvca.org.cn/NewsInfoCategory?categoryId=333727%2C333727)逐页核对标题、日期和摘要。同一轮融资的会员转载作为补充出处。[陕西金资](https://www.snfamc.com/subordinates/sxjzjjgl/2)动态按可见栏目复核。对于后续发布的简讯，只有明确列明投资行为和标的才归为投资披露。成立基金、拟签约、股东名册和已投企业上市不单独计为下投。
 - 公开资料无法覆盖全部非公开投资和持仓。“公告标题”仅按标题筛选，“正文摘录”附原文页码。原文核读、往期核读、机构目录、公示字段各自标识。一个事件可以进入多个栏目，总览只计一次。资料以原始文件为准，仅供查阅。
 
 ## 查询边界
