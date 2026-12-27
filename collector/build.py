@@ -308,6 +308,7 @@ def build():
     events.extend(reviewed(docs, "notice_reviews.json"))
     events.extend(reviewed(docs, "financing_reviews.json"))
     events.extend(reviewed(docs, "plan_reviews.json"))
+    events.extend(reviewed(docs, "statement_reviews.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -416,7 +417,7 @@ def build():
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
     idx = dict(
-        version=15,
+        version=16,
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,

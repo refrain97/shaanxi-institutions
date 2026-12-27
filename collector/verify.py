@@ -81,6 +81,8 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
     registers = REGISTERS[: max(0, version - 5)]
+    if version >= 16:
+        records += reviewed(docs, "statement_reviews.json")
     if version >= 14:
         records += reviewed(docs, "plan_reviews.json")
         orgs = orgs or read(DATA / "orgs.json")

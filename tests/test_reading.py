@@ -13,6 +13,27 @@ from collector.scan import trusted, validate
 
 
 class Reading(unittest.TestCase):
+    def test_annual_results_do_not_fall_through_to_quarterly_breakdown(self):
+        quarters = [
+            "2025年年度报告",
+            "六、分季度主要财务指标",
+            "单位:元",
+            "第一季度 第二季度 第三季度 第四季度",
+            "营业收入 390,041,245.37 448,470,645.87 595,384,413.08 738,499,014.14",
+        ]
+        self.assertIsNone(fin_data([quarters], "定期报告"))
+        source = (
+            "主要会计数据\n2025年 2024年 本年比上年增减\n调整前 调整后 调整后\n"
+            "营业收入\n（元）\n2,172,395,31\n8.46\n1,420,927,38\n5.78\n1,420,927,38\n5.78\n52.89%\n"
+            "归属于上市公\n司股东的净利\n润（元）\n405,081,143.\n83\n186,939,254.43\n186,939,254.43\n116.69%"
+        )
+        visual = ["主要会计数据", "2025年 2024年 本年比上年增减", "调整前 调整后 调整后", "营业收入 52.89%"]
+        hit = fin_data([visual, quarters], "定期报告", cells=statement_cells([source]))
+        self.assertEqual(hit[0], 1)
+        self.assertIn("营业收入 2,172,395,318.46 元", hit[1])
+        self.assertIn("归母净利润 405,081,143.83 元", hit[1])
+        self.assertNotIn("390,041", hit[1])
+
     def test_growth_rate_on_amount_baseline(self):
         header = "主要会计数据\n单位：元 币种：人民币\n2025年 2024年 本期比上年同期增减(%) 2023年\n"
         visual = lines(header + "1,392,147,1 1,015,072,0 650,472,212\n营业收入 37.15\n34.16 33.82 .47")

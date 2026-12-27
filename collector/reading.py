@@ -349,7 +349,8 @@ def statement_cells(pages):
         for i, s in enumerate(seq):
             if not s.startswith(("营业", "归属")):
                 continue
-            for j in range(i + 1, min(len(seq), i + 3) + 1):
+            # The amount's unit may occupy its own line after a complete label.
+            for j in range(min(len(seq), i + 4), i, -1):
                 label = TAB_MONEY.fullmatch("".join(seq[i:j]))
                 if label:
                     break
@@ -388,6 +389,38 @@ def checked_amount(values):
         return values[0]
 
 
+QUARTER_BREAKDOWN = re.compile(r"分季度(?:主要)?(?:会计|财务|经营)|第一季度.{0,20}第二季度.{0,20}第三季度")
+
+
+def recover_statement(fields, unit, header, rows):
+    """Use only one table with a verified comparison column and a stated unit."""
+    if not re.search("主要会计数据|主要财务数据|主要经济指标|本年比上年", header):
+        return unit
+    if not re.search("本期比上年|本年比上年|本报告期比上年|同比增减", header) or re.search(
+        "更正前|修正前|美元|港元|分季度|年初至报告期末", header
+    ):
+        return unit
+    if not rows or rows[0][0] != "营业收入" or rows[0][1] not in ("元", "万元", "千元"):
+        return unit
+    if unit and unit != rows[0][1]:
+        return unit
+    for expected, (key, units, values) in zip(("营业收入", "归母净利润"), rows, strict=False):
+        if key != expected:
+            break
+        if units != rows[0][1]:
+            break
+        if "调整前" in header:
+            if "调整后" not in header or len(values) < 4:
+                break
+            values = [values[0], values[2], values[3]]
+        value = checked_amount(values)
+        if not value or "," not in value or fields.get(key, value) != value:
+            break
+        unit = units
+        fields[key] = value
+    return unit
+
+
 def fin_data(pages, kind, corrected=False, *, cells=()):
     """Read the current column only. A correction requires explicit paired headers."""
     for p, ls in enumerate(pages, 1):
@@ -398,6 +431,8 @@ def fin_data(pages, kind, corrected=False, *, cells=()):
             if not re.match(r"^(?:营业|归属)", flat(raw)):
                 continue
             context = flat("".join(ls[max(0, i - 23) : i]))
+            if QUARTER_BREAKDOWN.search(context):
+                continue
             if not re.search(r"主要会计|主要财务|本报告期|本期|本年|20\d\d年|会计数据|主要经济", context):
                 continue
             if re.search(
@@ -462,6 +497,12 @@ def fin_data(pages, kind, corrected=False, *, cells=()):
                 fields[tag[1]] = amount
             elif fields and "归母净利润" not in fields:
                 fields["归母净利润"] = amount
+        if kind == "定期报告" and not corrected and cells and "归母净利润" not in fields:
+            header = flat("".join(ls)).split("营业收入", 1)[0][-240:]
+            if not QUARTER_BREAKDOWN.search(header):
+                current = [(key, u, values) for pg, key, u, values in cells if pg == p]
+                unit = recover_statement(fields, unit, header, current)
+                labels = labels or header
         if fields:
             if "本报告期" in labels and labels.find("本报告期") > labels.find("年初至报告期末") >= 0:
                 continue
@@ -471,24 +512,6 @@ def fin_data(pages, kind, corrected=False, *, cells=()):
             else:
                 lead += "（本报告期）" if "本报告期" in labels else "（首列）"
             return p, lead + "，" + "，".join(k + " " + v + " " + unit for k, v in fields.items()) + "。"
-        # A wrapped first column can disappear from the visual baseline.
-        # Only recover it from the same page with a matching percentage.
-        if corrected or kind != "定期报告":
-            continue
-        header = flat("".join(ls)).split("营业收入", 1)[0][-240:]
-        if not re.search("主要会计数据|主要财务数据|主要经济指标", header):
-            continue
-        if not re.search("本期比上年|本报告期比上年|同比增减", header) or re.search(
-            "更正前|修正前|调整前|美元|港元|分季度|年初至报告期末", header
-        ):
-            continue
-        current = [(key, unit, values) for pg, key, unit, values in cells if pg == p]
-        if not current or current[0][0] != "营业收入" or current[0][1] not in ("元", "万元", "千元"):
-            continue
-        value = checked_amount(current[0][2])
-        if value and "," in value:
-            scope = "本报告期" if "本报告期" in header else "首列"
-            return p, f"主要财务数据（{scope}），营业收入 {value} {current[0][1]}。"
 
 
 def hk_data(pages):

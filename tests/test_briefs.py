@@ -26,6 +26,36 @@ def row(**fields):
 
 
 class ReadingCopy(unittest.TestCase):
+    def test_only_later_unambiguous_entries_on_the_same_timeline(self):
+        story = "甲公司（600000.SH） · 2025 年度分红"
+        plan = row(kind="分红方案", story=story)
+        paid = row(id="c2", kind="权益分派", date="2026-05-05", story=story)
+        other = dict(paid, id="c3", org="601111.SH")
+        earlier = dict(paid, id="c4", date="2026-04-12", story="乙公司 · 2025 年度分红")
+        later = dict(paid, id="c5", date="2026-05-17", kind="分红方案", stage="更新派息金额")
+        rows = [plan, other, paid, earlier, later]
+        briefs.prepare(rows, [])
+        self.assertEqual(plan["storyNext"], ["c2", "2026-05-05", "分派实施公告"])
+        self.assertEqual(paid["storyNext"], ["c5", "2026-05-17", "更新派息金额"])
+        self.assertNotIn("storyNext", other)
+        self.assertNotIn("storyNext", later)
+        plan["storyNext"][0] = "c3"
+        with self.assertRaisesRegex(ValueError, "后续"):
+            briefs.validate_saved(rows)
+        rows.append(dict(paid, id="c6"))
+        briefs.prepare(rows, [])
+        self.assertNotIn("storyNext", plan)
+        briefs.prepare(rows, [], verify=True)
+
+    def test_placement_follow_up_does_not_turn_a_quote_into_a_fill(self):
+        product = row(story="甲基金 · 乙公司", kind="产品备案", number="SA1234")
+        quote = row(id="s2", story=product["story"], kind="定增报价", stage="未获配", date="2026-03-10")
+        self.assertEqual(briefs.story_links([quote, product]), {"c1": ["s2", "2026-03-10", "未获配"]})
+        quote["level"] = "官方目录"
+        self.assertFalse(briefs.story_links([quote, product]))
+        quote.update(level="原文核读", kind="现金管理")
+        self.assertFalse(briefs.story_links([quote, product]))
+
     def test_edits_expire_with_any_source_change(self):
         raw = row()
         edits = {"c1": [briefs.signature(raw), "短标题", "拟投 100 万元。尚待批准。", 3]}

@@ -1,14 +1,14 @@
 """Short reading copy. Source titles, excerpts, identifiers and citations remain immutable."""
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import groupby
 
 from . import custody, mandates
 from .base import ROOT, check, digest, read
 
-FIELDS = ("headline", "brief", "briefPage", "bidNext")
+FIELDS = ("headline", "brief", "briefPage", "bidNext", "storyNext")
 EDITS = read(ROOT / "collector/brief_notes.json", {})
 
 
@@ -352,6 +352,48 @@ def fields(row, counts, issuer=None):
     }
 
 
+def story_label(e):
+    """Short labels for verified steps only. Avoid truncating a qualified statement."""
+    stage = e.get("stage", "")
+    if e["kind"] == "权益分派":
+        return "分派实施公告"
+    if e["kind"] == "变更办理状态":
+        return "办理状态"
+    if e["kind"] in ("申请公示", "定期报告", "业绩快报", "业绩公告", "持股披露", "产品备案"):
+        return e["kind"] + ("更新" if stage.endswith("更新") else "")
+    if stage and len(stage) <= 10 and not re.search(r"[:：。！；，]", stage):
+        return stage
+    return e["kind"]
+
+
+def story_links(events):
+    """Use the same explicit timelines as the detail view, never name similarity."""
+    groups = defaultdict(list)
+    for e in events:
+        story = e.get("story")
+        if not story or " · " not in story or e["kind"] == "金融招采":
+            continue
+        groups[e["org"], story].append(e)
+    out = {}
+    for group in groups.values():
+        following = []
+        # With two disclosures on the same day the timeline is the safe entry.
+        for _, batch in groupby(
+            sorted(group, key=lambda e: e["date"], reverse=True), key=lambda e: e["date"]
+        ):
+            rows = list(batch)
+            if len(following) == 1:
+                future = following[0]
+                for row in rows:
+                    if row["kind"] in ("现金管理", "上市公司人事", "持股披露"):
+                        continue
+                    if future["kind"] == "现金管理" or future["level"].endswith(("目录", "公告标题")):
+                        continue
+                    out[row["id"]] = [future["id"], future["date"], story_label(future)]
+            following = rows
+    return out
+
+
 def validate_saved(events):
     by_id = {e["id"]: e for e in events}
     for row in events:
@@ -377,16 +419,32 @@ def validate_saved(events):
                 and stage == target["stage"],
                 "招标关联错误 " + row["id"],
             )
+        if "storyNext" in row:
+            key, date, label = row["storyNext"]
+            other = by_id.get(key)
+            check(
+                other
+                and row["org"] == other["org"]
+                and row.get("story")
+                and row["story"] == other.get("story")
+                and row["date"] < date == other["date"]
+                and label == story_label(other)
+                and row["kind"] != "金融招采",
+                "业务后续进展不符 " + row["id"],
+            )
         check(bool(row.get("brief") or row.get("body")), "动态缺少要点 " + row["id"])
 
 
 def prepare(events, register, orgs=None, *, verify=False):
     counts = product_counts(register)
     later = mandates.followups(events)
+    updates = story_links(events)
     for row in events:
         target = fields(row, counts, (orgs or {}).get(row["org"]))
         if row["id"] in later:
             target["bidNext"] = later[row["id"]]
+        if row["id"] in updates:
+            target["storyNext"] = updates[row["id"]]
         if verify:
             actual = {key: row[key] for key in FIELDS if key in row}
             check(actual == target, "业务要点与本次原始记录不符 " + row["id"])
