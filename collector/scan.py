@@ -261,6 +261,10 @@ def run():
 
 
 def draft():
+    if market := os.environ.get("ISSUE_REVIEW"):
+        from .references import review
+
+        return review(market=market)
     if os.environ.get("BOARD_PLACEMENTS") == "1":
         from .references import review
 

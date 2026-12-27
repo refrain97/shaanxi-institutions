@@ -17,11 +17,16 @@ on:
         type: boolean
         required: false
         default: false
-      placements:
-        description: 仅复核全国股转系统定向发行原文。勾选后不发布，优先于其他选项
-        type: boolean
-        required: false
-        default: false
+      special:
+        description: 专项核读（优先于上方选项，仅生成核查表，不发布）
+        type: choice
+        required: true
+        options:
+          - 关闭
+          - 全国股转系统定向发行
+          - A股发行及配售
+          - A股招股说明书
+        default: 关闭
 permissions:
   contents: read
 concurrency:
@@ -48,13 +53,14 @@ jobs:
           cp -R previous/data site/
           python -m unittest discover -s tests
       - name: 历史正文复核
-        if: inputs.draft || inputs.placements
+        if: inputs.draft || inputs.special != '关闭'
         env:
-          BOARD_PLACEMENTS: ${{ inputs.placements && '1' || '0' }}
+          BOARD_PLACEMENTS: ${{ inputs.special == '全国股转系统定向发行' && '1' || '0' }}
+          ISSUE_REVIEW: ${{ inputs.special == 'A股发行及配售' && 'offers' || inputs.special == 'A股招股说明书' && 'prospectus' || '' }}
           FUND_REFERENCES: ${{ inputs.archive && '1' || '0' }}
         run: python -u -m collector.scan
       - uses: actions/upload-artifact@v4
-        if: inputs.draft || inputs.placements
+        if: inputs.draft || inputs.special != '关闭'
         with:
           name: public-readings
           path: .work/review/public-readings.json
@@ -62,7 +68,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: 增量刷新与失败补查
-        if: ${{ !inputs.draft && !inputs.placements && (inputs.refresh || inputs.archive) }}
+        if: ${{ !inputs.draft && inputs.special == '关闭' && (inputs.refresh || inputs.archive) }}
         env:
           ARCHIVE_SCAN: ${{ inputs.archive && '1' || '0' }}
           PYTHONUNBUFFERED: '1'
@@ -70,19 +76,19 @@ jobs:
       - run: |
           python -m collector.verify
       - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.draft && !inputs.placements }}
+        if: ${{ !inputs.draft && inputs.special == '关闭' }}
         with:
           name: public-files
           path: site
           retention-days: 1
       - uses: actions/upload-pages-artifact@v3
-        if: ${{ !inputs.draft && !inputs.placements }}
+        if: ${{ !inputs.draft && inputs.special == '关闭' }}
         with:
           path: site
           retention-days: 1
   publish:
     needs: prepare
-    if: github.ref == 'refs/heads/main' && !inputs.draft && !inputs.placements
+    if: github.ref == 'refs/heads/main' && !inputs.draft && inputs.special == '关闭'
     permissions:
       contents: write
       pages: write

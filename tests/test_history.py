@@ -12,6 +12,33 @@ from collector.tracks import connect
 
 
 class PublicHistory(unittest.TestCase):
+    def test_publisher_chain_is_private_to_read_and_removed(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import requests
+
+        from collector.investments import stars
+
+        seen = []
+
+        def page(url, *, verify, allow_redirects):
+            self.assertEqual(url, STARS)
+            self.assertFalse(allow_redirects)
+            seen.append(Path(verify))
+            bundle = seen[0].read_bytes()
+            defaults = Path(requests.certs.where()).read_bytes()
+            self.assertTrue(bundle.startswith(defaults))
+            extra = bundle[len(defaults) :]
+            self.assertEqual(extra.count(b"-----BEGIN CERTIFICATE-----"), 2)
+            self.assertNotIn(b"PRIVATE KEY", extra)
+            return '<a href="/news/a"><h2 class="title">中科创星领投「甲」</h2><span class="time">2026-01-06</span></a>'.encode()
+
+        with patch("collector.investments.grab", side_effect=page):
+            rows, _, _ = stars()
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(seen[0].exists())
+
     def test_absent_directory_does_not_deactivate(self):
         old = {"P1000001": dict(kind="pe", name="管理人", scope="陕西办公", asof="2026-01-01")}
         self.assertEqual(reconcile({}, old, False), old)
@@ -103,16 +130,13 @@ class PublicHistory(unittest.TestCase):
         self.assertTrue(all(codes[k] == 1 for k in ["SBEK76", "SAVM06", "SANG03", "SBPM56"]))
         for kind in ("sec", "pe"):
             seen = {
-                r["date"][:7]
-                for r in records
-                if r["kind"] == "产品备案" and orgs[r["org"]]["kind"] == kind
+                r["date"][:7] for r in records if r["kind"] == "产品备案" and orgs[r["org"]]["kind"] == kind
             }
             self.assertTrue({f"2026-{m:02d}" for m in range(1, 13)} <= seen)
         ht = [e for e in records if e.get("story") == "华天科技 · 华羿微电"]
         self.assertGreaterEqual(len(ht), 11)
         self.assertTrue(
-            {"同意注册", "标的已过户", "配套股份上市安排", "过渡期审计"}
-            <= set(e.get("stage") for e in ht)
+            {"同意注册", "标的已过户", "配套股份上市安排", "过渡期审计"} <= set(e.get("stage") for e in ht)
         )
         self.assertTrue(
             any(e.get("stage") == "终止" and e.get("story") == "金利华电 · 中科西光" for e in records)

@@ -283,10 +283,12 @@ def catalog():
     return names, by_number, status
 
 
-def inspect_doc(document, start, board=False):
+def inspect_doc(document, start, board=False, market=False):
     from .recovery import retryable
 
-    if board:
+    if market:
+        from .offerings import trusted
+    elif board:
         from .board import trusted
     else:
         from .scan import trusted
@@ -299,7 +301,7 @@ def inspect_doc(document, start, board=False):
         if not data.startswith(b"%PDF-"):
             return dict(error="未取到原文")
         result = subprocess.run(
-            [sys.executable, "-m", "collector.references", "--placement" if board else "--read"],
+            [sys.executable, "-m", "collector.references", "--placement" if board or market else "--read"],
             cwd=ROOT,
             input=data,
             check=True,
@@ -311,13 +313,18 @@ def inspect_doc(document, start, board=False):
         return dict(error=type(exc).__name__, retry=retryable(exc))
 
 
-def review(*, board=False):
+def review(*, board=False, market=""):
     """Search long filings on the temporary cloud runner without saving any PDF."""
     start = time.monotonic()
     names, proofs, status = catalog()
     check(names, "暂无可供复核的基金公示")
     write(WORK / "names.json", names)
-    if board:
+    if market:
+        from . import offerings
+
+        check(market in {"offers", "prospectus"} and not board, "仅能选择一个复核范围")
+        docs = offerings.prospectuses() if market == "prospectus" else offerings.queue()
+    elif board:
         from .board import queue
 
         docs = queue()
@@ -333,7 +340,7 @@ def review(*, board=False):
         if turn:
             attempts = len(todo)
         with ThreadPoolExecutor(2) as pool:
-            jobs = {pool.submit(inspect_doc, r, start, board): r[0] for r in todo}
+            jobs = {pool.submit(inspect_doc, r, start, board, bool(market)): r[0] for r in todo}
             for i, f in enumerate(as_completed(jobs), 1):
                 results[jobs[f]] = f.result()
                 if i % 50 == 0:
@@ -363,7 +370,7 @@ def review(*, board=False):
         products=relevant,
         matches=matches,
     )
-    if board:
+    if board or market:
         out["register"] = docs
         out["regional"] = {k: v["regional"] for k, v in results.items() if v.get("regional")}
         print("含陕西地名或机构简称的公告，仅供复核", len(out["regional"]), flush=True)

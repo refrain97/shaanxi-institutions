@@ -1,7 +1,11 @@
 """Investment announcements and portfolio developments have different meanings."""
 
 import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urljoin, urlsplit
+
+import requests
 
 from .base import START, TODAY, check, clean, digest, grab, soup
 
@@ -80,11 +84,25 @@ def star_page(raw, page):
 
 
 def stars():
+    # The publisher sometimes omits its public YR2 and Root YR-by-X1
+    # intermediates. Supply the missing links for this origin alone, keeping
+    # hostname, time and trust-chain validation on. These are not root CAs.
+    # https://letsencrypt.org/certs/gen-y/int-yr2.pem
+    # https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem
+    with TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "issuers.pem"
+        ca = Path(requests.certs.where()).read_bytes()
+        chain = Path(__file__).with_name("casstar-chain.pem").read_bytes()
+        bundle.write_bytes(ca + b"\n" + chain)
+        return star_archive(str(bundle))
+
+
+def star_archive(bundle):
     url = STARS
     records = {}
     cutoff = START
     for n in range(1, 55):
-        dates, rows, nxt = star_page(grab(url), url)
+        dates, rows, nxt = star_page(grab(url, verify=bundle, allow_redirects=False), url)
         for r in rows:
             records[r["id"]] = r
         if min(dates) < cutoff or not nxt:
