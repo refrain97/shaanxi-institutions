@@ -957,7 +957,12 @@ async function tracksPage() {
 function sourcePage() {
   const all = info.reports,
     failed = all.filter((x) => x.done < x.total);
-  const intro = `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
+  const runtime = info.runs?.[0];
+  const log = runtime ? `<div class="memo card runlog"><h2>更新与补查</h2>
+  <p>最近一次采集于 ${esc(runtime.at.slice(0,16).replace('T',' '))}，用时 ${Math.floor(runtime.seconds/60)} 分 ${Math.round(runtime.seconds%60)} 秒。云端采集进程峰值 RSS 约 ${runtime.rssMiB} MiB。网页浏览占用另计。</p>
+  <p>新增公告 ${runtime.newDocs} 条，动态净变动 ${runtime.netEvents} 条。补查 ${runtime.retried} 项，补回 ${runtime.recovered} 项，仍有 ${failed.length} 个来源待补查。</p>
+  <details><summary>最近 ${info.runs.length} 次采集记录</summary>${info.runs.map(r=>`<p>${esc(r.at.slice(0,16).replace('T',' '))}　${r.mode==='history'?'历史复查':'增量更新'}　${r.seconds} 秒　${r.rssMiB} MiB　${r.run?external('https://github.com/refrain97/shaanxi-institutions/actions/runs/'+r.run,'运行记录'+icon('up'),'smalllink'):''}</p>`).join('')}</details></div>` : '';
+  const intro = log + `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
  <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
@@ -991,7 +996,7 @@ function sourcePage() {
               ? '已读取'
               : '待补查'
             : x.done + ' / ' + x.total + (partial ? ' · 需补查' : '');
-        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}${partial ? esc(fallback[x.name] || '') : ''}</p>${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
+        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}${partial ? esc(fallback[x.name] || '') : ''}</p>${x.retried ? `<p class="quiet">本轮补查 ${x.retried} 项，恢复 ${x.recovered} 项。${partial && x.misses ? '连续 '+x.misses+' 轮未读全。':''}</p>` : ''}${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
       })
       .join('') +
     '</div>'
