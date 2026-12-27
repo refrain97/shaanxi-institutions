@@ -946,26 +946,28 @@ function updateReadingMode(titles) {
     b.setAttribute('aria-label', '查看本条要点');
   }
 }
-function readingNote(e) {
+function readingNote(e, filing) {
   const summary = synopsis(e);
+  const body = filing?.note ?? e.body;
   const cat = deskOf(e);
   const o = orgs[e.org];
   const allProducts =
     o.kind === 'sec'
       ? sublink(
-          '查看这家管理人全年的备案与托管',
+          filing ? '管理人全年备案' : '查看这家管理人全年的备案与托管',
           'custody?level=products&year=' + e.date.slice(0, 4) + '&manager=' + encodeURIComponent(e.org),
         )
       : '';
+  const links = filing ? `<div class="row">${allProducts}${filing.link}</div>` : allProducts;
   const page = evidencePage(e);
   const ref = page ? external(evidenceURL(e), '核对原文第 ' + page + ' 页' + icon('up'), 'smalllink') : '';
-  const extra = e.body?.startsWith(summary + '\n') ? e.body.slice(summary.length + 1) : e.body;
+  const extra = body?.startsWith(summary + '\n') ? body.slice(summary.length + 1) : body;
   const original =
     extra && extra !== summary
       ? `<div class="expanded-source"><h3>${e.level === '正文摘录' ? '公告摘录' : '披露细节'}</h3><p class="excerpt">${esc(extra)}</p></div>`
       : '';
   return `<div class="key-points tone-${cat}"><h3>业务要点<span>${desks[cat]}</span></h3>
-    ${e.headline && e.headline !== e.title ? `<h4>${esc(e.headline)}</h4>` : ''}<p>${important(summary, custody(e))}${laterLink(e, true)}</p>${ref}${allProducts}</div>${original}`;
+    ${e.headline && e.headline !== e.title ? `<h4>${esc(e.headline)}</h4>` : ''}<p>${important(summary, custody(e))}${laterLink(e, true)}</p>${ref}${links}</div>${original}`;
 }
 
 function timeline(rows) {
@@ -2390,8 +2392,60 @@ function subscriptionFacts(e) {
     ],
   ]);
 }
+// Compare like filing dates. All filings on that day count, even when the feed was filtered.
+function filingHistory(e, events) {
+  const totals = filingStats(e);
+  if (!totals || orgs[e.org].kind !== 'sec') return null;
+  const year = e.date.slice(0, 4);
+  const name = custody(e);
+  const pool = events.filter(
+    (r) =>
+      r.kind === '产品备案' &&
+      orgs[r.org].kind === 'sec' &&
+      r.date.startsWith(year) &&
+      r.date <= e.date,
+  );
+  const manager = pool.filter((r) => r.org === e.org);
+  const brokerOf = (r) => (filingStats(r) ? custody(r) : '托管人待核');
+  const held = pool.filter((r) => brokerOf(r) === name);
+  if (manager.length !== Number(totals[1]) || held.filter((r) => r.org === e.org).length !== Number(totals[2]))
+    return null;
+  const previous = manager
+    .map((r) => r.date)
+    .filter((d) => d < e.date)
+    .sort()
+    .pop();
+  const sameDay = manager.filter((r) => r.date === e.date).length;
+  const brokers = distribution(manager.map((r) => ({ custodian: brokerOf(r) })), custName)
+    .map((r) => `${shortBroker(r.key)} ${r.items.length}\u00a0只`)
+    .join('、');
+  const broker = shortBroker(name);
+  // The standard filing sentence already appears in the brief. Keep name changes and historical scope.
+  const note = (e.body || '').replace(
+    /^成立于 \d{4}-\d\d-\d\d，\d{4}-\d\d-\d\d 备案。公示托管人：[^。]+。\s*/,
+    '',
+  );
+  const rows = [
+    [
+      '上次备案',
+      previous
+        ? `${cnDate(previous)}，距本次 ${(Date.parse(e.date) - Date.parse(previous)) / 86400000}\u00a0天`
+        : '本库年内首次记录',
+    ],
+    ['同日备案', sameDay > 1 && `该管理人当日共备案 ${sameDay}\u00a0只`],
+    ['托管分布', brokers],
+    ['本库同期', `${broker}共托管 ${unique(held, byManager)}\u00a0家管理人的 ${held.length}\u00a0只新备案产品。`],
+  ];
+  const href = 'custody?level=products&year=' + year + '&broker=' + encodeURIComponent(name);
+  return {
+    note,
+    link: sublink(esc(broker) + '全年托管', href),
+    html: `<div class="label">年内备案与托管 · 截至 ${cnDate(e.date)}</div>` + facts(rows),
+  };
+}
 function itemPage(e, events) {
   const o = orgs[e.org];
+  const filing = filingHistory(e, events);
   const same = events.filter((r) => actors(r).includes(e.org) && r.id !== e.id);
   const story = e.story ? events.filter((r) => r.story === e.story) : [];
   const notes = events.filter((r) => r.reportId === e.id);
@@ -2429,11 +2483,11 @@ function itemPage(e, events) {
     `<div class="details"><div class="meta">${e.service ? esc(e.source) : `<button class="orgname" data-org="${esc(e.org)}">${esc(o.name)}</button><span class="code">${esc(o.code || '')}</span>`}${label(e.service || e.kind, e.tags.includes('deal') ? 'deal' : o.kind)}</div>
  <h2 id="dialog-title">${esc(e.title)}</h2>
  <div class="row muted">${esc(e.dateType || '资料日期')} · ${e.date}　${esc(e.level)}</div>
- ${readingNote(e)}
+ ${readingNote(e, filing)}
  ${investmentSummary(e, true)}
  ${subscriptionFacts(e)}
  ${levels[e.level] ? '<p class="muted" style="margin-top:12px">' + levels[e.level] + '</p>' : ''}
- ${facts([['服务类别', e.service], ['关联事项', e.product ? '' : namedStory(e)], ['证券代码', e.ticker], ['披露阶段', e.stage], ['交易方式', e.method], ['产品编号', e.number], ['托管人', custody(e)], ['持股基准日', e.recordDate], [e.allocation ? '获配股数' : e.unrestricted ? '无限售条件股数' : '持股数', e.shares ? fmt(e.shares) + ' 股' : ''], ...(e.dates || []).map(([d, t]) => [d, t])])}
+ ${filing?.html || facts([['服务类别', e.service], ['关联事项', e.product ? '' : namedStory(e)], ['证券代码', e.ticker], ['披露阶段', e.stage], ['交易方式', e.method], ['产品编号', e.number], ['托管人', custody(e)], ['持股基准日', e.recordDate], [e.allocation ? '获配股数' : e.unrestricted ? '无限售条件股数' : '持股数', e.shares ? fmt(e.shares) + ' 股' : ''], ...(e.dates || []).map(([d, t]) => [d, t])])}
  ${e.related?.length ? '<div class="label">' + (e.shares ? '上市公司档案' : '关联机构') + '</div><div class="orglinks">' + e.related.map((k) => '<button class="btn" data-org="' + esc(k) + '">' + esc(orgs[k].name) + icon('right') + '</button>').join('') + '</div>' : ''}
  ${
    e.ipo
