@@ -3,7 +3,8 @@
 import json
 import re
 import sys
-from .reading import match, flat
+
+from .reading import flat, match
 
 
 def extract(data, record):
@@ -18,12 +19,15 @@ def extract(data, record):
         if pdf.needs_pass or pdf.page_count == 0:
             return {"error": "加密或空白"}
         pages = []
+        source_order = []
         for no in range(min(limit, pdf.page_count)):
             page = pdf[no]
             if page.rect.width > 4000 or page.rect.height > 4000:
                 break
             text = page.get_text("text", sort=True)[:20000]
             pages.append(text)
+            if kind in ("现金管理", "减持") and no < 10:
+                source_order.append(page.get_text("text", sort=False)[:20000])
         anchors = {"私募持股": [], "陕西基金": []}
         for i, txt in enumerate(pages, 1):
             s = flat(txt)
@@ -37,7 +41,7 @@ def extract(data, record):
             ):
                 anchors["陕西基金"].append(i)
         result = {"anchors": {k: v for k, v in anchors.items() if v}}
-        hit = match(pages, code, title, kind, date, url)
+        hit = match(pages, code, title, kind, date, url, source_order=source_order)
         if hit:
             result["reading"] = hit
         else:

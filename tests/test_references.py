@@ -150,7 +150,10 @@ class PublicReview(unittest.TestCase):
             if item:
                 self.assertEqual(self.events[item]["org"], stock)
                 self.assertEqual(self.events[item]["links"][0][0], url)
-        self.assertIn(("c1225173670", "SD5852", (24, 147)), [(r[0], r[5], tuple(r[6])) for r in rows])
+        cited = next(r[6] for r in rows if r[0] == "c1225173670" and r[5] == "SD5852")
+        self.assertTrue({24, 147}.issubset(cited))
+        if previous()["version"] >= 11:
+            self.assertEqual(cited, [23, 24, 106, 138, 147, 156])
         early = {r[5] for r in rows if r[2] < self.index["funds"][r[5]]["filed"]}
         self.assertIn("SADU83", early)
         self.assertIn("SLW607", early)
@@ -168,6 +171,37 @@ class PublicReview(unittest.TestCase):
         docs[key] = [key, *docs[key][1:-1], "https://example.com/changed.pdf"]
         with self.assertRaises(ValueError):
             references.public_index(docs, self.events.values(), self.orgs, previous()["today"])
+
+    def test_supplement_keeps_original_pages_and_roles(self):
+        if previous()["version"] < 11:
+            self.skipTest("升级前快照")
+        summary = self.index["summary"]
+        extra = summary["supplement"]
+        self.assertEqual(summary["scanned"], 2360 + extra["count"])
+        self.assertEqual(summary["pages"], 84690 + extra["pages"])
+        self.assertEqual(extra, dict(count=65, pages=2527, ocr=2524, unclear=6))
+        self.assertEqual(
+            set(self.index["images"]), {"c1225001648", "c1225173672", "c1225192770", "c1225602928"}
+        )
+
+        def products(doc):
+            return {r[5]: r[6] for r in self.index["rows"] if r[0] == doc}
+
+        self.assertEqual(
+            products("c1225001648"), {"SJL036": [14], "SGP360": [15], "SGP601": [15], "SLR316": [15]}
+        )
+        basis = self.events["c1225001648"]
+        self.assertEqual(basis["kind"], "关联企业股权结构")
+        self.assertIn("2021 年", basis["body"])
+        self.assertEqual([p["pct"] for p in basis["participants"]], ["3.12%", "0.52%", "0.42%", "0.31%"])
+        self.assertEqual(
+            products("c1225192770"), {n: [91] for n in ("SJX183", "SCD590", "SL7638", "SW6425")}
+        )
+        self.assertEqual(self.events["fnzmr26"]["kind"], "关联方披露")
+        for k in ("c1225192785", "c1225192768", "c1225192770"):
+            for n in products("c1225192770"):
+                self.assertEqual([r["id"] for r in self.index["evidence"][k + "/" + n]], ["fnzmr26"])
+        self.assertEqual(self.index["evidence"]["c1225173672/SD5852"][0]["id"], "fnht25")
 
     def test_original_holder_not_a_new_deal(self):
         rows = self.events

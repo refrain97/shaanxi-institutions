@@ -102,7 +102,36 @@ LABELS = (
 LIMIT = 800
 
 
-def public_index(docs, events, orgs, date):
+def linked_evidence(events, rows):
+    """Link only a checked product and its exact PDF, never a shared name or ticker."""
+    pairs = {(r[4], r[5]): r[0] + "/" + r[5] for r in rows}
+    linked = defaultdict(dict)
+    for event in events:
+        if event.get("level") != "原文核读":
+            continue
+        people = [*event.get("participants", [])]
+        if event.get("product"):
+            people.append(event["product"])
+        for product in people:
+            for source in event.get("links", []):
+                pair = pairs.get((source[0], product["number"]))
+                if not pair or len(source) < 3 or not source[2]:
+                    continue
+                role = product.get("role") or event.get("productRole") or event.get("stage", "")
+                if event.get("recordDate") and event.get("shares"):
+                    scope = "无限售" if event.get("unrestricted") else ""
+                    role = f"{event['recordDate']} · {scope}{event['shares']:,} 股"
+                elif event.get("shares") and event.get("allocation"):
+                    role = f"{event['shares']:,} 股 · {event['allocation']} 元"
+                item = dict(id=event["id"], kind=event["kind"], role=role, at=event["date"])
+                linked[pair][event["id"]] = item
+    return {
+        pair: sorted(items.values(), key=lambda e: (e["at"], e["id"]), reverse=True)
+        for pair, items in linked.items()
+    }
+
+
+def public_index(docs, events, orgs, date, version=11):
     """Rejoin reviewed page numbers to the published directory and verified fund details.
 
     The index is independent of the event ledger. It is safe to include a mention
@@ -110,7 +139,7 @@ def public_index(docs, events, orgs, date):
     """
     from .portfolio import ANCHORS, product, same_manager
 
-    proof = read(ROOT / "collector/fund_mentions.json")
+    proof = read(ROOT / "collector" / ("fund_mentions.json" if version >= 11 else "fund_mentions_v8.json"))
     filers = {e["number"]: e for e in events if e["kind"] in {"产品备案", "陕西关联备案"}}
     primary = {}
     for event in events:
@@ -158,7 +187,27 @@ def public_index(docs, events, orgs, date):
     rows.sort(key=lambda r: (r[2], r[0], r[5]), reverse=True)
     summary = {k: proof[k] for k in ("checked", "scanned", "pages", "names")}
     summary.update(count=len(rows), documents=len(proof["matches"]), products=len(funds))
-    return dict(summary=summary, funds=funds, rows=rows)
+    out = dict(summary=summary, funds=funds, rows=rows)
+    if version >= 11:
+        if extra := proof.get("supplement"):
+            register = read(ROOT / "collector/supplemental_register.json")
+            scanned = set(extra["documents"])
+            check(
+                scanned
+                and len(scanned) == len(extra["documents"])
+                and scanned <= set(proof["matches"])
+                and scanned == set(register).intersection(proof["matches"])
+                and 0 < len(scanned) <= extra["count"] == len(register) < summary["scanned"]
+                and 0 <= extra["unclear"] <= extra["ocr"] <= extra["pages"] < summary["pages"]
+                and all(digest(*docs[item]) == register[item] for item in register if item in docs)
+                and set(register) <= set(docs),
+                "补读公告或图像识别统计异常",
+            )
+            out["images"] = sorted(scanned)
+            summary["supplement"] = {k: extra[k] for k in ("count", "pages", "ocr", "unclear")}
+        out["evidence"] = linked_evidence(events, rows)
+        summary["linked"] = len(out["evidence"])
+    return out
 
 
 def key(text):

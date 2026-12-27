@@ -9,6 +9,8 @@
 | 想查什么 | 从哪里看 |
 | --- | --- |
 | 母基金和子基金分别投向哪里 | [从签约到子基金下投](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxiat1216)串联五个节点。[机构投资汇总](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&range=all&kind=基金投资汇总)保留阶段数据，不能和具体项目相加。 |
+| 如何跟踪同一只基金 | [建兴湛卢](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=jxzlhk02)按披露顺序对照认缴、协会备案、上市公司公告和半年报实缴。[苏州力拓信新](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=peltsz26)列出备案、启动与伯镭科技首投。多家基金参与同轮融资时，可依基金编号展开其他公开记录。 |
+| 上市公司和基金谁持有谁 | [上市公司持有的基金](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=holders)按报告披露日查看投资成本和账面价值。[解禁与减持](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=releases)区分可流通数量、实际出售与尚未出售。 |
 | 哪些股权私募参与上市公司定增 | [发行与持股结构](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=listed)区分直接获配、发行前股东、间接持股和合伙人份额。 |
 | 证券私募打新结果在哪里 | [网下获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio&level=offline)按管理人、披露月份筛选。股数、金额和披露来源可导出，空白限售列表示未取得拆分数。 |
 | 每家证券私募新备案多少只、由谁托管 | 在[管理人榜](https://refrain97.github.io/shaanxi-institutions/#custody?level=managers&year=2026)看产品数和托管分布。在[托管机构榜](https://refrain97.github.io/shaanxi-institutions/#custody?year=2026)和[交叉表](https://refrain97.github.io/shaanxi-institutions/#custody?level=matrix&year=2026)点数字查产品、公示和核对日。各表都可按年、季、月和属地筛选并导出 CSV。 |
@@ -45,6 +47,9 @@
 - [陕西省创业投资协会会员资讯](https://sxvca.org.cn/NewsInfoCategory?categoryId=333727%2C333727)逐页核对标题、日期和摘要。同一轮融资的会员转载作为补充出处。[陕西金资](https://www.snfamc.com/subordinates/sxjzjjgl/2)动态按可见栏目复核。对于后续发布的简讯，只有明确列明投资行为和标的才归为投资披露。成立基金、拟签约、股东名册和已投企业上市不单独计为下投。
 - 公开资料无法覆盖全部非公开投资和持仓。“公告标题”仅按标题筛选，“正文摘录”附原文页码。原文核读、往期核读、机构目录、公示字段各自标识。一个事件可以进入多个栏目，总览只计一次。资料以原始文件为准，仅供查阅。
 
+- 现金管理按公告中每笔认购或赎回的本金、资金来源和收益逐项核对。按原文保留元、万元、亿元，排除授权上限和近十二个月历史表。减持结果区分未实施、出售股数、成交额和剩余持股。遇到表格缺行、主体不明或单位缺失，保留可核的原文或列入待复核。
+- 截至最近一次采集，[数据来源](https://refrain97.github.io/shaanxi-institutions/#sources)列出采集和校验耗时、云端进程树内存、网站文件总量和来源通过数。网站大小按发布文件计，月度增量按动态和公告目录月文件的字节净变化计，不含 Git 历史、补查缓存和浏览器开销。具体口径随该次采集记录保留。
+
 ## 查询边界
 
 - [陕西证监局](https://www.csrc.gov.cn/shaanxi/c104628/zfxxgk_zdgk.shtml)文书按编号去重。仅针对自然人的措施不推定为机构受到处罚。[全国企业破产重整案件信息网](https://pccz.court.gov.cn/pcajxxw/pcgg/ggdh?lx=6)按陕西案号和地名查公开招募，时间线保留补充公告及已核报名节点。
@@ -66,6 +71,7 @@
 - 同时勾选年度重查与正文复核时，改为在年内定期报告、并购及投融资等公告中搜索基金全称。按中基协登记编号和管理人 ID 读取产品，补充已核验的公示。名称归一后出现同名或身份冲突的候选不会进入匹配结果。临时结果记录命中页码、检索提示和失败编号。每份文件最多读 800 页，文字层缺失、表格断行、简称或繁简差异可能造成遗漏。正文提及不自动进入下投、持股或定增获配统计。
 - 从专项核读选择“全国股转系统定向发行”后优先执行此项，检查认购结果（含提前结束）、说明书和发行报告书。输出索引、关联页码和读取失败编号，结果只保留一天，不会发布。逐项核实备案身份、结果表、缴款、后续终止或挂牌文件后再更新 `collector/placements.json`。扫描件需另核原件。
 - 专项核读也可以选择“A股发行及配售”或“A股招股说明书”。以陕西管理人的产品全称反查外地公司的发行资料。遇到目录数量变化会拆分日期，招股书另与已上市公司代码交叉查询。基金出现于网下初步配售名单、询价、旧股东名册或重组报告中的意义各不相同，未经核实不自动计作新增投资。专项任务只保留清单和命中页码一天，无需在个人电脑运行。
+- “大文件与扫描件”只补读已登记的剩余文件，核对目录指纹，临时识别扫描页。单次核查只留下公开标识、检索提示、命中页码和读取状态，原件不随网站发布。人工核页后才能加入[扫描件核对](https://refrain97.github.io/shaanxi-institutions/#docs?level=mentions&range=all&scope=scan)。
 - 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
 
 ## 原文检索和业务核读
@@ -73,7 +79,9 @@
 - 定向发行、定增和新股网下配售分别核对。初步配售表须与报价表、结果公告匹配，按发行价乘获配股数复算。网下有弃购时，逐项核对名单、股数与合计，排除所查产品后再收录。仅有报价或初配的记录不计获配。没有公布的限售拆分保留空白。
 - 国企新闻在年度重查时回看 7 家集团共 11 个栏目。增量模式从上次成功日再回看 7 天。未能翻页、页码跳跃、页内日期异常等情况按来源提示，保留已核实的历史记录。签约、项目动工、并网投运和备案属于不同阶段。
 
-2026 年 12 月 27 日的[云端复核记录](https://github.com/refrain97/shaanxi-institutions/actions/runs/52059393094)以 2,413 个无重名结果的公示产品全称检索 996 份公告的文字层，覆盖 59,924 页。97 份公告出现 67 只基金。原文检索页将一份公告内同一产品的所有页码合并，计 207 条，支持筛选和导出。这里的数量不代表新增业务，亦不表示逐页人工核读。
+2026 年 12 月 27 日的[公告文字层核查](https://github.com/refrain97/shaanxi-institutions/actions/runs/52074908914)以 2,414 个去重后的产品全称检索 2,360 份文件，共 84,690 页。[大文件与扫描件补读](https://github.com/refrain97/shaanxi-institutions/actions/runs/52077982874)再读 65 份、2,527 页，其中 2,524 页尝试图像识别。合计 2,425 份、87,217 页，范围为所选年度报告、投融资和相关文件。
+
+[按基金查公告](https://refrain97.github.io/shaanxi-institutions/#docs?level=mentions&range=all)列出 200 份出现全称的文件、114 只产品和 487 个公告与产品组合。同一组合的页码合并，[已关联业务记录](https://refrain97.github.io/shaanxi-institutions/#docs?level=mentions&range=all&scope=linked)可回到核读详情。涉及其他关联方、历史股东、权益结构的记录不计入新投资。识别可能漏掉低清图片、跨页换行及简称。
 
 - 基金项目、交易对价、持股和获配须逐项核对角色、页码和时间。仅持有基金份额、签订协议、出现在股东表或招股材料中不计作本轮投资。资管计划以披露账户列示，与直接持股分开。
 - 全文扫描会生成待查页码。已核对的结果保存在 `collector/fund_mentions.json`，每次发布重新校验公告标识、日期、标题、网址和公示身份。点开检索专页时才加载独立的 `mentions.json`。索引列示最近一次专项复核日期，与常规增量更新分开。

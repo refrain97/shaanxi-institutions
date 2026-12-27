@@ -190,6 +190,75 @@ def capital_action(title):
     return ""
 
 
+def funding_notice(title):
+    """Promote the issuer's actual borrowing, ownership and project notices.
+
+    Keep mandate, disbursement and settlement neutral until reading the body.
+    A change in the denominator alone is not an acquisition or disposal.
+    """
+    if re.search("破产|重整投资人|重整管理人|仲裁|诉讼|司法冻结|借款逾期|贷款逾期", title):
+        return ""
+    if re.search(r"^(?:發行於|刊發發售備忘錄).{1,76}到期本金總額.{1,45}優先票據$", title):
+        return "债务融资"
+    if re.search(
+        r"提前全數贖回.{2,15}票據|優先票據的同步提交要約|全數贖回.{1,70}票據.{0,86}上市地位", title
+    ):
+        return "债券兑付与付息"
+    if not re.search(r"公告(?:[（(][^()（）]{1,12}[）)])?$", title) or re.search(
+        r"终止筹划|未发生|不涉及|不存在|谣言|未取得|澄清|风险处置预案|管理办法|专项核查|未触及|尚未达到",
+        title,
+    ):
+        return ""
+    if re.search(
+        r"(?:权益变动|持股比例(?:变动|被动.{0,4})?|持股变动|持股比例因.{1,24})触及.{1,14}整数倍", title
+    ) and not re.search("询价转让|协议转让|减持|增持|简式权益变动报告书|详式权益变动报告书", title):
+        return "持股变动"
+    if re.search(r"(?:获得|取得).{0,18}(?:增持|回购)(?:专项)?贷款承诺[书函]", title):
+        return "专项贷款"
+    if re.search(r"应收款项清偿计划书|应收(?:账)?款.{0,8}回款进展", title):
+        return "应收款清偿"
+    if re.search(
+        r"(?:对|向)(?:全资|控股|参股)?子公司增资(?:及|暨)提供担保|增加注册资本.{0,16}放弃优先认购权", title
+    ):
+        return "股权增资"
+    if re.search(r"资产重组至.{2,45}公司的关联交易", title):
+        return "资产交易"
+    if re.search(r"新增借款超过上年末净资产", title):
+        return "新增借款披露"
+    if re.search(r"委托贷款", title) and not re.search("担保|理财|募集资金", title):
+        return "委托贷款"
+    if re.search(r"应收账款资产证券化|资产支持专项计划|机构间REIT", title, flags=re.I):
+        return "资产证券化"
+    if re.search(r"应收账款保理|申请保理业务", title):
+        return "保理业务"
+    if re.search("融资租赁", title) and not re.search("担保|融资租赁有限公司|融资租赁公司", title):
+        return "融资租赁"
+    if re.search(r"借款.{0,8}暨关联交易|向(?:控股股东|关联方).{0,12}借款", title) and not re.search(
+        "担保|募集资金", title
+    ):
+        return "关联借款"
+    if re.search("豁免.{0,16}(?:债务|借款本金)", title):
+        return "债务豁免"
+    if re.search(r"自有资产抵押申请融资授信", title):
+        return "融资授信"
+    if re.search(r"购买非银类理财产品", title):
+        return "现金管理"
+    if re.search(r"控股子公司项目投资|增加募投项目投资[总额]|投资建设.{0,46}项目", title) and not re.search(
+        "对外投资|共同投资|设立|转让|投资协议|增资|基金|投资建设项目管理", title
+    ):
+        return "项目投资"
+    if re.search(r"转债.{0,3}(?:到期兑付|持有比例变动达)|可转换公司债券持有比例变动达", title):
+        return "可转债进展"
+    if re.search(
+        r"拟申请注册发行科技创新公司债券|储架发行公司债券|公司债券.{0,15}在(?:深圳|上海)证券交易所上市"
+        r"|公司债券获得(?:中国)?证监会.{0,6}(?:批复|注册)|申请统一注册债务融资工具|年度授权申请债务融资"
+        r"|绿色科技创新债券发行结果",
+        title,
+    ):
+        return "债务融资"
+    return ""
+
+
 def classify(title):
     t = re.sub(r"\s+", "", clean(title))
     if not re.search(
@@ -211,6 +280,9 @@ def classify(title):
         return ""
     if re.search(r"^有關主要交易出售目標公司之補充公告", t):
         return "资产交易"
+    specific = funding_notice(t) if not SECONDARY.search(t.replace("贷款承诺函", "贷款承诺书")) else ""
+    if specific:
+        return specific
     if SECONDARY.search(t) or re.search(
         "前十名|前十大|本次交易前|董事会关于|独立董事|监事会|配套融资涉及的关联|财务顾问报告|保荐代表人|募集资金专(户|项账户)|募集资金使用完毕|持续督导|内幕信息|豁免|相关人员买卖|标的公司财务|涉及的资产|财务报表|发行人及|评估说明|合规性说明|发行方案论证|备考财务|报告书附录|审阅报告|专项核查|签字页|激励对象名单|书面确认|收购报告书附表|募集资金置换",
         t,
@@ -294,7 +366,8 @@ def categories(row, org):
         row["kind"] in LEVELS
         or row["kind"] == "风险披露"
         or re.search(
-            "司法处置|司法冻结|诉讼|仲裁|破产|重整|重整与清算招募|资产预处置|逾期|担保代偿", row["kind"]
+            "司法处置|司法冻结|诉讼|仲裁|破产|重整|重整与清算招募|资产预处置|逾期|担保代偿|应收款清偿|债务豁免",
+            row["kind"],
         )
     ):
         tags.add("risk")
@@ -304,7 +377,8 @@ def categories(row, org):
     ):
         tags.add("deal")
     if re.search(
-        "IPO|再融资|项目融资|可转债发行|定增|股权融资|境外上市|H股发行|债务融资|可转债进展", row["kind"]
+        "IPO|再融资|项目融资|可转债发行|定增|股权融资|境外上市|H股发行|债务融资|可转债进展|资产证券化",
+        row["kind"],
     ):
         tags.add("ipo")
     return sorted(tags)

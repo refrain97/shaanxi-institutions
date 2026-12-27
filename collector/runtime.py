@@ -50,8 +50,34 @@ def validate_transition(before, after, documents, filings):
     check(len({r["name"] for r in after["reports"]}) == len(after["reports"]), "来源状态重复")
 
 
+def monthly_bytes(data):
+    """Compare the monthly files only. The 7-day view and ancillary registers repeat some rows."""
+    return sum(
+        file.stat().st_size for prefix in ("events-", "docs-") for file in data.glob(prefix + "*.json")
+    )
+
+
+def record_sizes(data, after, metrics, old_monthly):
+    """Measure the validated Pages files, including the bytes of the size fields in index.json."""
+    index = data / "index.json"
+    other = sum(p.stat().st_size for p in data.glob("*.json") if p != index)
+    static = sum(
+        p.stat().st_size for p in data.parent.iterdir() if p.is_file() and not p.name.startswith(".")
+    )
+    metrics.update(monthlyDelta=monthly_bytes(data) - old_monthly, siteBytes=0, dataBytes=0)
+    # Only the decimal length of the two positive counters can change this size.
+    for _ in range(5):
+        write(index, after)
+        size = other + index.stat().st_size
+        if size == metrics["dataBytes"] and size + static == metrics["siteBytes"]:
+            return
+        metrics.update(dataBytes=size, siteBytes=size + static)
+    raise ValueError("发布包大小未能核实")
+
+
 def measure(run, mode="refresh"):
     before = previous()
+    old_monthly = monthly_bytes(DATA)
     documents = {d[0] for d in month_rows("docs")}
     filings = {e["number"] for e in month_rows("events") if e["kind"] in ("产品备案", "陕西关联备案")}
     t = time.monotonic()
@@ -106,7 +132,7 @@ def measure(run, mode="refresh"):
     for k in ("maintenance",):
         if k in before and k not in after:
             after[k] = before[k]
-    write(DATA / "index.json", after)
+    record_sizes(DATA, after, metrics, old_monthly)
     print("云端用量", metrics, flush=True)
     missed = [x for x in after["reports"] if x["done"] != x["total"]]
     for x in missed:
@@ -119,6 +145,10 @@ def measure(run, mode="refresh"):
                 f"本次运行 {metrics['seconds']} 秒，采集进程峰值 RSS 约 {metrics['rssMiB']} MiB。", file=out
             )
             print(f"公告新增 {metrics['newDocs']}，动态净变动 {metrics['netEvents']:+d}。", file=out)
+            print(
+                f"网站 {metrics['siteBytes']:,} 字节，含数据 {metrics['dataBytes']:,} 字节。动态和公告月文件净变动 {metrics['monthlyDelta']:+,} 字节。",
+                file=out,
+            )
             print(f"执行补查 {metrics['retried']} 项，补回 {metrics['recovered']} 项。", file=out)
             if "scanned" in metrics:
                 print(

@@ -45,7 +45,8 @@ EXTENSIONS = read(ROOT / "collector/evidence.json")
 ISSUERS = read(ROOT / "collector/issuers.json")
 PLACEMENTS = read(ROOT / "collector/placements.json")
 TRAILS = read(ROOT / "collector/fund_trails.json")
-REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS)
+REPORTS = read(ROOT / "collector/report_supplement.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS, REPORTS)
 ROUNDS = {}
 for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
@@ -62,9 +63,23 @@ for _key, _extras in ISSUERS.get("additional", {}).items():
     ROUNDS[_key] = [_company, sorted(_original + _extras, key=lambda t: -float(t[2].rstrip("%")))]
 
 
-def report_notes(docs):
+ROUNDS_V8 = ROUNDS.copy()
+for _key, _extras in REPORTS.get("additional", {}).items():
+    _company, _original = ROUNDS[_key]
+    check(
+        all(r[1] in {orig[1] for orig in _original} and "股东" in r[1] for r in _extras),
+        "不得将股东名单扩充为新增投资",
+    )
+    ROUNDS[_key] = [_company, _original + _extras]
+
+
+def report_notes(docs, version=11):
     """Retain original earnings cards. Require cited evidence. Distinguish direct issuer disclosures from named funds."""
-    for ident, data in ISSUERS.get("notes", {}).items():
+    notes = ISSUERS.get("notes", {}).copy()
+    if version >= 11:
+        check(not notes.keys() & REPORTS["notes"].keys(), "重复的报告附注")
+        notes.update(REPORTS["notes"])
+    for ident, data in notes.items():
         doc, stock, date, number, pages, kind, title, body, stage, story, target, *calendar = data
         check(ident.startswith("fn") and doc in docs and doc.startswith(("c", "h")), "投资附注缺少公告目录")
         _, issuer, posted, original, url = docs[doc]
@@ -95,7 +110,9 @@ def report_notes(docs):
             stage=stage,
             level="原文核读",
             source="披露易" if doc.startswith("h") else "巨潮资讯",
-            tags=["listed", "pe"] if number or multi else ["listed"],
+            tags=["listed", "sec" if number in REPORTS["securities"] else "pe"]
+            if number or multi
+            else ["listed"],
             links=[[url, original, "第 " + pages + " 页"]],
         )
         if number or multi:
@@ -128,7 +145,7 @@ def checked_disclosures(orgs, docs):
 
 def product(number):
     name, manager, mid, date, ident = ANCHORS[number]
-    path = SUB if number in DEALS["subfunds"] else FUND
+    path = SUB if number in DEALS["subfunds"] or number in REPORTS["subfunds"] else FUND
     return dict(name=name, number=number, manager=manager, filed=date, url=path + ident + ".html")
 
 
@@ -137,7 +154,11 @@ def same_manager(ref, orgs, allowed):
     mid = ANCHORS[ref["number"]][2]
     org = orgs[key]
     if org["kind"] == "source" and "pe" in allowed:
-        directory = MEMBER if ref["number"] in DEALS["subfunds"] else MANAGER
+        directory = (
+            MEMBER
+            if ref["number"] in DEALS["subfunds"] or ref["number"] in REPORTS["subfunds"]
+            else MANAGER
+        )
         return key == "regional" + mid and org["src"] == directory + mid + ".html"
     return org["kind"] in allowed and org.get("mid") == mid
 
@@ -160,7 +181,7 @@ def participant(record):
             "逐只基金认购金额不符",
         )
         return dict(ref, role=role, page=page, subscription=deepcopy(received))
-    if role in ("公司控制的结构化主体", "未纳入合并范围的结构化主体"):
+    if role in ("公司控制的结构化主体", "未纳入合并范围的结构化主体", "报告列为其他关联方"):
         check(len(detail) == 1 and type(detail[0]) is int and detail[0] > 0, "基金附注缺少页码")
         return dict(ref, role=role, reportPage=detail[0])
     if role == "交易前股东":
@@ -187,18 +208,27 @@ def participant(record):
     # Keep the name as printed, even when the notice abbreviates the legal form.
     name = detail[0]
     stem = name.removesuffix("基金")
-    check(len(stem) >= 4 and ref["name"].startswith(stem), "披露名称与产品不一致")
+    # The issuer's announcement shortens 苏州工业园区 to 苏州. Match only
+    # the checked legal entity. 陕西力拓信新 is the separate QFLP feeder.
+    suzhou = (number, name, ref["name"]) == (
+        "SATB15",
+        "苏州力拓信新股权投资基金",
+        "苏州工业园区力拓信新股权投资基金合伙企业（有限合伙）",
+    )
+    check(suzhou or (len(stem) >= 4 and ref["name"].startswith(stem)), "披露名称与产品不一致")
     return dict(ref, role=role, citedName=name)
 
 
-def check_anchor(row, orgs, version=10):
+def check_anchor(row, orgs, version=11):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:
         return listing_flow.validate(row, orgs)
     parts = row.get("participants", [])
     if parts:
-        expected = (ROUNDS if version >= 8 else PREVIOUS_ROUNDS).get(row["id"])
+        expected = (ROUNDS if version >= 11 else ROUNDS_V8 if version >= 8 else PREVIOUS_ROUNDS).get(
+            row["id"]
+        )
         check(
             expected and expected[0] == row["target"] and len(parts) == len(expected[1]),
             "融资轮次与来源不一致",
@@ -218,33 +248,65 @@ def check_anchor(row, orgs, version=10):
             if "consideration" in info:
                 check(row["kind"] == "并购重组" and not row.get("shares"), "重组对价混入新投资")
             if "reportPage" in info:
-                check(row["kind"] == "基金份额披露" and row.get("reportId"), "财报附注混入新投资")
+                note_kind = "关联方披露" if info["role"] == "报告列为其他关联方" else "基金份额披露"
+                check(row["kind"] == note_kind and row.get("reportId"), "财报附注混入新投资")
             if "citedName" in info:
                 check(
                     (info["role"] == "原投资方") == (row["kind"] == "被投企业融资"),
                     "历史投资方与本轮投资方混淆",
                 )
                 check(info["citedName"] in row["body"], "缺少原文所列产品名称")
-            check(same_manager(info, orgs, ("pe",)), "参与产品的管理人不一致")
+            release = row["kind"] == "限售解禁" and info["role"] == "本批解禁占总股本"
+            group = "sec" if release and info["number"] in REPORTS["securities"] else "pe"
+            check(same_manager(info, orgs, (group,)), "参与产品的管理人不一致")
+            if release:
+                check(group in row["tags"] and not row.get("shares"), "解禁与成交或产品类别混淆")
             check(
                 row["date"] >= info["filed"] and info["url"] in [x[0] for x in row["links"]],
                 "本轮备案日或公示不符",
             )
     ref = row.get("product")
+    if "productRole" in row:
+        check(
+            ref
+            and REPORTS["updates"].get(row["id"], {}).get("productRole") == row["productRole"]
+            and row["kind"] == "并购重组"
+            and row.get("target"),
+            "历史股东与新增投资混淆",
+        )
     if ref is None:
         return
     number = ref["number"]
     check(number in ANCHORS and ref == product(number), "产品档案与备案关联不一致")
     key = ref["manager"]
+    if row["kind"] == "上市公司持有基金":
+        check(
+            row.get("reportId")
+            and row.get("related")
+            and row["org"] == key
+            and row["target"] == ref["name"]
+            and not row.get("shares")
+            and (number in REPORTS["securities"]) == (orgs[key]["kind"] == "sec"),
+            "上市公司投资基金的方向或产品类别有误",
+        )
     allowed = (
         ("sec", "pe")
-        if row["kind"] in ("持股披露", "定增获配", "新股网下获配", "资管计划持股")
+        if row["kind"] in ("持股披露", "定增获配", "新股网下获配", "资管计划持股", "上市公司持有基金")
         or (row.get("ticker", "").endswith(".NQ") and row["kind"] in ("认购方案", "发行终止", "发行进度"))
         else ("pe",)
     )
     check(same_manager(ref, orgs, allowed), "产品管理人身份不一致")
+    earlier_note = (
+        version >= 11
+        and REPORTS["before"].get(row["id"]) == number
+        and row["kind"] == "基金份额披露"
+        and row.get("reportId") == REPORTS["notes"][row["id"]][0]
+        and row["date"] < ref["filed"]
+        and ref["name"] in row["body"]
+        and "早于" in row["body"]
+    )
     check(
-        row["date"] >= ref["filed"] and ref["url"] in [x[0] for x in row["links"]],
+        (row["date"] >= ref["filed"] or earlier_note) and ref["url"] in [x[0] for x in row["links"]],
         "缺少基金公示或披露日期早于备案",
     )
     if row["kind"] == "基金下投":
@@ -299,8 +361,11 @@ def join(row):
         if "attach" in fields:
             assign(row, fields.pop("attach"))
         for link in fields.pop("links", []):
-            if not any(x[0] == link[0] for x in row["links"]):
+            existing = next((x for x in row["links"] if x[0] == link[0]), None)
+            if not existing:
                 row["links"].append(link)
+            elif existing[2:] == ["同日相关文件"] and len(link) >= 3 and "页" in link[2]:
+                existing[2:] = link[2:]
         row.update(fields)
     if row["id"] == "f2603261747104014":
         check(row["number"] == "SBST37" and row["org"] == "P1066106", "西安创星未来公示有变化")
@@ -343,7 +408,11 @@ def join(row):
                 row["links"].append(
                     [ref["url"], "中基协 · " + ref["name"], number + " · " + ref["filed"] + " 备案"]
                 )
-        row["tags"] = sorted(set(row["tags"]) | {"pe"} | ({"ipo"} if "奕材" in row["story"] else set()))
+        if row["kind"] == "限售解禁":
+            group = {"sec" if f["number"] in REPORTS["securities"] else "pe" for f in row["participants"]}
+            row["tags"] = sorted(set(row["tags"]) | group | {"listed"})
+        else:
+            row["tags"] = sorted(set(row["tags"]) | {"pe"} | ({"ipo"} if "奕材" in row["story"] else set()))
     # This news concerns an investee's later financing. It does not identify
     # the talent fund as the new investor.
     if row["id"] == "r233ede8cd6efa6d5" and row["kind"] == "被投企业融资" and "秦氢元" in row["title"]:

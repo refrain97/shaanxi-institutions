@@ -21,7 +21,7 @@ CN = "https://static.cninfo.com.cn/finalpage/"
 PERIODS = {"03-31": "一季报", "06-30": "半年报", "09-30": "三季报", "12-31": "年报"}
 
 
-def describe(entry, issuers, orgs, docs, version=10):
+def describe(entry, issuers, orgs, docs, version=11):
     number, code = entry["fund"], entry["stock"]
     stamp = entry["asOf"]
     qty = entry["shares"]
@@ -148,6 +148,12 @@ def describe(entry, issuers, orgs, docs, version=10):
     else:
         kind = "持股披露"
         if entry.get("snapshot"):
+            if version >= 11:
+                check(
+                    (code not in orgs or entry["sources"][0][0] in docs)
+                    and re.search("前(?:十|10).{0,14}股东|股东名册", links[0][1]),
+                    "股东名册须能回查公告原文",
+                )
             stage = "股东名册"
         else:
             check(stamp[5:] in PERIODS, "非期末持股时点")
@@ -213,7 +219,7 @@ def describe(entry, issuers, orgs, docs, version=10):
     return row
 
 
-def reviewed(orgs, docs, version=10):
+def reviewed(orgs, docs, version=11):
     info = read(FILE)
     seen = set()
     for s in info["observations"]:

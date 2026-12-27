@@ -4,9 +4,20 @@ import re
 import unicodedata
 
 from .dividends import dividend_info
+from .transactions import current_scope, eligible, read_transactions
 
-VERSION = 6
+VERSION = 8
 RULES = {
+    "项目投资": r"项目总投资|总投资额|投资金额|建设期|投资总额|建成投产|投入生产运营",
+    "新增借款披露": r"累计新增借款|借款余额|占上年末净资产",
+    "关联借款": r"借款金额|借款利率|期限|借款额度|展期金额|已收到.{0,20}借款|借款.{0,20}万元",
+    "应收款清偿": r"收到.{0,24}清偿款|清偿款已全部收回|剩余清偿款|清偿方案",
+    "保理业务": r"保理业务|综合授信|保理额度|应收账款",
+    "融资租赁": r"融资金额|融资总额|租赁期限|租赁期|售后回租|融资租赁|租金总额",
+    "融资授信": r"融资授信|授信额度|融资金额|授信总额",
+    "委托贷款": r"委托贷款|委贷|贷款金额|贷款利率|贷款期限",
+    "债务豁免": r"豁免.{0,38}债|债务豁免|豁免金额|免除.{0,12}债",
+    "资产证券化": r"专项计划|发行规模|认购金额|基础资产|底层资产|资产支持证券|资产证券化|原始权益人",
     "一致行动关系": r"一致行动关系|一致行动人?协议|解除一致行动|不再合并计算",
     "专项贷款": r"专项贷款|并购贷款|贷款金额|授信额度|增持贷款|授信协议",
     "挂牌进展": r"挂牌日期|正式挂牌|公开转让|挂牌并公开|证券简称",
@@ -38,7 +49,7 @@ RULES = {
     "股份转让": r"转让|权益变动|过户|转移登记|受让|持股比例|转移|持有.{0,22}股份|协议生效|認購",
     "股权融资": r"发行数量|认购|募集资金|发行价格|发行对象|募集配套|配售|發行|獲配|受理|发行.{0,8}股票|中止|注册|终止|撤回|上市交易|发行.{0,10}股份",
     "债务融资": r"发行规模|发行金额|利率|发行总额|发行期限|发行完毕|发行工作|发行.{0,16}不超过|本期债券|票面|本次发行|实际发行|注册金额|注册额度|取消发行|本期融资券|公司债券",
-    "债券兑付与付息": r"兑付|兑息|付息|票面利率|本息|计息|摘牌|剩余本金|提前偿还",
+    "债券兑付与付息": r"兑付|兑息|付息|票面利率|本息|计息|摘牌|剩余本金|提前偿还|尚未償還|全數贖回|本金總額",
     "可转债进展": r"转股|赎回|回售|停止交易|未转股|转换为|发行|挂牌",
     "资产交易": r"出售|转让|收购|置换|股权|处置|出让|交易价格|交易对价|转移|出售事項|買賣|轉讓|銷售|出售資產|代價",
     "对外投资": r"出资|设立|投资|合伙|增资|认缴|收购|股权|注册资本",
@@ -196,6 +207,8 @@ def quote(pages, kind, title="", posted=""):
                 continue
             text = segment(t, pat)
             if not text or not re.search(pat, text) or not re.search("[一-鿿]{2}", text):
+                continue
+            if not eligible(kind, title, text):
                 continue
             if re.search(r"^(?:[,;。，、:)》]|为准|以及|或者|[0-9.,]{1,5}%)", text):
                 continue
@@ -722,7 +735,7 @@ def structured(pages, kind):
                 return n, "限制行权期为 " + m[1] + "。"
 
 
-def match(pages, code, title, kind, posted, url):
+def match(pages, code, title, kind, posted, url, *, source_order=None):
     if not pages or not any(pages) or not RULES.get(kind):
         return
     ls = [lines(page) for page in pages]
@@ -742,7 +755,9 @@ def match(pages, code, title, kind, posted, url):
         if info:
             return info
     correction = kind == "业绩快报" and bool(re.search(r"修正公告|更正公告", title))
-    hit = fin_data(ls, kind, correction) if kind in FIN and not code.endswith(".HK") else None
+    hit = read_transactions(source_order or pages, kind, title)
+    if not hit and kind in FIN and not code.endswith(".HK"):
+        hit = fin_data(ls, kind, correction)
     if not hit and correction:
         return
     if not hit and kind in FIN and code.endswith(".HK"):
@@ -762,7 +777,10 @@ def match(pages, code, title, kind, posted, url):
     if not hit and kind == "股份回购":
         hit = repurchase(ls, title)
     if not hit:
+        ls = current_scope(ls, kind, title)
         hit = structured(ls, kind)
+        if hit and not eligible(kind, title, hit[1]):
+            hit = None
     if not hit:
         hit = quote(ls, kind, title, posted)
     if not hit:

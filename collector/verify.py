@@ -52,16 +52,18 @@ def verify_subscription(row):
         )
 
 
-def reviewed_coverage(events, docs, version=10):
+def reviewed_coverage(events, docs, version=11):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
     registers = REGISTERS[: max(0, version - 5)]
+    if version >= 11:
+        records += reviewed(docs, "financing_reviews.json")
     if version >= 9:
         records += reviewed(docs, "notice_reviews.json")
     if version >= 8:
         records += reviewed(docs, "capital_actions.json")
-        notes = list(report_notes(docs))
+        notes = list(report_notes(docs, version))
         check(
             {e["id"] for e in events if e.get("reportId")} == {e["id"] for e in notes}, "独立投资附注遗漏"
         )
@@ -211,7 +213,7 @@ def verify():
         custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)
     if idx.get("version", 1) >= 8:
         files.add("mentions.json")
-        proof = public_index({d[0]: d for d in docs}, events, orgs, date)
+        proof = public_index({d[0]: d for d in docs}, events, orgs, date, idx["version"])
         check(
             idx["mentions"] == proof["summary"] and read(DATA / "mentions.json") == proof,
             "原文基金提及索引与核验结果不符",
@@ -307,6 +309,7 @@ def verify():
                 "ticker",
                 "dates",
                 "product",
+                "productRole",
                 "target",
                 "related",
                 "shares",

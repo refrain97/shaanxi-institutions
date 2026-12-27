@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from collector import references, scan
 from collector.base import DATA, month_rows, previous, read
-from collector.portfolio import ISSUERS, check_anchor, participant
+from collector.portfolio import ISSUERS, REPORTS, check_anchor, participant
 from collector.topics import classify
 from collector.tracks import ACTION_FILES, EVIDENCE, FINANCING_FILES
 
@@ -134,7 +134,13 @@ class Dossiers(unittest.TestCase):
     def test_explicit_deal_identity(self):
         self.assertEqual(len(self.timeline("c1225012102")), 2)
         self.assertEqual({r["org"] for r in self.timeline("c1225012102")}, {"301306.SZ", "300775.SZ"})
-        self.assertEqual(len(self.timeline("c1225691806")), 3)
+        medical = self.timeline("c1225691806")
+        if previous()["version"] >= 11:
+            self.assertEqual(medical[0]["id"], "tjyg26")
+            self.assertEqual(medical[0]["kind"], "关联企业股权结构")
+            self.assertEqual(medical[0]["participants"][0]["pct"], "5.00%")
+            medical = medical[1:]
+        self.assertEqual({r["id"] for r in medical}, {"c1225691806", "c1225692972", "s4245846b7f012a79"})
         self.assertEqual(
             {e["org"] for e in self.timeline("c1225720303")}, {"300140.SZ", "oc9d3eceaa74c9513"}
         )
@@ -169,7 +175,10 @@ class Dossiers(unittest.TestCase):
     def test_report_supplement_retains_primary_and_filing(self):
         events = self.events
         notes = [r for r in events.values() if r.get("reportId")]
-        self.assertEqual({r["id"] for r in notes}, set(ISSUERS["notes"]))
+        expected = set(ISSUERS["notes"])
+        if previous()["version"] >= 11:
+            expected.update(REPORTS["notes"])
+        self.assertEqual({r["id"] for r in notes}, expected)
         for one in notes:
             with self.subTest(ident=one["id"]):
                 parent = events[one["reportId"]]
