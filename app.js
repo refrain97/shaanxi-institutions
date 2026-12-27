@@ -131,6 +131,7 @@ const actors = (e) => [
 ];
 const searchable = (e) =>
   [
+    e.id,
     actors(e)
       .map((k) => orgText(orgs[k]))
       .join(' '),
@@ -139,6 +140,7 @@ const searchable = (e) =>
     e.kind,
     e.title,
     e.body,
+    e.productRole,
     e.number,
     e.stage,
     e.source,
@@ -722,7 +724,7 @@ function mentionLink(q, label) {
 }
 async function mentionedFunds() {
   const id = serial;
-  const { rows, funds, summary } = await load('mentions');
+  const { rows, funds, summary, evidence = {}, images = [] } = await load('mentions');
   if (id !== serial) return '';
   const [from, to] = bounds();
   const pool = new Map();
@@ -733,31 +735,61 @@ async function mentionedFunds() {
         company = orgs[stock];
       const type = o.kind === 'sec' ? 'sec' : 'pe';
       pool.set(f.manager, o.name);
-      return { key, stock, date, title, url, f, pages, entry, type, early: date < f.filed, o, company };
+      const related = evidence[key + '/' + number] || [];
+      return {
+        key,
+        stock,
+        date,
+        title,
+        url,
+        f,
+        pages,
+        entry,
+        related,
+        type,
+        early: date < f.filed,
+        scan: images.includes(key),
+        o,
+        company,
+      };
     })
     .filter(
       (r) =>
         r.date >= from &&
         r.date <= to &&
-        (!state.scope || (state.scope === 'early' ? r.early : r.type === state.scope)) &&
+        (!state.scope ||
+          (state.scope === 'early'
+            ? r.early
+            : state.scope === 'linked'
+              ? r.related.length > 0
+              : state.scope === 'scan'
+                ? r.scan
+                : r.type === state.scope)) &&
         (!state.manager || r.f.manager === state.manager) &&
         has(
-          [orgText(r.o), orgText(r.company), r.stock, r.f.name, r.f.number, r.title, r.key.slice(1)].join(
-            ' ',
-          ),
+          [
+            orgText(r.o),
+            orgText(r.company),
+            r.stock,
+            r.f.name,
+            r.f.number,
+            r.title,
+            r.key,
+            ...r.related.map((e) => e.kind + ' ' + e.role),
+          ].join(' '),
           state.text,
         ),
     );
   viewType = 'references';
   lastContent = list;
   const distinct = (k) => new Set(list.map(k)).size;
-  const filters = `<div class="filter">${ranges()}${selection('scope', { pe: '股权与创投', sec: '证券私募', early: '披露早于备案' }, '全部口径', state.scope)}${selection(
+  const filters = `<div class="filter">${ranges()}${selection('scope', { pe: '股权与创投', sec: '证券私募', linked: '有关联记录', early: '披露早于备案', ...(images.length ? { scan: '扫描件核对' } : {}) }, '全部口径', state.scope)}${selection(
     'manager',
     [...pool].sort((a, b) => a[1].localeCompare(b[1], 'zh-CN')),
     '全部管理人',
     state.manager,
   )}${resultCount(list.length)}</div>`;
-  const guide = `<div class="notice ref-intro"><b>${distinct((r) => r.key)} 份公告 · ${distinct((r) => r.f.number)} 只基金</b><p>同一份公告每只基金列一次。点页码查看原文。仅提及名称不能说明新增投资、实缴或持股。</p></div>`;
+  const guide = `<div class="notice ref-intro"><b>${distinct((r) => r.key)} 份公告 · ${distinct((r) => r.f.number)} 只基金 · ${list.filter((r) => r.related.length).length} 条有关联记录</b><p>同一份公告每只基金列一次。点页码查原文，点业务记录看详情。仅提及名称不能说明新增投资、实缴或持股。</p></div>`;
   const cards = chunks(list, 16, (items) =>
     items
       .map(
@@ -769,20 +801,27 @@ async function mentionedFunds() {
           f,
           pages,
           entry,
+          related,
           type,
           early,
+          scan,
           company,
           o,
         }) => `<article class="fund-ref">
     <div class="meta"><button class="orgname" data-org="${esc(stock)}">${esc(company.name)}</button><span class="code">${esc(stock)}</span><time>${date}</time>${label(type === 'sec' ? '证券私募' : '股权创投', type)}</div>
     <h3>${external(url + '#page=' + pages[0], esc(title) + icon('up'), 'ref-title')}</h3>
     <div class="ref-product">${external(f.url, esc(f.name) + ' <span class="code">' + esc(f.number) + icon('up') + '</span>', 'ref-name')}</div>
-    <div class="ref-meta"><button data-org="${esc(f.manager)}">${esc(o.name)}</button><span>备案 ${esc(f.filed)}</span>${early ? '<b>披露早于备案</b>' : ''}</div>
-    <div class="ref-pages"><span>原文</span>${pages.map((p) => external(url + '#page=' + p, '第 ' + p + ' 页', 'ref-page')).join('')}${entry ? `<button data-item="${esc(entry)}" class="smalllink">查看公告摘要${icon('right')}</button>` : ''}</div></article>`,
+    <div class="ref-meta"><button data-org="${esc(f.manager)}">${esc(o.name)}</button><span>备案 ${esc(f.filed)}</span>${early ? '<b>披露早于备案</b>' : ''}${scan ? '<b>扫描件核对</b>' : ''}</div>
+    ${related.map((e) => `<button class="ref-business" data-item="${esc(e.id)}"><b>${esc(e.kind)}</b><span>${e.at !== date ? esc(e.at) + ' · ' : ''}${esc(e.role)}</span>${icon('right')}</button>`).join('')}
+    <div class="ref-pages"><span>原文</span>${pages.map((p) => external(url + '#page=' + p, '第 ' + p + ' 页', 'ref-page')).join('')}${entry && !related.some((e) => e.id === entry) ? `<button data-item="${esc(entry)}" class="smalllink">查看公告摘要${icon('right')}</button>` : ''}</div></article>`,
       )
       .join(''),
   );
-  const side = `<section class="card sidecard"><h2>本次全文检索</h2><p class="muted">资料复核于 ${summary.checked}。检索范围包括年报、半年报、发行文件和并购材料等。</p>${facts(
+  const supplement = summary.supplement;
+  const scanNote = supplement
+    ? `<p class="muted">含 ${supplement.count} 份补读文件，共 ${fmt(supplement.pages)} 页。${fmt(supplement.ocr)} 页尝试图像识别，${supplement.unclear} 页初次识别文字较少，已另查原图。所列命中经逐项核对。${sublink('查扫描件核对记录', 'docs?level=mentions&range=all&scope=scan')}</p>`
+    : '';
+  const side = `<section class="card sidecard"><h2>本次全文检索</h2><p class="muted">资料复核于 ${summary.checked}。检索范围包括年报、半年报、发行文件和并购材料等。</p>${scanNote}${facts(
     [
       ['检索名称', fmt(summary.names) + ' 个'],
       ['检索公告', fmt(summary.scanned) + ' 份'],
@@ -819,7 +858,7 @@ async function documents() {
       d >= from &&
       d <= to &&
       (!state.scope || k.endsWith('.' + state.scope)) &&
-      has(orgText(orgs[k]) + t + i.slice(1), state.text),
+      has([orgText(orgs[k]), t, i].join(' '), state.text),
   );
   lastContent = rows;
   viewType = 'docs';
@@ -1277,7 +1316,9 @@ const isLegal = (e) =>
     /重整|司法拍卖/.test(e.story || ''));
 const equityOffering = (e) =>
   e.tags.includes('pe') &&
-  ['定增获配', '发行前股东', '间接持股结构', '基金出资结构', '基石投资结构'].includes(e.kind);
+  ['定增获配', '发行前股东', '间接持股结构', '基金出资结构', '基石投资结构', '关联企业股权结构'].includes(
+    e.kind,
+  );
 const projectEvent = (e) =>
   equityOffering(e) ||
   (!e.shares &&
@@ -1291,6 +1332,7 @@ const projectEvent = (e) =>
         '基金认缴',
         '先投后股',
         '投后动态',
+        '基金实缴',
         '基金设立',
         '股权签约',
       ].includes(e.kind)));
@@ -1326,6 +1368,8 @@ function projectView(all, opts) {
     ['swap', '并购换股', (e) => e.participants?.some((f) => f.consideration)],
     ['transfer', '权益转让', (e) => e.product && ['股权转让', '产权交易', '并购重组'].includes(e.kind)],
     ['reports', '报告附注', (e) => e.reportId],
+    ['holders', '上市公司持有基金', (e) => e.kind === '上市公司持有基金'],
+    ['releases', '解禁与减持', (e) => ['限售解禁', '股东自愿不减持承诺', '减持'].includes(e.kind)],
     ['leads', '融资线索', (e) => e.kind === '融资线索'],
   ];
   const placement = (e) => e.ticker?.endsWith('.NQ') || ['申购报价', '认购意向'].includes(e.kind);
@@ -1344,7 +1388,7 @@ function projectView(all, opts) {
         actors(e).filter(
           (k) =>
             orgs[k].kind === 'pe' ||
-            (placement(e) && orgs[k].kind === 'sec') ||
+            (orgs[k].kind === 'sec' && (placement(e) || fundsOf(e).some((f) => f.manager === k))) ||
             k.startsWith('regional') ||
             k === 'casstar',
         ),
@@ -1373,7 +1417,7 @@ function projectView(all, opts) {
   const paid = issues.filter((r) => r.kind === '基金下投' && paymentSummary(r));
   const capital = subset.filter(equityOffering);
   const allotments = capital.filter((e) => e.kind === '定增获配');
-  const card = `<div class="project-filters">${choices
+  const card = `<div class="project-filters project-types">${choices
     .slice(0, -2)
     .map(
       ([key, title, test]) =>
@@ -1385,7 +1429,7 @@ function projectView(all, opts) {
   const dates = Object.keys(info.months);
   const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
-    <p class="muted">部分机构只公布阶段合计。${sublink('查看机构投资汇总', 'feed?ch=pe&kind=基金投资汇总&range=all')}，这些数字与逐项明细有重合。</p>
+    <p class="muted">部分机构只公布阶段合计，金额与逐项明细有重合。${sublink('查看机构投资汇总', 'feed?ch=pe&kind=基金投资汇总&range=all')}</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
     <p class="muted">设立与出资涵盖基金备案、认缴和实缴。并购换股单列原股东取得的股份和现金对价。报告附注按来源筛选，与各业务分类有重合。各项不宜相加，整轮融资额也不能分摊给单个投资人。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
   const issueNote =
@@ -1393,7 +1437,11 @@ function projectView(all, opts) {
       ? `<p class="placement-note">汇总陕西挂牌企业融资、陕西基金异地认购与持股、上市公司申购报价。仅将认购结果确认的出资计入实投，同轮多只基金合并计一次。计划、终止和原有持股单列。</p>`
       : s.level === 'listed'
         ? `<p class="placement-note">股权私募定增获配合计 ${allocationCash(allotments)} 元。发行前持股、合伙人出资比例和间接持股单列。</p>`
-        : '';
+        : s.level === 'holders'
+          ? '<p class="placement-note">这里列的是上市公司持有的基金份额。按报告披露日期归档，期末账面价值会随估值变化，不计入基金新增下投。<a href="#tracks?scope=portfolio">反向查看基金持有的上市公司股票</a></p>'
+          : s.level === 'releases'
+            ? '<p class="placement-note">解禁只说明股份可流通。减持数量和成交额取自结果公告，未减持、承诺不减持均单独说明。股东名册所列余额见<a href="#tracks?scope=portfolio">持股与获配</a>。</p>'
+            : '';
   const listing = rows.length
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
@@ -1547,6 +1595,21 @@ async function tracksPage() {
       coverageBox(),
   );
 }
+function runDetails(run, passed, total) {
+  const elapsed = Math.round(run.seconds);
+  const measured = [
+    ['采集与校验', Math.floor(elapsed / 60) + ' 分 ' + (elapsed % 60) + ' 秒'],
+    ['云端内存峰值', run.rssMiB + ' MiB'],
+    ...(run.siteBytes ? [['网站总大小', (run.siteBytes / 1048576).toFixed(2) + ' MiB']] : []),
+    ['完整读到的来源', passed + ' / ' + total],
+  ];
+  const amount = run.siteBytes
+    ? `网站中数据文件占 ${(run.dataBytes / 1048576).toFixed(2)} MiB。各月动态和公告目录文件${run.monthlyDelta ? (run.monthlyDelta > 0 ? '净增' : '净减') + fmt(Math.abs(run.monthlyDelta)) + ' 字节' : '大小未变'}。`
+    : '';
+  return `<div class="run-metrics">${measured.map(([term, value]) => `<div><span>${term}</span><b>${value}</b></div>`).join('')}</div>
+     <p>${run.mode === 'history' ? '历史重查' : '增量更新'} · ${esc(run.at.slice(0, 16).replace('T', ' '))} 北京时间　${run.run ? external(repo + '/actions/runs/' + run.run, '查看部署耗时' + icon('up'), 'smalllink') : ''}</p>
+     <p class="quiet">${amount}云端内存按采集进程及其子进程的 RSS 采样。用时不含排队、安装依赖和部署。浏览器按需加载。</p>`;
+}
 function sourcePage() {
   const all = info.reports,
     failed = all.filter((x) => x.done < x.total);
@@ -1575,7 +1638,7 @@ function sourcePage() {
   const log = runtime
     ? `<div class="memo card runlog"><h2>更新与补查</h2>
   <p>${external('https://github.com/refrain97/shaanxi-institutions/actions/workflows/publish.yml', 'GitHub 云端更新' + icon('up'), 'smalllink')} 由维护者发起，尚未定时运行。每次采集会补查失败项，保留上次可用记录。</p>
-  <p>最近一次采集于 ${esc(runtime.at.slice(0, 16).replace('T', ' '))}，用时 ${Math.floor(Math.round(runtime.seconds) / 60)} 分 ${Math.round(runtime.seconds) % 60} 秒。云端采集进程峰值 RSS 约 ${runtime.rssMiB} MiB。网页浏览占用另计。</p>
+  ${runDetails(runtime, all.length - failed.length, all.length)}
   <p>新增公告 ${runtime.newDocs} 条，动态净变动 ${runtime.netEvents} 条。补查 ${runtime.retried} 项，补回 ${runtime.recovered} 项，仍有 ${failed.length} 个来源待补查。</p>
   <details><summary>最近 ${info.runs.length} 次采集记录</summary>${info.runs.map((r) => `<p>${esc(r.at.slice(0, 16).replace('T', ' '))}　${r.mode === 'history' ? '历史复查' : '增量更新'}　${r.seconds} 秒　${r.rssMiB} MiB　${r.run ? external('https://github.com/refrain97/shaanxi-institutions/actions/runs/' + r.run, '运行记录' + icon('up'), 'smalllink') : ''}</p>`).join('')}</details></div>`
     : '';
@@ -1604,10 +1667,10 @@ function sourcePage() {
           '本次连接未完成。',
         );
         const fallback = {
-          陕西公共资源交易平台: '可同时查阅全国公共资源交易平台的陕西栏目。',
-          市国资委: '部分市属企业另有官网动态。',
-          省国资委: '部分省属企业另有官网动态。',
-          '中科创星 · 机构资讯': '协会会员资讯、企业公告等另有项目记录。',
+          陕西公共资源交易平台: ['查看全国平台汇集的陕西项目', 'feed?range=all&ch=tender'],
+          市国资委: ['查看西安国资专题记录', 'feed?range=all&q=西安市国资委'],
+          省国资委: ['查看陕西国企和集团披露', 'feed?range=all&ch=state'],
+          '中科创星 · 机构资讯': ['查看其他来源收录的中科创星项目', 'tracks?scope=projects&q=中科创星'],
         };
         const last =
           partial && x.lastSuccess
@@ -1619,7 +1682,7 @@ function sourcePage() {
               ? '已读取'
               : '待补查'
             : x.done + ' / ' + x.total + (partial ? ' · 需补查' : '');
-        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}${partial ? esc(fallback[x.name] || '') : ''}</p>${x.retried ? `<p class="quiet">本轮补查 ${x.retried} 项，恢复 ${x.recovered} 项。${partial && x.misses ? '连续 ' + x.misses + ' 轮未读全。' : ''}</p>` : ''}${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
+        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}</p>${partial && fallback[x.name] ? sublink(...fallback[x.name]) : ''}${x.retried ? `<p class="quiet">本轮补查 ${x.retried} 项，恢复 ${x.recovered} 项。${partial && x.misses ? '连续 ' + x.misses + ' 轮未读全。' : ''}</p>` : ''}${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
       })
       .join('') +
     '</div>'
@@ -1670,6 +1733,16 @@ function considerationText(t) {
   const cash = t.cashFen ? '现金对价 ' + amount(t.cashFen) : '无现金对价';
   return `${cash}，首期股份对价 ${amount(t.stockFen)}。按每股 ${(t.priceFen / 100).toFixed(2)} 元折为 ${fmt(t.firstShares)} 股，见第 ${t.sharePage} 页。`;
 }
+function fundPeers(e, events, number, compact = false) {
+  const other = events.filter(
+    (r) =>
+      r.id !== e.id && (!e.story || r.story !== e.story) && fundsOf(r).some((f) => f.number === number),
+  );
+  if (!other.length) return '';
+  const label = `同一基金的其他公开记录 · ${other.length} 条`;
+  if (!compact && other.length <= 3) return `<p class="quiet">${label}</p>${line(other)}`;
+  return `<details class="fund-peers" data-number="${esc(number)}"><summary>${label}</summary>${line(other)}</details>`;
+}
 function relationship(e, events) {
   if (e.participants) {
     return `<section class="relationship round"><h3>${esc(e.target)} · 关联基金</h3>
@@ -1681,20 +1754,15 @@ function relationship(e, events) {
        ${f.subscription ? `<span>${esc(paymentText(f.subscription))}</span>` : ''}
        ${f.consideration ? `<span>${esc(considerationText(f.consideration))}</span>` : ''}
        <button class="rel-org" data-org="${esc(f.manager)}">${esc(orgs[f.manager].name)} ${icon('right')}</button>
-       ${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(f.number)}　${f.filed} 备案 ${icon('right')}</button>` : external(f.url, esc(f.number) + '　' + f.filed + ' 备案 ' + icon('up'), 'smalllink to-filing')}</div>`;
+       ${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(f.number)}　${f.filed} 备案 ${icon('right')}</button>` : external(f.url, esc(f.number) + '　' + f.filed + ' 备案 ' + icon('up'), 'smalllink to-filing')}
+       ${fundPeers(e, events, f.number, true)}</div>`;
      })
      .join('')}
-   <p class="quiet">${e.ticker?.endsWith('.NQ') ? '股数及金额按所引公告逐只列示。方案和后续挂牌不重复计入认购结果。' : e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.reportPage) ? '合并范围以报告期末披露为准。投资成本按原报告列示，不推算各只基金的投资额。' : e.participants.some((f) => f.consideration) ? '比例为交易前持有标的公司的股份比例。列示的是收购对价，现金到账另需核实。换股数量不计入定增获配或新增投资。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
+   <p class="quiet">${e.ticker?.endsWith('.NQ') ? '股数及金额按所引公告逐只列示。方案和后续挂牌不重复计入认购结果。' : e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.kind === '限售解禁' ? '比例按本批解禁股份占公司总股本计算。解除限售不表示已卖出。' : e.kind === '关联方披露' ? '关联方名单用于识别关系。仅凭名单无法推断基金与上市公司之间有投资、持股或交易。' : e.participants.some((f) => f.reportPage) ? '合并范围以报告期末披露为准。投资成本按原报告列示，不推算各只基金的投资额。' : e.participants.some((f) => f.consideration) ? '比例为交易前持有标的公司的股份比例。列示的是收购对价，现金到账另需核实。换股数量不计入定增获配或新增投资。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
   }
   const ref = e.product || (e.number && events.flatMap(fundsOf).find((f) => f.number === e.number));
   if (!ref) return e.number ? mentionLink(e.number, '在公告中查这只基金') : '';
   const filing = !e.number && events.find((r) => r.number === ref.number);
-  const peer = events.filter(
-    (r) =>
-      r.id !== e.id &&
-      (!e.story || r.story !== e.story) &&
-      (fundsOf(r).some((f) => f.number === ref.number) || r.number === ref.number),
-  );
   const role = e.shares
     ? '上市公司'
     : e.kind === '基金认缴'
@@ -1702,11 +1770,12 @@ function relationship(e, events) {
       : e.kind === '基金下投'
         ? '被投企业'
         : '关联企业';
-  return `<section class="relationship"><h3>管理人、基金与${e.shares ? '上市公司' : '项目'}</h3>
+  const holder = e.kind === '上市公司持有基金' && e.related?.[0];
+  return `<section class="relationship"><h3>管理人、基金与${holder ? '份额持有人' : e.shares ? '上市公司' : '项目'}</h3>
   <button class="rel-org" data-org="${esc(ref.manager)}">${esc(orgs[ref.manager].name)} ${icon('right')}</button>
   <div><b>${esc(ref.name)}</b>${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(ref.number)}　${esc(ref.filed)} 备案 ${icon('right')}</button>` : external(ref.url, esc(ref.number) + '　' + esc(ref.filed) + ' 备案 ' + icon('up'), 'smalllink to-filing')}</div>
-  ${e.target ? `<div><b>${esc(e.target)}</b><span>${role} · ${esc(e.kind)} · ${e.date}</span></div>` : ''}
-  ${mentionLink(ref.number, '在公告中查这只基金')}${peer.length ? '<p class="quiet">同一基金的其他公开记录</p>' + line(peer) : ''}</section>`;
+  ${holder ? `<button class="rel-org" data-org="${esc(holder)}">${esc(orgs[holder].name)} · 份额持有人 ${icon('right')}</button>` : e.target && e.target !== ref.name ? `<div><b>${esc(e.target)}</b><span>${esc(e.productRole || role)} · ${esc(e.kind)} · ${e.date}</span></div>` : ''}
+  ${mentionLink(ref.number, '在公告中查这只基金')}${fundPeers(e, events, ref.number)}</section>`;
 }
 function holdingTable(e, rows) {
   const entries = rows.filter((r) => r.recordDate).sort((a, b) => b.recordDate.localeCompare(a.recordDate));
@@ -2149,28 +2218,32 @@ function download() {
         r.plan,
         ...paymentColumns(r),
         r.links[0][2],
-        r.participants
-          ?.map(
-            (f) =>
-              f.number +
-              ' ' +
-              f.role +
-              (f.reportPage
-                ? ' 第 ' + f.reportPage + ' 页'
-                : f.applicationShares
-                  ? ` 申请全流通 ${f.applicationShares} 股 附件第 ${f.sequence} 项`
-                  : f.pct
-                    ? ' ' +
-                      f.pct +
-                      ' 第 ' +
-                      f.page +
-                      ' 页' +
-                      (f.consideration ? ' ' + considerationText(f.consideration) : '')
-                    : f.page
-                      ? ' 第 ' + f.page + ' 页' + (f.subscription ? ' ' + paymentText(f.subscription) : '')
-                      : ' ' + (f.citedName || '')),
-          )
-          .join(' / '),
+        r.productRole ||
+          r.participants
+            ?.map(
+              (f) =>
+                f.number +
+                ' ' +
+                f.role +
+                (f.reportPage
+                  ? ' 第 ' + f.reportPage + ' 页'
+                  : f.applicationShares
+                    ? ` 申请全流通 ${f.applicationShares} 股 附件第 ${f.sequence} 项`
+                    : f.pct
+                      ? ' ' +
+                        f.pct +
+                        ' 第 ' +
+                        f.page +
+                        ' 页' +
+                        (f.consideration ? ' ' + considerationText(f.consideration) : '')
+                      : f.page
+                        ? ' 第 ' +
+                          f.page +
+                          ' 页' +
+                          (f.subscription ? ' ' + paymentText(f.subscription) : '')
+                        : ' ' + (f.citedName || '')),
+            )
+            .join(' / '),
       ]),
     ];
   if (viewType === 'orgs')
@@ -2192,6 +2265,9 @@ function download() {
         '类别',
         '备案日',
         '披露早于备案',
+        '同一公告及基金的关联记录',
+        '关联详情链接',
+        '原件核对方式',
         'PDF 页码',
         '原文链接',
         '基金公示',
@@ -2207,6 +2283,17 @@ function download() {
         r.type === 'sec' ? '证券私募' : '股权创投',
         r.f.filed,
         r.early ? '是' : '否',
+        r.related.map((e) => [e.at, e.kind, e.role].filter(Boolean).join(' · ')).join('｜'),
+        r.related
+          .map(
+            (e) =>
+              new URL(
+                target({ view: 'docs', level: 'mentions', range: 'all', detail: e.id }, true),
+                location.href,
+              ).href,
+          )
+          .join('｜'),
+        r.scan ? '扫描件核对' : '文字层检索',
         r.pages.join('、'),
         r.url + '#page=' + r.pages[0],
         r.f.url,
