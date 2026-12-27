@@ -5,7 +5,16 @@ import re
 from collections import Counter
 from urllib.parse import urlsplit
 
-from . import custody, dockets, listing_flow, oversight, positions, progress
+from . import (
+    briefs,
+    custody,
+    dockets,
+    listing_flow,
+    mandates,
+    oversight,
+    positions,
+    progress,
+)
 from .base import AMAC, DATA, ROOT, check, data_revisions, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
 from .incentives import plan_story
@@ -241,6 +250,13 @@ def verify():
     if idx.get("version", 1) >= 5:
         files.add("custody.json")
         custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)
+    current_briefs = idx.get("briefRevision") == briefs.revision()
+    if idx.get("version", 1) >= 15:
+        check(re.fullmatch("[0-9a-f]{16}", idx.get("briefRevision", "")), "缺少业务要点版本")
+        if current_briefs:
+            briefs.prepare(events, read(DATA / "custody.json"), orgs, verify=True)
+        else:
+            briefs.validate_saved(events)
     if idx.get("version", 1) >= 8:
         files.add("mentions.json")
         proof = public_index({d[0]: d for d in docs}, events, orgs, date, idx["version"])
@@ -329,8 +345,10 @@ def verify():
                 "level",
                 "source",
                 "links",
+                *briefs.FIELDS,
                 "stage",
                 "funding",
+                "service",
                 "story",
                 "alsoCovers",
                 "tags",
@@ -386,6 +404,16 @@ def verify():
         if "priceFen" in r:
             check(r["kind"] == "定增获配" and r.get("allocation"), "定增发行价分类错误")
         check(r["org"] in orgs and r["date"] <= date and dt.date.fromisoformat(r["date"]), "主体或日期")
+        if idx.get("version", 1) >= 15:
+            if r["kind"] == "金融招采":
+                check(
+                    "tender" in r["tags"]
+                    and r.get("service")
+                    and (not current_briefs or r["service"] == mandates.service(r["title"])),
+                    "招采缺少明确证券服务 " + r["id"],
+                )
+            else:
+                check("tender" not in r["tags"] and "service" not in r, "非招采条目混入招标")
         check(
             r["level"] in ORDER and r["title"] and r["tags"] and set(r["tags"]) <= set(CHANNELS),
             "事件或栏目错误",

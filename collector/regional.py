@@ -16,6 +16,7 @@ from . import (
     investments,
     listing_flow,
     local_funds,
+    mandates,
     members,
     oversight,
     portfolio,
@@ -70,9 +71,6 @@ NEWS = {
     "省国资委": ("陕西省国资委", "https://sxgz.shaanxi.gov.cn/sy/gzyw/"),
     "市国资委": ("西安市国资委", "https://gzw.xa.gov.cn/xwzx/gzdt/1.html"),
 }
-FINKEY = re.compile(
-    "承销|发债|资产证券化|财务顾问|融资顾问|上市辅导|REITs|债券|债务融资工具|中期票据|证券服务", re.I
-)
 LOCAL = re.compile("陕西|西安|咸阳|宝鸡|渭南|汉中|铜川|商洛|榆林|安康|杨凌|延安|西咸")
 DATE = re.compile(r"20\d\d[-./年]\d{1,2}[-./月]\d{1,2}日?")
 
@@ -319,8 +317,10 @@ def single_index(name, url):
 
 def state_kind(title):
     """Match a specific transaction or milestone. A product launch is not an IPO."""
+    if re.search("中标|招标|采购公告|候选人公示", title):
+        return "金融招采" if mandates.service(title) else None
     if re.search(
-        "获奖|榜单|荣获|入编|先进|获评|典型案例|培训|宣传|动员|聚焦|表彰|年鉴|学习|党课|讲座|调研|评审公示|招聘|警示"
+        "获奖|榜单|荣获|入编|先进|获评|典型案例|培训|宣传|动员|聚焦|表彰|年鉴|学习|党课|讲座|调研|评审公示|招聘|警示|出版发行"
         "|基金中心|纪律|成果展|解读|师带徒|师徒|赞助企业|投资管理工作|专题会|被投企业动态",
         title,
     ):
@@ -338,7 +338,7 @@ def state_kind(title):
         ("合作签约", "签署|签约|签订|达成战略合作|战略合作协议"),
         (
             "项目进展",
-            "正式开工|正式投产|项目投运|中标.{0,20}项目|项目.{0,10}(?:开工|并网|投产)|储能电站并网",
+            "正式开工|正式投产|项目投运|项目.{0,10}(?:开工|并网|投产)|储能电站并网",
         ),
     ):
         if re.search(pattern, title, re.I):
@@ -415,7 +415,7 @@ def tender():
             t = clean(x["title"])
             d = parse_day(x["webdate"])
             url = urljoin(RES, x["linkurl"])
-            if not (START <= d <= TODAY and FINKEY.search(t) and url.startswith(RES)):
+            if not (START <= d <= TODAY and mandates.service(t) and url.startswith(RES)):
                 continue
             records[url] = release(
                 "tender", d, t, "金融招采", "陕西公共资源交易平台", url, level="官方目录"
@@ -510,7 +510,7 @@ def run():
                         e["tags"] = ["deal"]
                     if e["kind"] == "企业融资":
                         e["tags"] = ["ipo"]
-                    if e["org"] == "tender":
+                    if e["kind"] == "金融招采":
                         e["tags"] = ["tender"]
                     if e["kind"] == "资产交易":
                         e["tags"] = ["deal"]

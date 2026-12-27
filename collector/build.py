@@ -5,7 +5,16 @@ import re
 from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit
 
-from . import custody, dockets, listing_flow, members, oversight, positions, progress
+from . import (
+    briefs,
+    custody,
+    dockets,
+    listing_flow,
+    members,
+    oversight,
+    positions,
+    progress,
+)
 from .base import (
     DATA,
     ROOT,
@@ -404,8 +413,11 @@ def build():
     reading = read(WORK / "reading-log.json", base.get("reading", {}))
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     mentions = public_index(docs, rows, orgs, TODAY)
+    products = custody.generate(rows, orgs)
+    briefs.prepare(rows, products, orgs)
     idx = dict(
-        version=14,
+        version=15,
+        briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,
         at=stamp,
@@ -422,7 +434,7 @@ def build():
     bundle = {
         "index.json": idx,
         "mentions.json": mentions,
-        "custody.json": custody.generate(rows, orgs),
+        "custody.json": products,
         "orgs.json": orgs,
         "recent.json": recent,
         "editions.json": read(DATA / "editions.json"),

@@ -5,6 +5,7 @@ import re
 import time
 from urllib.parse import urljoin
 
+from . import mandates
 from .base import (
     START,
     TODAY,
@@ -25,8 +26,16 @@ TERMS = [
     "承销",
     "债务融资工具",
     "资产证券化",
-    "基金管理人",
     "证券公司",
+    "主办券商",
+    "发行券商",
+    "REITs",
+    "证券经纪",
+    "证券交易单元",
+    "受托管理人",
+    "做市商",
+    "股份回购",
+    "托管券商",
     "融资顾问",
     "上市辅导",
     "财务顾问",
@@ -36,20 +45,13 @@ TERMS = [
     "合伙份额",
     "债权",
     "并购",
-    "产业基金",
     "基金托管",
     "资产支持",
     "中期票据",
-    "私募基金",
     "保荐机构",
 ]
-BOND = re.compile(
-    "承销|发债|资产证券化|财务顾问|融资顾问|上市辅导|REITs|发行.*债券|债务融资工具|中期票据|证券服务|基金管理人|选聘.*证券公司|"
-    "并购标的.{0,16}服务|股权投资可行性研究|产业基金咨询|基金托管|选聘.{0,12}保荐机构|资产支持(?:证券|票据|专项计划)",
-    re.I,
-)
 ASSET = re.compile(r"股权(?:公开)?转让|增资扩股|[%％]\s*(?:的)?股权|合伙份额|债权(?:处置|转让)|应收债权")
-VERSION = "含产权原文"
+VERSION = "证券服务招采及产权原文"
 BROKERS = {
     "006101b9b91e9046478fb0f9ce227e9a968c": (
         [
@@ -109,11 +111,12 @@ def convert(x):
         name = "产权交易"
         subject = "rights"
         msg = "国有产权公告，阶段以交易平台分类为准。挂牌或结果公告不能单独证明过户与付款。"
-    elif BOND.search(t):
+    elif service := mandates.service(t):
         tags = ["tender"]
         name = "金融招采"
         subject = "tender"
-        msg = "招采阶段以原公告为准，服务采购金额与债券发行规模分别理解。"
+        stage = mandates.stage(t, stage)
+        msg = f"采购内容为{service}。本次披露阶段为{stage}。"
     else:
         return
     return dict(
@@ -171,7 +174,11 @@ def supplement(row, data):
     text = re.sub(r"\s+", "", content.get_text())
     key = row["id"][1:]
     detail = detail_address(row)
-    if key not in BROKERS and not any(link[0] == detail for link in row["links"]):
+    if (
+        key not in BROKERS
+        and key not in mandates.OFFERS
+        and not any(link[0] == detail for link in row["links"])
+    ):
         row["links"].append([detail, "全国平台 · 项目原文", row["stage"]])
     if row["kind"] == "产权交易":
         d = {}
@@ -209,6 +216,10 @@ def supplement(row, data):
     elif key in BROKERS:
         evidence, body = BROKERS[key]
         check("中标" in row["title"] and all(s in text for s in evidence), "中标信息发生变化")
+    elif key in mandates.OFFERS or mandates.stage(row["title"]) == "招标公告":
+        body = mandates.terms(row, text)
+        if not body:
+            return
     else:
         if not re.search("中标(?:结果)?公示|成交结果公示", row["title"]) or "候选" in row["title"]:
             return
@@ -225,7 +236,7 @@ def supplement(row, data):
             return
         body = f"服务机构为{supplier[0]}，公示采购金额为 {price[0]}。该金额仅指服务采购。"
     row.update(level="公示字段", body=body)
-    if key in BROKERS and not any(link[0] == detail for link in row["links"]):
+    if not any(link[0] == detail for link in row["links"]):
         row["links"].append([detail, "全国平台 · 项目原文", row["stage"]])
 
 
@@ -290,17 +301,23 @@ def national():
 
 
 def needs_detail(row):
-    return row["kind"] == "产权交易" or bool(re.search("中标|成交", row["title"]))
+    return row["kind"] == "产权交易" or bool(mandates.service(row["title"]))
+
+
+def checked_detail(row):
+    # Older versions attached the notice URL even when only a directory title
+    # was retained. Read these notices once under the new extraction rules.
+    if row["level"] == "公示字段":
+        return True
+    if row["id"][1:] in mandates.OFFERS or row["id"][1:] in BROKERS:
+        return False
+    return any(link[0] == detail_address(row) for link in row["links"])
 
 
 def details(rows, old, reader=grab):
     """Revisit unavailable details beyond the rolling window. Ignore unsupported layouts after identity checks."""
     for key, row in old.items():
-        if (
-            row.get("level") == "官方目录"
-            and needs_detail(row)
-            and not any(link[0] == detail_address(row) for link in row["links"])
-        ):
+        if row.get("level") == "官方目录" and needs_detail(row) and not checked_detail(row):
             rows.setdefault(key, row)
     attempts = 1  # The directory itself has completed.
     failed = 0
@@ -308,10 +325,7 @@ def details(rows, old, reader=grab):
     for key, row in rows.items():
         prior = old.get(key)
         if prior and all(prior[f] == row[f] for f in ("title", "date", "stage")):
-            if prior["level"] == "公示字段" or (
-                os.getenv("ARCHIVE_SCAN") != "1"
-                and any(item[0] == detail_address(row) for item in prior["links"])
-            ):
+            if prior["level"] == "公示字段" or (os.getenv("ARCHIVE_SCAN") != "1" and checked_detail(prior)):
                 rows[key] = prior
                 continue
         if needs_detail(row):
@@ -339,12 +353,6 @@ def compact(t):
 
 
 def topic(t):
-    x = re.search(r"旬阳林投发展集团有限公司并购标的(法律尽调|资产评估|企业整合|财务)服务", t)
-    if x:
-        return "旬阳林投 · 并购标的" + x[1] + "服务"
-    x = re.match(r"(.{2,39}公司)股权投资可行性研究报告编制服务", t)
-    if x:
-        return x[1] + " · 股权投资可研"
     if "东新区投资开发建设有限公司" in t and "主承销商" in t:
         return "延安东新区 · 2026 年公司债主承销商"
     if "榆林能源集团" in t and "债务融资工具" in t:
@@ -357,6 +365,21 @@ def topic(t):
         return "空港新城 · 2026—2027 年公司债承销"
     if "沣西新城开发建设" in t and "2026" in t and "承销" in t:
         return "沣西新城 · 2026 年非公开发行公司债"
+    for term, issuer, debt in (
+        ("陕西信用增进投资股份有限公司银行间交易商协会非公开定向发行债务融资工具", "陕西信用增进", "PPN"),
+        ("陕西金资2026年面向专业投资者公开发行公司债券", "陕西金资", "公开公司债"),
+        ("西安旅游集团有限责任公司2026年可续期公司债券", "西安旅游集团", "可续期公司债"),
+        (
+            "西安新城城市更新（集团）有限责任公司2026年非公开发行公司债券",
+            "西安新城城市更新",
+            "非公开公司债",
+        ),
+        ("咸阳市城市发展集团有限公司面向专业投资者非公开发行公司债券", "咸阳城发", "非公开公司债"),
+        ("陕西省铁路集团有限公司2026年非公开发行公司债券", "陕铁集团", "非公开公司债"),
+        ("陕铁集团2026年非公开发行公司债券", "陕铁集团", "非公开公司债"),
+    ):
+        if term in t and "承销" in t:
+            return f"{issuer} · 2026 年{debt}承销"
     return ""
 
 
@@ -364,10 +387,21 @@ def license_timeline(rows):
     out = []
     index = {}
     for row in sorted(rows, key=lambda r: 0 if r["source"] == "全国公共资源交易平台" else 1):
+        t = row["title"]
+        if row["kind"] == "国企动态" and row["level"] == "历史目录" and "出版发行" in t:
+            continue
+        if row["kind"] == "金融招采" and not mandates.service(t):
+            continue
+        if (
+            row["kind"] == "项目进展"
+            and row["level"] == "官方目录"
+            and "中标" in t
+            and not mandates.service(t)
+        ):
+            continue
         if row["kind"] not in ("金融招采", "产权交易"):
             out.append(row)
             continue
-        t = row["title"]
         if row["kind"] == "产权交易" and not attributed(t):
             continue
         identity = (row["date"], compact(t))
@@ -379,25 +413,11 @@ def license_timeline(rows):
             continue
         index[identity] = row
         if row["kind"] == "金融招采":
-            group = topic(t)
+            row["service"] = mandates.service(t)
+            group = topic(t) if row["date"].startswith("2026-") else ""
             if group:
                 row["story"] = group
-            stage = next(
-                (
-                    a
-                    for a, b in [
-                        ("废标", "废标"),
-                        ("更正", "更正|变更公告"),
-                        ("候选人公示", "候选人"),
-                        ("中标公示", "中标.*公示|中标公告|中标结果|成交结果"),
-                        ("招标公告", "招标公告|采购公告|竞争性磋商公告|竞争性谈判公告"),
-                    ]
-                    if re.search(b, t)
-                ),
-                None,
-            )
-            if stage:
-                row["stage"] = stage
+            row["stage"] = mandates.stage(t, row.get("stage") or "选聘信息")
         elif row["kind"] == "产权交易":
             base = re.sub("[（(]第.{1,3}次[)）]|[（(]延.{0,12}[)）]", "", t).rstrip(".。")
             if len(base) >= 12:

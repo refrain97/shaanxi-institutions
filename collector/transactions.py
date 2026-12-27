@@ -5,6 +5,7 @@ Only exact units and labelled rows are accepted. Never infer a paid amount
 from an authorised limit, a return rate or a prior-year activity table.
 """
 
+import datetime as dt
 import re
 import unicodedata
 
@@ -57,6 +58,75 @@ def compact(page):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", page))
 
 
+QUARTER = re.compile(
+    r"(20\d\d)年第([一二三四1234])季度使用(?:部分)?(?:闲置)?(超募|自有|募集)资金进行(?:委托理财|现金管理)的公告$"
+)
+BALANCE = re.compile(
+    r"截至(?P<date>20\d\d年\d{1,2}月\d{1,2}日),(?P<who>公司(?:及子公司)?)(?P<none>不存在)?"
+    r"使用(?:部分)?(?:闲置)?(?P<source>超募|自有|募集)资金进行(?:委托理财|现金管理)未到期"
+    rf"(?:(?:金额|余额)(?:共计|合计|为)?(?:人民币)?(?P<amount>{MONEY})(?P<unit>亿元|万元|元)|(?P<empty>情况))"
+    r"(?=[。;,])"
+)
+
+
+def quarter_end(pages, period):
+    """Prefer the explicit quarter-end balance over an authorisation on page one."""
+    year, q, source = period.groups()
+    quarter = int(q) if q.isdigit() else "一二三四".index(q) + 1
+    month, day = ((3, 31), (6, 30), (9, 30), (12, 31))[quarter - 1]
+    end = f"{year}年{month}月{day}日"
+    hits = {}
+    for n, page in enumerate(pages[:10], 1):
+        for match in BALANCE.finditer(compact(page)):
+            if match["date"] != end or match["source"] != source:
+                continue
+            if bool(match["none"]) != bool(match["empty"]):
+                return
+            body = f"截至 {year} 年 {month} 月 {day} 日，{match['who']}"
+            if match["amount"]:
+                body += f"使用{source}资金购买的理财产品未到期余额为 {match['amount']} {match['unit']}。"
+            else:
+                body += f"没有使用{source}资金购买且尚未到期的理财产品。"
+            hits.setdefault(body, n)
+    if len(hits) == 1:
+        body, n = hits.popitem()
+        return n, body
+
+
+RENEW = re.compile(r"(?:解除质押|解押)(?:及|并|后)(?:再|重新)?质押")
+STOCK = r"(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{0,10})"
+PAIR = re.compile(
+    r"(20\d\d)年(\d{1,2})月(\d{1,2})日,(?P<holder>[一-鿿]{2,20})解除质押公司股份"
+    rf"(?P<out>{STOCK})股,本次股份解除质押后累计质押公司股份(?P<mid>{STOCK})股"
+    r"(?:,占[^。]{1,68})?。同日,(?P=holder)再次质押公司股份"
+    rf"(?P<in>{STOCK})股,累计质押股份(?P<final>{STOCK})股\(含本次\)(?=,|。)"
+)
+
+
+def same_day_pledge(pages):
+    """A total after release may precede an immediate re-pledge by the same holder."""
+    hits = []
+    for n, page in enumerate(pages[:3], 1):
+        for match in PAIR.finditer(compact(page)):
+            try:
+                date = dt.date(*map(int, match.groups()[:3]))
+            except ValueError:
+                return
+            out, mid, new, final = (
+                int(match[key].replace(",", "")) for key in ("out", "mid", "in", "final")
+            )
+            if mid + new != final:
+                return
+            hits.append(
+                (
+                    n,
+                    f"{date}，{match['holder']}解押 {out:,} 股，同日再质押 {new:,} 股。完成后累计质押 {final:,} 股。",
+                )
+            )
+    if len(hits) == 1:
+        return hits[0]
+
+
 def current_scope(pages, kind, title):
     """Keep the narrative fallback out of a historical ledger, also on the next page."""
     if kind != "现金管理" or not CASH.search(title):
@@ -79,6 +149,15 @@ def current_scope(pages, kind, title):
 def eligible(kind, title, text):
     """A result notice must report a transaction, non-execution or explicit cancellation."""
     text = compact(text)
+    if kind == "现金管理" and QUARTER.search(compact(title)):
+        return False  # The closing balance needs its own dated sentence.
+    if kind == "股份质押" and RENEW.search(title):
+        # Do not present just the release as the final position.
+        return bool(
+            re.search(
+                r"(?:解押|解除质押).{0,24}(?:再|重新)质押(?:完成)?后.{0,36}累计质押.{0,10}[\d,]+股", text
+            )
+        )
     if kind == "现金管理" and CASH.search(title):
         return (
             not LIMIT.search(text)
@@ -172,6 +251,10 @@ def table_amounts(t, carry=""):
 
 
 def read_transactions(pages, kind, title):
+    if kind == "现金管理" and (period := QUARTER.search(compact(title))):
+        return quarter_end(pages, period)
+    if kind == "股份质押" and RENEW.search(title):
+        return same_day_pledge(pages)
     if kind == "现金管理" and CASH.search(title):
         carry = ""
         for n, page in enumerate(pages[:4], 1):

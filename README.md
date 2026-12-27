@@ -2,7 +2,14 @@
 
 [打开网站](https://refrain97.github.io/shaanxi-institutions/)　[按月回看](https://refrain97.github.io/shaanxi-institutions/#history?level=year)　[公告日程](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=calendar)　[数据来源与读取状态](https://refrain97.github.io/shaanxi-institutions/#sources)
 
-汇集与陕西有关的上市公司、私募、国企、IPO、并购和金融招采公开信息。首页显示最近一次发布日及之前六个自然日。历史自 2026 年 1 月 1 日起按月保存，以北京时间归档。
+汇集与陕西有关的上市公司、私募、国企、IPO、并购和证券业务招标信息。首页显示最近一次发布日及之前六个自然日。历史自 2026 年 1 月 1 日起按月保存，以北京时间归档。
+
+## 读日报
+
+- [上市公司日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed)可按业务方向查阅，也可以[只看重点](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&business=focus)。标签和金额颜色对应业务方向。“只看重点”按机构业务类型筛选，包含股东服务、激励、再融资、并购、董秘变动、现金管理等。
+- [证券私募日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec)的备案记录显示截至备案当日的年内产品数、托管人和该托管人承接的数量。同日多只一起计算，后续日期的备案不回填到历史日报。托管关系按协会公示，不能据此判断开户、销售或交易券商。
+- [证券业务招标](https://refrain97.github.io/shaanxi-institutions/#feed?ch=tender)按实际采购的服务筛选，支持承销、资产证券化、保荐、并购财顾、经纪、基金托管等。工程采购、法律服务、评级和审计不计入。上市公司披露的重大订单仍归上市公司经营动态。[按项目查](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=bid)可对照招标、更正、废标及结果。[产权交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=equityTransfer)单列。仅有目录时不填机构、费率或投标期限。
+- 标题栏中的看点跟随日期、栏目和筛选条件变化。点看点或标题可看详情。点“标题”可快速浏览，按单条右侧的箭头展开要点。手机点日期栏右侧的筛选图标可选业务方向、资料类型或导出表格。阅读方式只记在当前浏览器。
 
 ## 怎样查一件事
 
@@ -87,6 +94,10 @@
 - 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
 
 ## 原文检索和业务核读
+
+列表的短标题和业务要点保留原始标题、摘录、资料日期与来源链接供核对。公告页码指 PDF 物理页，涉及多页时给出核对起始页。季末理财余额须同时核对季度与资金来源。同日解押并再质押要核对股东和最终累计股数。财报摘要将人民币金额换成便于阅读的单位，四舍五入时注明“约”，原数值见详情。
+
+`collector/brief_notes.json` 只保存与公开资料逐条核过的文字、起始页和对应记录的校验值。对应机构、日期、标题、摘录、阶段或链接有变化时，旧稿自动停用。其余记录由 `collector/briefs.py` 随更新生成。招标范围、截止时间与后续公告关联规则见 `collector/mandates.py`。
 
 - 定向发行、定增和新股网下配售分别核对。初步配售表须与报价表、结果公告匹配，按发行价乘获配股数复算。网下有弃购时，逐项核对名单、股数与合计，排除所查产品后再收录。仅有报价或初配的记录不计获配。没有公布的限售拆分保留空白。
 - 国企新闻在年度重查时回看 7 家集团共 11 个栏目。增量模式从上次成功日再回看 7 天。未能翻页、页码跳跃、页内日期异常等情况按来源提示，保留已核实的历史记录。签约、项目动工、并网投运和备案属于不同阶段。

@@ -32,6 +32,53 @@ def extract(pages, source_order=None):
 
 
 class ActualAmounts(unittest.TestCase):
+    def test_latest_quarter_uses_current_balance_and_fund_source(self):
+        title = "关于2026年第三季度使用闲置自有资金进行委托理财的公告"
+        limit = "同意公司使用不超过30,000万元自有资金进行委托理财。"
+        body = "截至2026年9月30日，公司及子公司使用闲置自有资金进行委托理财未到期金额共计20,500万元。"
+
+        def read(*pages):
+            return match(
+                [limit, *pages], "600100.SH", title, "现金管理", "2026-10-09", "https://example.org/q.pdf"
+            )
+
+        for bad in [
+            body.replace("9月30日", "6月30日"),
+            body.replace("自有", "募集"),
+            body.replace("万元", ""),
+            body.replace("共计", "预计"),
+            body.replace("公司及子公司", "公司不存在"),
+        ]:
+            self.assertIsNone(read(bad))
+        result = read("", body)
+        self.assertEqual(result["links"][0][2], "第 3 页")
+        self.assertIn("未到期余额为 20,500 万元", result["body"])
+        self.assertNotIn("30,000", result["body"])
+        self.assertIsNone(read(body, body.replace("20,500", "15,000")))
+        empty = body.replace("使用", "不存在使用").replace("金额共计20,500万元", "情况")
+        self.assertIn("没有使用自有资金购买且尚未到期", read(empty)["body"])
+
+    def test_same_day_pledge_reads_both_legs(self):
+        title = "关于控股股东部分股份解除质押及再质押的公告"
+        first = "2026年6月3日，甲集团解除质押公司股份20,000,000股，本次股份解除质押后累计质押公司股份177,000,000股，占公司总股本的20.48%。"
+        last = "同日，甲集团再次质押公司股份21,000,000股，累计质押股份198,000,000股（含本次）。"
+
+        def read(page):
+            return match([page], "600100.SH", title, "股份质押", "2026-06-04", "https://example.org/p.pdf")
+
+        body = read(first + last)["body"]
+        for expected in ("同日再质押 21,000,000 股", "累计质押 198,000,000 股", "甲集团解押 20,000,000 股"):
+            self.assertIn(expected, body)
+        for bad in [
+            "",
+            last.replace("甲集团", "乙集团"),
+            last.replace("198", "199"),
+            last.replace("股（", "万股（"),
+            last + first + last,
+        ]:
+            self.assertIsNone(read(first + bad))
+        self.assertIsNone(read(first.replace("6月3日", "6月31日") + last))
+
     def test_text_retains_different_units_dates_and_page(self):
         limit = "公司拟使用不超过人民币12亿元的闲置募集资金进行现金管理。"
         self.assertIsNone(cash(limit))
