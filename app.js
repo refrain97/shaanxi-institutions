@@ -1256,7 +1256,7 @@ function trackCard(group) {
     oldest = group.at(-1);
   const stage = e.stage && e.stage.length <= 15 ? e.stage : e.kind;
   const method = group.find((x) => x.method)?.method;
-  const where = orgs[e.org].code || e.ticker || '';
+  const where = e.ticker || orgs[e.org].code || '';
   const latestDate = e.date === oldest.date ? e.date : oldest.date + ' 至 ' + e.date;
   return `<article class="track"><div class="meta">${label(stage, /终止|退回/.test(stage) ? 'state' : 'listed')}${method ? label(method, 'deal') : ''}<span class="code">${esc(where)}</span><span class="quiet ml">${latestDate}</span></div>
  <button class="headline" data-item="${esc(e.id)}">${esc(titleOf(e))}</button>
@@ -1276,7 +1276,8 @@ const isLegal = (e) =>
     /重整|司法拍卖/.test(e.story || ''));
 const projectEvent = (e) =>
   !e.shares &&
-  (fundsOf(e).length > 0 ||
+  (e.ticker?.endsWith('.NQ') ||
+    fundsOf(e).length > 0 ||
     [
       '基金下投',
       '被投企业融资',
@@ -1321,14 +1322,22 @@ function projectView(all, opts) {
     ['reports', '报告附注', (e) => e.reportId],
     ['leads', '融资线索', (e) => e.kind === '融资线索'],
   ];
-  const classified = choices.slice(1);
+  const placement = (e) => e.ticker?.endsWith('.NQ') || e.kind === '申购报价';
+  const classified = [...choices.slice(1), ['placement', '发行认购', placement]];
   choices.push(['other', '其他关联', (e) => !classified.some(([, , test]) => test(e))]);
+  choices.push(classified.at(-1));
   const s = state;
   const selected = choices.find((x) => x[0] === s.level) || choices[0];
   const managers = [
     ...new Set(
       data.flatMap((e) =>
-        actors(e).filter((k) => orgs[k].kind === 'pe' || k.startsWith('regional') || k === 'casstar'),
+        actors(e).filter(
+          (k) =>
+            orgs[k].kind === 'pe' ||
+            (placement(e) && orgs[k].kind === 'sec') ||
+            k.startsWith('regional') ||
+            k === 'casstar',
+        ),
       ),
     ),
   ]
@@ -1349,16 +1358,33 @@ function projectView(all, opts) {
   }
   lastContent = rows;
   viewType = 'events';
-  const card = `<div class="project-filters">${choices.map(([key, title, test]) => `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`).join('')}</div>`;
+  const issues = subset.filter(placement);
+  const companies = new Set(issues.map((r) => r.ticker));
+  const paid = issues.filter((r) => r.kind === '基金下投' && paymentSummary(r));
+  const card = `<div class="project-filters">${choices
+    .slice(0, -1)
+    .map(
+      ([key, title, test]) =>
+        `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`,
+    )
+    .join('')}
+   <a class="placements" href="${esc(target({ level: 'placement' }))}" ${selected[0] === 'placement' ? 'aria-current="true"' : ''}><strong>发行认购</strong><span>${companies.size} 家企业　${issues.length} 条披露　${paid.length} 轮实投</span>${icon('right')}</a></div>`;
   const dates = Object.keys(info.months);
   const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
     <p class="muted">设立与出资涵盖基金备案、认缴和实缴。并购换股单列原股东取得的股份和现金对价。报告附注按来源筛选，与各业务分类有重合。各项不宜相加，整轮融资额也不能分摊给单个投资人。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
+  const issueNote =
+    s.level === 'placement'
+      ? `<p class="placement-note">汇总陕西挂牌企业融资、陕西基金异地认购与持股、上市公司申购报价。仅将认购结果确认的出资计入实投，同轮多只基金合并计一次。计划、终止和原有持股单列。</p>`
+      : '';
   const listing = rows.length
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
-  return plate(tablist(opts, 'projects', 'track') + card + controls + listing, side + coverageBox());
+  return plate(
+    tablist(opts, 'projects', 'track') + card + controls + issueNote + listing,
+    side + coverageBox(),
+  );
 }
 async function tracksPage() {
   const reading = serial;
@@ -1588,13 +1614,14 @@ function relationship(e, events) {
      .map((f) => {
        const filing = events.find((r) => r.number === f.number);
        return `<div><b>${esc(f.name)}</b>
-       <span>${esc(f.role)}　${f.reportPage ? `第 ${f.reportPage} 页` : f.applicationShares ? `申请 <strong>${fmt(f.applicationShares)} 股</strong> · 附件第 ${f.sequence} 项` : f.pct ? `<strong>${esc(f.pct)}</strong> · 第 ${f.page} 页` : f.name === f.citedName ? '原文列出全称' : '原文简称　' + esc(f.citedName)}</span>
+       <span>${esc(f.role)}　${f.page && !f.pct ? `第 ${f.page} 页` : f.reportPage ? `第 ${f.reportPage} 页` : f.applicationShares ? `申请 <strong>${fmt(f.applicationShares)} 股</strong> · 附件第 ${f.sequence} 项` : f.pct ? `<strong>${esc(f.pct)}</strong> · 第 ${f.page} 页` : f.name === f.citedName ? '原文列出全称' : '原文简称　' + esc(f.citedName)}</span>
+       ${f.subscription ? `<span>${esc(paymentText(f.subscription))}</span>` : ''}
        ${f.consideration ? `<span>${esc(considerationText(f.consideration))}</span>` : ''}
        <button class="rel-org" data-org="${esc(f.manager)}">${esc(orgs[f.manager].name)} ${icon('right')}</button>
        ${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(f.number)}　${f.filed} 备案 ${icon('right')}</button>` : external(f.url, esc(f.number) + '　' + f.filed + ' 备案 ' + icon('up'), 'smalllink to-filing')}</div>`;
      })
      .join('')}
-   <p class="quiet">${e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.reportPage) ? '合并范围以报告期末披露为准。投资成本按原报告列示，不推算各只基金的投资额。' : e.participants.some((f) => f.consideration) ? '比例为交易前持有标的公司的股份比例。列示的是收购对价，现金到账另需核实。换股数量不计入定增获配或新增投资。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
+   <p class="quiet">${e.ticker?.endsWith('.NQ') ? '股数及金额按所引公告逐只列示。方案和后续挂牌不重复计入认购结果。' : e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.reportPage) ? '合并范围以报告期末披露为准。投资成本按原报告列示，不推算各只基金的投资额。' : e.participants.some((f) => f.consideration) ? '比例为交易前持有标的公司的股份比例。列示的是收购对价，现金到账另需核实。换股数量不计入定增获配或新增投资。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
   }
   const ref = e.product || (e.number && events.flatMap(fundsOf).find((f) => f.number === e.number));
   if (!ref) return e.number ? mentionLink(e.number, '在公告中查这只基金') : '';
@@ -1625,6 +1652,45 @@ function holdingTable(e, rows) {
    <div class="holding-line heading"><span>持股基准日</span><span>披露日</span><span>股数</span></div>
    ${entries.map((r) => `<button class="holding-line" data-item="${esc(r.id)}" aria-pressed="${r.id === e.id}"><time>${esc(r.recordDate)}</time><time>${esc(r.date)}</time><b>${fmt(r.shares)}</b></button>`).join('')}
    <p class="quiet">点日期可查原始出处。股东表有总持股和无限售条件持股两种口径，未披露的期间不补零。</p></section>`;
+}
+function paymentSummary(r) {
+  if (r.subscription) return r.subscription;
+  const payments = r.participants?.map((f) => f.subscription).filter(Boolean);
+  if (!payments?.length) return null;
+  return {
+    quantity: payments.reduce((n, x) => n + x.quantity, 0),
+    cashFen: payments.reduce((n, x) => n + x.cashFen, 0),
+    priceFen: payments.every((x) => x.priceFen === payments[0].priceFen) ? payments[0].priceFen : null,
+    count: payments.length,
+  };
+}
+function paymentColumns(r) {
+  const x = paymentSummary(r);
+  if (!x) return ['', '', '', ''];
+  return [
+    x.count ? '实际缴款（' + x.count + ' 只合计）' : r.kind === '基金下投' ? '实际缴款' : '拟认购上限',
+    x.quantity,
+    x.priceFen ? (x.priceFen / 100).toFixed(2) : '',
+    (x.cashFen / 100).toFixed(2),
+  ];
+}
+function paymentText(x) {
+  return `${fmt(x.quantity)} 股 · 每股 ${(x.priceFen / 100).toFixed(2)} 元 · ${(x.cashFen / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 元`;
+}
+function subscriptionFacts(e) {
+  const x = paymentSummary(e);
+  if (!x) return '';
+  const paid = e.kind === '基金下投';
+  const money = (fen) =>
+    (fen / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return facts([
+    [paid ? '已缴款股数' : '拟认购股数上限', fmt(x.quantity) + ' 股'],
+    [paid ? '每股认购价' : '每股拟认购价', x.priceFen ? money(x.priceFen) + ' 元' : '分产品列示'],
+    [
+      x.count ? x.count + ' 只合计认购款' : paid ? '实付认购款' : '拟认购金额上限',
+      money(x.cashFen) + ' 元',
+    ],
+  ]);
 }
 function itemPage(e, events) {
   const o = orgs[e.org];
@@ -1659,6 +1725,7 @@ function itemPage(e, events) {
  <h2 id="dialog-title">${esc(e.title)}</h2>
  <div class="row muted">${esc(e.dateType || '资料日期')} · ${e.date}　${esc(e.level)}</div>
  ${e.body ? '<p class="excerpt" style="margin-top:14px">' + esc(e.body) + '</p>' : ''}
+ ${subscriptionFacts(e)}
  ${levels[e.level] ? '<p class="muted" style="margin-top:12px">' + levels[e.level] + '</p>' : ''}
  ${facts([['关联事项', e.product ? '' : namedStory(e)], ['证券代码', e.ticker], ['披露阶段', e.stage], ['交易方式', e.method], ['产品编号', e.number], ['托管人', custody(e)], ['持股基准日', e.recordDate], [e.allocation ? '获配股数' : e.unrestricted ? '无限售条件股数' : '持股数', e.shares ? fmt(e.shares) + ' 股' : ''], ...(e.dates || []).map(([d, t]) => [d, t])])}
  ${e.related?.length ? '<div class="label">' + (e.shares ? '上市公司档案' : '关联机构') + '</div><div class="orglinks">' + e.related.map((k) => '<button class="btn" data-org="' + esc(k) + '">' + esc(orgs[k].name) + icon('right') + '</button>').join('') + '</div>' : ''}
@@ -1954,6 +2021,10 @@ function download() {
         '其中限售（股）',
         '其中无限售（股）',
         '关联资管计划',
+        '挂牌认购口径',
+        '挂牌认购股数',
+        '挂牌认购单价（元）',
+        '挂牌认购金额（元）',
         '原文页码或出处',
         '关联基金角色、比例、申请股数及出处',
       ],
@@ -2008,6 +2079,7 @@ function download() {
         r.ipo?.restricted,
         r.ipo?.tradable,
         r.plan,
+        ...paymentColumns(r),
         r.links[0][2],
         r.participants
           ?.map(
@@ -2026,7 +2098,9 @@ function download() {
                       f.page +
                       ' 页' +
                       (f.consideration ? ' ' + considerationText(f.consideration) : '')
-                    : ' ' + f.citedName),
+                    : f.page
+                      ? ' 第 ' + f.page + ' 页' + (f.subscription ? ' ' + paymentText(f.subscription) : '')
+                      : ' ' + (f.citedName || '')),
           )
           .join(' / '),
       ]),

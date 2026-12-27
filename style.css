@@ -3146,6 +3146,29 @@ button.holding-line[aria-pressed='true'] {
 .project-select {
   flex-wrap: wrap;
 }
+.project-filters a.placements {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 10px clamp(8px, 2vw, 18px);
+  gap: clamp(6px, 1.4vw, 14px);
+  border-top: 1px solid var(--line);
+}
+.project-filters .placements strong {
+  flex-shrink: 0;
+}
+.project-filters .placements span {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.placement-note {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--mute);
+  margin: 12px var(--pad);
+}
 .project-select .select {
   max-width: min(310px, 100%);
   min-width: 0;
