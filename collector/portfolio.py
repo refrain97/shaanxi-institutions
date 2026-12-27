@@ -2,6 +2,7 @@
 
 import re
 from copy import deepcopy
+from datetime import date
 
 from .base import ROOT, START, TODAY, check, clean, digest, grab, read, soup
 from .funds import FUND, MANAGER, filing, paged
@@ -46,7 +47,8 @@ ISSUERS = read(ROOT / "collector/issuers.json")
 PLACEMENTS = read(ROOT / "collector/placements.json")
 TRAILS = read(ROOT / "collector/fund_trails.json")
 REPORTS = read(ROOT / "collector/report_supplement.json")
-REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS, REPORTS)
+FUNDING = read(ROOT / "collector/funding_context.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS, REPORTS, FUNDING)
 ROUNDS = {}
 for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
@@ -219,7 +221,41 @@ def participant(record):
     return dict(ref, role=role, citedName=name)
 
 
-def check_anchor(row, orgs, version=11):
+def check_funding(row):
+    """Preserve the distinction between whole rounds, named investments and earlier reports."""
+    actual = row.get("funding")
+    update = FUNDING["updates"].get(row["id"], {})
+    expected = update.get("funding")
+    check(expected == actual, "融资报道、轮次、角色或总额发生变化")
+    if actual is None:
+        return
+    check(
+        row["kind"] == "基金下投"
+        and row["target"] == update["target"]
+        and bool(actual["investor"] and actual["role"] and actual["round"])
+        and all(isinstance(value, str) for value in actual.values())
+        and set(actual).issubset({"reported", "investor", "role", "round", "amount", "contribution"})
+        and (not actual["contribution"] or actual["contribution"] != actual["amount"]),
+        "下投主体、融资轮次或出资金额口径不符",
+    )
+    if not actual.get("reported"):
+        return
+    link = update["links"][0]
+    check(
+        row["org"] == "casstar"
+        and not actual["contribution"]
+        and row.get("dateType") == "发布日"
+        and row["id"] == "p" + digest("star", row["date"], row["title"])
+        and "「" + row["target"] + "」" in row["title"]
+        and date.fromisoformat(actual["reported"]) <= date.fromisoformat(row["date"])
+        and link[2].startswith(actual["reported"])
+        and link in row["links"]
+        and all(key not in row for key in ("subscription", "participants", "product", "allocation")),
+        "机构披露日、原报道或整轮融资口径不符",
+    )
+
+
+def check_anchor(row, orgs, version=12):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:
@@ -356,6 +392,13 @@ def join(row):
             continue
         fields = deepcopy(register["updates"][row["id"]])
         check(fields.pop("expected") in row["links"][0][0], "历史融资原始出处变化")
+        if register is FUNDING and "funding" in fields and row.get("target") and row["id"] not in ROUNDS:
+            check(row["target"] == fields["target"], "同一网址下的标的企业发生变化")
+        if register is FUNDING and fields.get("funding", {}).get("reported"):
+            check(
+                row["date"] == fields["date"] and row.get("target") == fields["target"],
+                "投资机构披露或标的发生变化",
+            )
         if "page" in fields:
             row["links"][0][2:] = [fields.pop("page")]
         if "attach" in fields:

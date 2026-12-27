@@ -5,8 +5,8 @@ import hashlib
 import html
 import json
 import os
-import subprocess
 import re
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -92,7 +92,10 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
     for attempt in range(tries):
         with lock:
             p = max(pace.get(u.hostname, 0), time.monotonic())
-            pace[u.hostname] = p + (0.48 if u.hostname == "gs.amac.org.cn" else 0.32)
+            # The investment firm's public robots.txt asks for a 10-second interval.
+            pace[u.hostname] = p + {"gs.amac.org.cn": 0.48, "www.casstar.com.cn": 10.0}.get(
+                u.hostname, 0.32
+            )
         time.sleep(max(p - time.monotonic(), 0))
         try:
             method = "POST" if ("json" in kw or "data" in kw) else "GET"

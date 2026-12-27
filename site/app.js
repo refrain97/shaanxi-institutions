@@ -136,6 +136,7 @@ const searchable = (e) =>
       .map((k) => orgText(orgs[k]))
       .join(' '),
     e.target,
+    ...Object.values(e.funding || {}),
     ...fundsOf(e).flatMap((f) => [f.number, f.name, f.manager, f.role, f.applicationShares]),
     e.kind,
     e.title,
@@ -1291,6 +1292,28 @@ function schedule(rows) {
     )
     .join('')}<p class="quiet">以公告所列安排为准，计划日期不代表已实施。</p></section>`;
 }
+const earlierRound = (e) => e.funding?.reported?.slice(0, 4) < e.date.slice(0, 4);
+const investmentViews = [
+  ['invest', '全部披露', (e) => e.kind === '基金下投'],
+  ['contribution', '投资方金额', (e) => !!e.funding?.contribution],
+  ['rounds', '整轮或项目金额', (e) => !!e.funding?.amount],
+  ['prior', '往年已报道', earlierRound],
+  ['current', '剔除已知往期', (e) => e.kind === '基金下投' && !earlierRound(e)],
+];
+function investmentSummary(e, detail = false) {
+  const f = e.funding;
+  if (!f) return '';
+  const prior = earlierRound(e);
+  const description = prior ? '往年已报道' : '同轮报道日';
+  const values = [
+    ['投资方', f.investor],
+    [f.round, f.role],
+    ['整轮或项目金额', f.amount || '未列明'],
+    ['投资方金额', f.contribution || '未列明'],
+  ];
+  if (detail && f.reported) values.push([description, f.reported]);
+  return `<div class="investment-summary${detail ? ' is-detail' : ''}">${values.map(([title, value]) => `<div><small>${esc(title)}</small><strong>${esc(value)}</strong></div>`).join('')}</div>${prior && !detail ? `<p class="earlier">同轮融资在 ${esc(f.reported)} 已有报道，按机构本次发布日期归档。</p>` : ''}`;
+}
 function trackCard(group) {
   const e = group[0],
     oldest = group.at(-1);
@@ -1301,6 +1324,7 @@ function trackCard(group) {
   return `<article class="track"><div class="meta">${label(stage, /终止|退回/.test(stage) ? 'state' : 'listed')}${method ? label(method, 'deal') : ''}<span class="code">${esc(where)}</span><span class="quiet ml">${latestDate}</span></div>
  <button class="headline" data-item="${esc(e.id)}">${esc(titleOf(e))}</button>
  <p>${esc(e.title)}</p>
+ ${investmentViews.some(([key]) => key === state.level) || state.level === 'matched' ? investmentSummary(e) : ''}
  ${state.scope === 'projects' || state.scope === 'portfolio' ? projectLinks(group) : ''}
  <div class="trackfoot"><div class="markers" aria-hidden="true">${group
    .slice(0, 10)
@@ -1381,7 +1405,8 @@ function projectView(all, opts) {
   choices.push(['other', '其他关联', (e) => !classified.some(([, , test]) => test(e))]);
   choices.push(...classified.slice(-2));
   const s = state;
-  const selected = choices.find((x) => x[0] === s.level) || choices[0];
+  const investmentView = investmentViews.find(([key]) => key === s.level);
+  const selected = investmentView || choices.find((x) => x[0] === s.level) || choices[0];
   const managers = [
     ...new Set(
       data.flatMap((e) =>
@@ -1417,11 +1442,15 @@ function projectView(all, opts) {
   const paid = issues.filter((r) => r.kind === '基金下投' && paymentSummary(r));
   const capital = subset.filter(equityOffering);
   const allotments = capital.filter((e) => e.kind === '定增获配');
+  const activeTile = investmentView ? 'invest' : selected[0];
+  const investments = investmentView
+    ? `<div role="group" class="investment-tabs" aria-label="下投金额与年份">${investmentViews.map(([key, name, test]) => `<a href="${esc(target({ level: key }))}" ${s.level === key ? 'aria-current="true"' : ''}>${name} <b>${fmt(subset.filter(test).length)}</b></a>`).join('')}</div><p class="placement-note">按披露日收录，剔除往年报道后仍需核实付款日期。金额可能是概数或多方合计，同一笔融资可同时列出两种金额。</p>`
+    : '';
   const card = `<div class="project-filters project-types">${choices
     .slice(0, -2)
     .map(
       ([key, title, test]) =>
-        `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`,
+        `<a href="${esc(target({ level: key }))}" ${activeTile === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`,
     )
     .join('')}
    <a class="placements" href="${esc(target({ level: 'placement' }))}" ${selected[0] === 'placement' ? 'aria-current="true"' : ''}><strong>发行认购</strong><span>${companies.size} 家企业　${issues.length} 条披露　${paid.length} 轮实投</span>${icon('right')}</a>
@@ -1429,6 +1458,7 @@ function projectView(all, opts) {
   const dates = Object.keys(info.months);
   const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
+    <p class="muted">${sublink('按轮次、金额和往年报道筛选', 'tracks?scope=projects&level=invest')}</p>
     <p class="muted">部分机构只公布阶段合计，金额与逐项明细有重合。${sublink('查看机构投资汇总', 'feed?ch=pe&kind=基金投资汇总&range=all')}</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
     <p class="muted">设立与出资涵盖基金备案、认缴和实缴。并购换股单列原股东取得的股份和现金对价。报告附注按来源筛选，与各业务分类有重合。各项不宜相加，整轮融资额也不能分摊给单个投资人。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
@@ -1446,7 +1476,7 @@ function projectView(all, opts) {
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
   return plate(
-    tablist(opts, 'projects', 'track') + card + controls + issueNote + listing,
+    tablist(opts, 'projects', 'track') + card + controls + investments + issueNote + listing,
     side + coverageBox(),
   );
 }
@@ -1857,6 +1887,7 @@ function itemPage(e, events) {
  <h2 id="dialog-title">${esc(e.title)}</h2>
  <div class="row muted">${esc(e.dateType || '资料日期')} · ${e.date}　${esc(e.level)}</div>
  ${e.body ? '<p class="excerpt" style="margin-top:14px">' + esc(e.body) + '</p>' : ''}
+ ${investmentSummary(e, true)}
  ${subscriptionFacts(e)}
  ${levels[e.level] ? '<p class="muted" style="margin-top:12px">' + levels[e.level] + '</p>' : ''}
  ${facts([['关联事项', e.product ? '' : namedStory(e)], ['证券代码', e.ticker], ['披露阶段', e.stage], ['交易方式', e.method], ['产品编号', e.number], ['托管人', custody(e)], ['持股基准日', e.recordDate], [e.allocation ? '获配股数' : e.unrestricted ? '无限售条件股数' : '持股数', e.shares ? fmt(e.shares) + ' 股' : ''], ...(e.dates || []).map(([d, t]) => [d, t])])}
@@ -2158,6 +2189,13 @@ function download() {
         '其中限售（股）',
         '其中无限售（股）',
         '关联资管计划',
+        '披露投资方',
+        '融资轮次或投资类型',
+        '投资角色',
+        '整轮或项目金额（含概数）',
+        '投资方金额（含概数或列明的多方合计）',
+        '同轮其他报道日期',
+        '已确认往年报道',
         '挂牌认购口径',
         '挂牌认购股数',
         '挂牌认购单价（元）',
@@ -2216,6 +2254,13 @@ function download() {
         r.ipo?.restricted,
         r.ipo?.tradable,
         r.plan,
+        r.funding?.investor,
+        r.funding?.round,
+        r.funding?.role,
+        r.funding?.amount,
+        r.funding?.contribution,
+        r.funding?.reported,
+        earlierRound(r) ? '是' : '',
         ...paymentColumns(r),
         r.links[0][2],
         r.productRole ||

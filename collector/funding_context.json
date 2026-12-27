@@ -1,0 +1,1167 @@
+{
+  "funds": {
+    "SBGG16": [
+      "西安财金空天科转股权投资合伙企业（有限合伙）",
+      "P1072388",
+      "2107011552108284",
+      "2025-10-10",
+      "2510101735102604"
+    ]
+  },
+  "orgs": {},
+  "events": [
+    {
+      "id": "zr0921follow",
+      "date": "2026-09-21",
+      "dateType": "报道日",
+      "org": "casstar",
+      "target": "智冉医疗",
+      "level": "公开报道",
+      "story": "中科创星 · 智冉医疗",
+      "stage": "后续融资待核",
+      "source": "观点网、投资界",
+      "kind": "融资线索",
+      "tags": [
+        "pe"
+      ],
+      "title": "智冉医疗新一轮融资，报道列出中科创星等参与方",
+      "body": "9 月媒体依据工商变更估算本轮融资超过6亿元，次日投资界数据库标注为 B 轮。尚未核到本轮的企业公告、具体产品及新增出资额。与 2 月披露的 A+ 轮分开，暂不纳入下投统计。",
+      "links": [
+        [
+          "https://www.guandian.cn/article/20260921/604933.html",
+          "观点网 · 智冉医疗新一轮融资",
+          "2026-09-21 · 工商变更估算"
+        ],
+        [
+          "https://vc.pedaily.cn/invest/427054.html",
+          "投资界 · 智冉医疗融资记录",
+          "2026-09-22 · 数据库记录"
+        ]
+      ]
+    }
+  ],
+  "rounds": {
+    "n23051": [
+      "西安仿生智芯科技有限公司",
+      [
+        [
+          "SBGG16",
+          "投资",
+          "西安财金空天科转股权投资基金"
+        ]
+      ]
+    ]
+  },
+  "updates": {
+    "pfb058c63951559c6": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "中农种源",
+      "date": "2026-01-26",
+      "level": "公开报道",
+      "stage": "A+ 轮独立投资",
+      "funding": {
+        "reported": "2026-01-06",
+        "round": "A+ 轮",
+        "role": "独立投资",
+        "amount": "",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.eastmoney.com/a/202601063610555779.html",
+          "上证报 · 东方财富 · 中农种源融资",
+          "2026-01-06 · A+ 轮报道"
+        ]
+      ],
+      "body": "中农种源（深圳）科技有限公司完成 A+ 轮融资。中科创星为该轮独立投资方，凯乘资本担任财务顾问。与此前的 A 轮分开。"
+    },
+    "pc2f48e9616b97d2f": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "鸾起科技",
+      "date": "2026-01-26",
+      "level": "公开报道",
+      "stage": "B 轮领投",
+      "funding": {
+        "reported": "2026-01-16",
+        "round": "B 轮",
+        "role": "领投",
+        "amount": "近亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://www.chinaventure.com.cn/news/114-20260116-389808.html",
+          "投中网 · 鸾起科技融资",
+          "2026-01-16 · B 轮报道"
+        ]
+      ],
+      "body": "鸾起科技（苏州）有限公司完成近亿元 B 轮融资。中科创星领投，荷塘资本、翌昕资本等跟投。资金拟用于存储测试设备的扩产和研发。"
+    },
+    "p36cd1fa20817ecc5": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "东昇聚变",
+      "date": "2026-01-26",
+      "level": "公开报道",
+      "stage": "种子轮及天使轮连续领投",
+      "funding": {
+        "reported": "2026-01-06",
+        "round": "种子轮及天使轮",
+        "role": "连续领投",
+        "amount": "天使轮数亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://m.chinaventure.com.cn/news/112-20260106-389639.html",
+          "投中网 · 东昇聚变融资",
+          "2026-01-06 · 种子轮及天使轮报道"
+        ]
+      ],
+      "body": "东昇聚变（上海）技术有限公司的种子轮、天使轮由中科创星连续领投。公开报道的数亿元对应天使轮，参与方还有 IDG 资本、红杉中国、高瓴资本等。后续美元融资另列。"
+    },
+    "p047042199a6fa8ac": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "超磁新能",
+      "date": "2026-01-26",
+      "level": "公开报道",
+      "stage": "天使轮跟投",
+      "funding": {
+        "reported": "2026-01-16",
+        "round": "天使轮",
+        "role": "跟投",
+        "amount": "数亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.sina.com.cn/roll/2026-01-16/doc-inhhnuuy0695119.shtml",
+          "上证报 · 新浪财经 · 超磁新能融资",
+          "2026-01-16 · 天使轮报道"
+        ]
+      ],
+      "body": "超磁新能（上海）科技有限公司完成数亿元天使轮融资。鼎峰科创领投，中科创星与北极光创投、耀途资本、广发信德等跟投。"
+    },
+    "p9276f9dc6b1e3ffe": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "中科千乘",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "天使轮投资",
+      "funding": {
+        "reported": "2025-12-05",
+        "round": "天使轮",
+        "role": "投资",
+        "amount": "数千万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://eu.36kr.com/zh/p/3582104727256194",
+          "36氪 · 中科千乘融资",
+          "2025-12-05 · 天使轮报道"
+        ]
+      ],
+      "body": "这轮融资在 2025-12-05 已有报道，2026 年归档的是机构发布日。中科千乘（北京）科技有限公司完成数千万元天使轮融资。中科创星投资，资金拟用于相变液冷产品研发和改进。"
+    },
+    "p798aaef2de711403": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "锋寻生物",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "种子轮及天使轮参与投资",
+      "funding": {
+        "reported": "2025-11-10",
+        "round": "种子轮及天使轮",
+        "role": "参与投资",
+        "amount": "两轮合计近6000万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://www.vbdata.cn/intelDetail/833123",
+          "动脉网 · 锋寻生物融资",
+          "2025-11-10 · 种子轮及天使轮报道"
+        ],
+        [
+          "https://biotechvc.cn/newsinfo/10855256.html",
+          "鹏来私募 · 锋寻生物融资",
+          "2025-12-05 · 种子轮、天使轮合计"
+        ]
+      ],
+      "body": "这轮融资在 2025-11-10 已有报道，2026 年归档的是机构发布日。南通锋寻生物科技有限公司披露种子轮和天使轮融资，投资方包括中科创星、菡源资产、君联资本等。鹏来私募后续披露两轮合计近6000万元，未拆分到各轮或各投资方。"
+    },
+    "p5a29c40d770b3a51": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "芯正微",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "A 轮参与投资",
+      "funding": {
+        "reported": "2025-11-03",
+        "round": "A 轮",
+        "role": "参与投资",
+        "amount": "数亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://www.chinaventure.com.cn/news/114-20251103-388686.html",
+          "投中网 · 芯正微融资",
+          "2025-11-03 · A 轮报道"
+        ]
+      ],
+      "body": "这轮融资在 2025-11-03 已有报道，2026 年归档的是机构发布日。杭州芯正微电子有限公司完成数亿元 A 轮融资。中科创星、山证投资、洪泰基金等参与，资金用于射频芯片等产品的研发。"
+    },
+    "p59dcd0aedb9364d7": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "智天新航",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "股权融资 · 共同投资",
+      "funding": {
+        "reported": "2025-12-01",
+        "round": "股权融资",
+        "role": "共同投资",
+        "amount": "",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://www.sohu.com/a/960511885_121124377",
+          "Data数据分析站 · 搜狐 · 智天新航融资",
+          "2025-12-01 · 股权融资报道"
+        ]
+      ],
+      "body": "这轮融资在 2025-12-01 已有报道，2026 年归档的是机构发布日。北京智天新航科技有限公司披露新一轮股权融资，中科创星与厚雪资本共同投资。所引材料未明确轮次名称及金额。"
+    },
+    "p485eda9980e7a266": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "清力技术",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "Pre-A 轮参与投资",
+      "funding": {
+        "reported": "2025-09-19",
+        "round": "Pre-A 轮",
+        "role": "参与投资",
+        "amount": "亿元级",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://m.chinaventure.com.cn/news/114-20250918-388084.html",
+          "投中网 · 清力技术融资",
+          "2025-09-19 · Pre-A 轮报道"
+        ]
+      ],
+      "body": "这轮融资在 2025-09-19 已有报道，2026 年归档的是机构发布日。深圳清力技术有限公司披露亿元级 Pre-A 轮融资，深圳前海方舟领投，中科创星、中国互联网基金、成都科创投等共同参与。"
+    },
+    "p3a6773cd72b63dae": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "光邮星空",
+      "date": "2026-01-06",
+      "level": "公开报道",
+      "stage": "天使轮领投",
+      "funding": {
+        "reported": "2025-12-15",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "数千万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.sina.com.cn/roll/2025-12-15/doc-inhawtsc4015221.shtml",
+          "上证报 · 新浪财经 · 光邮星空融资",
+          "2025-12-15 · 天使轮报道"
+        ]
+      ],
+      "body": "这轮融资在 2025-12-15 已有报道，2026 年归档的是机构发布日。北京光邮星空科技有限公司完成数千万元天使轮融资，由中科创星领投，资金拟用于星地激光通信研发和产业化。"
+    },
+    "pd29dccd1aa2f7fa3": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "天翎科",
+      "date": "2026-02-28",
+      "level": "公开报道",
+      "stage": "A 轮领投",
+      "funding": {
+        "reported": "2026-02-11",
+        "round": "A 轮",
+        "role": "领投",
+        "amount": "超亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://www.cnstock.com/commonDetail/637394",
+          "上海证券报 · 天翎科融资",
+          "2026-02-11 · A 轮报道"
+        ],
+        [
+          "https://www.nbd.com.cn/articles/2026-02-11/4258645.html",
+          "每日经济新闻 · 天翎科融资",
+          "2026-02-11 · A 轮投资方"
+        ]
+      ],
+      "body": "天翎科于 2 月 11 日宣布完成超亿元 A 轮融资，中科创星领投，松江国投跟投，资金将用于倾转涵道翼电动垂直起降飞行器研发。"
+    },
+    "p903a1e8569119a0e": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "麦迪克",
+      "date": "2026-02-28",
+      "level": "公开报道",
+      "stage": "Pre-A 轮参与投资",
+      "funding": {
+        "reported": "2026-02-26",
+        "round": "Pre-A 轮",
+        "role": "参与投资",
+        "amount": "数千万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://m.chinaventure.com.cn/news/110-20260226-390242.html",
+          "投中网 · 麦迪克融资",
+          "2026-02-26 · Pre-A 轮报道"
+        ]
+      ],
+      "body": "长春市麦迪克智行汽车科技有限公司于 2 月 25 日宣布完成数千万元 Pre-A 轮融资。报道列明中科创星、深创投等为新进股东，吉林省国资旗下基金也参与该轮。"
+    },
+    "p93ed29b4e2e85898": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "中科九朗",
+      "date": "2026-04-02",
+      "level": "公开报道",
+      "stage": "天使轮投资",
+      "funding": {
+        "reported": "2026-03-25",
+        "round": "天使轮",
+        "role": "投资",
+        "amount": "2000万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://news.pedaily.cn/202603/562044.shtml",
+          "投资界 · 中科九朗融资",
+          "2026-03-25 · 天使轮报道"
+        ]
+      ],
+      "body": "中科九朗（北京）能源科技有限公司完成2000万元天使轮融资，投资方为中科创星，资金拟用于天然气压差能利用技术研发、销售与运营。"
+    },
+    "p6a583219fc0572f9": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "新烛时代",
+      "date": "2026-04-02",
+      "level": "公开报道",
+      "stage": "天使轮联合领投",
+      "funding": {
+        "reported": "2026-03-23",
+        "round": "天使轮",
+        "role": "联合领投",
+        "amount": "6000万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://m.chinaventure.com.cn/news/114-20260323-390598.html",
+          "投中网 · 新烛时代融资",
+          "2026-03-23 · 天使轮报道"
+        ]
+      ],
+      "body": "新烛时代完成6000万元天使轮融资。中科创星与鼎峰科创共同领投，水木清华校友基金跟投，资金拟支持人工智能在可控核聚变中的应用。"
+    },
+    "pf5d7ce1ff6e5341c": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "深度细胞",
+      "date": "2026-08-27",
+      "level": "公开报道",
+      "stage": "种子轮联合领投",
+      "funding": {
+        "reported": "2026-08-10",
+        "round": "种子轮",
+        "role": "联合领投",
+        "amount": "近亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://cj.sina.com.cn/articles/view/1658802922/62df52ea001013haw",
+          "清科集团 · 新浪财经 · 深度细胞融资",
+          "2026-08-10 · 种子轮报道"
+        ]
+      ],
+      "body": "深度细胞完成近亿元种子轮融资，中科创星、顺禧基金和千骥资本共同领投，鼎峰科创、水木创投、清科控股等参与。"
+    },
+    "p98fc20f52f91c316": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "开芯红",
+      "date": "2026-08-27",
+      "level": "公开报道",
+      "stage": "种子轮参与投资",
+      "funding": {
+        "reported": "2026-08-13",
+        "round": "种子轮",
+        "role": "参与投资",
+        "amount": "超亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.sina.com.cn/tech/roll/2026-08-13/doc-ininecsu0026900.shtml",
+          "投中网 · 新浪科技 · 开芯红融资",
+          "2026-08-13 · 种子轮报道"
+        ]
+      ],
+      "body": "北京开芯红科技有限公司完成超亿元种子轮融资，中科创星与国开科创、诚通科创、中关村科学城、启航基金等参与。"
+    },
+    "p5a9f5ca391580747": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "赛弥烯科技",
+      "date": "2026-10-26",
+      "level": "公开报道",
+      "stage": "种子轮投资",
+      "funding": {
+        "reported": "2026-10-12",
+        "round": "种子轮",
+        "role": "投资",
+        "amount": "",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://news.pedaily.cn/202610/570124.shtml",
+          "投资界 · 赛弥烯科技融资",
+          "2026-10-12 · 种子轮报道"
+        ]
+      ],
+      "body": "赛弥烯科技宣布完成种子轮融资，投资方为中科创星。该企业研发石墨烯功能薄膜，报道未列明投资额。"
+    },
+    "p98d273c174189c14": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "智冉医疗",
+      "date": "2026-02-28",
+      "level": "公开报道",
+      "stage": "A+ 轮领投",
+      "funding": {
+        "reported": "2026-02-11",
+        "round": "A+ 轮",
+        "role": "领投",
+        "amount": "3亿元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.eastmoney.com/a/202602113648105587.html",
+          "上证报 · 东方财富 · 智冉医疗融资",
+          "2026-02-11 · A+ 轮报道"
+        ]
+      ]
+    },
+    "p93c8c1995a506697": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "菁童生命",
+      "date": "2026-02-28",
+      "level": "公开报道",
+      "stage": "天使轮联合领投",
+      "funding": {
+        "reported": "2026-02-04",
+        "round": "天使轮",
+        "role": "联合领投",
+        "amount": "数千万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://vc.pedaily.cn/invest/419976.html",
+          "投资界 · 菁童生命融资",
+          "2026-02-04 · 天使轮报道"
+        ]
+      ]
+    },
+    "p2935618c45c95155": {
+      "expected": "https://www.casstar.com.cn/news-center/",
+      "target": "复安绿能",
+      "date": "2026-02-28",
+      "level": "公开报道",
+      "stage": "天使轮领投",
+      "funding": {
+        "reported": "2026-02-27",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "数千万元",
+        "investor": "中科创星",
+        "contribution": ""
+      },
+      "links": [
+        [
+          "https://finance.eastmoney.com/a/202602273656775131.html",
+          "上证报 · 东方财富 · 复安绿能融资",
+          "2026-02-27 · 天使轮报道"
+        ]
+      ]
+    },
+    "n23051": {
+      "expected": "https://zcgs.nwpu.edu.cn/info/1022/23051.htm",
+      "target": "西安仿生智芯科技有限公司",
+      "stage": "天使轮投资",
+      "body": "西工大资产公司 1 月 14 日报道仿生智芯获得西安财金天使投资。仿生智芯 2 月 6 日披露已与西安财金空天科转股权投资基金签约。按公司所列名称及管理方对应公示产品 SBGG16，未披露实际付款日期或金额。",
+      "dates": [
+        [
+          "2026-01-14",
+          "西工大资产公司披露天使轮融资"
+        ],
+        [
+          "2026-02-06",
+          "仿生智芯披露签约基金"
+        ]
+      ],
+      "links": [
+        [
+          "https://bisilicon.com/company/77.html",
+          "仿生智芯 · 获科转基金天使投资",
+          "2026-02-06 · 签约基金名称与管理方"
+        ]
+      ],
+      "funding": {
+        "investor": "西安财金空天科转基金",
+        "round": "天使轮",
+        "role": "签约投资",
+        "amount": "",
+        "contribution": ""
+      }
+    },
+    "n25781": {
+      "expected": "https://zcgs.nwpu.edu.cn/info/1022/25781.htm",
+      "stage": "首轮联合投资",
+      "links": [
+        [
+          "https://sx.sina.cn/city/2026-07-17/detail-iniiaxpf8260234.d.html?cid=191216&node_id=191216&vt=50",
+          "新浪陕西 · 御风翱翔战略融资",
+          "2026-07-17 · 三家参与机构"
+        ]
+      ],
+      "funding": {
+        "investor": "中科创星、西安财金、川商基金",
+        "round": "首轮融资",
+        "role": "联合投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "陕西御风翱翔科技有限责任公司"
+    },
+    "p7cfd752efe961dcc": {
+      "expected": "https://www.sxkjkg.com/news_det_3/69.html",
+      "funding": {
+        "investor": "陕西科控投资榆林基金",
+        "round": "天使轮",
+        "role": "投资",
+        "amount": "",
+        "contribution": "数百万元"
+      },
+      "target": "麦克斯韦"
+    },
+    "p47f05f8a7abfabc2": {
+      "expected": "https://www.xajkfh.com/c/2026/01231101.shtml",
+      "funding": {
+        "investor": "经开民营企业成长基金",
+        "round": "股权投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "陕西中为能源技术有限公司"
+    },
+    "p6acedd94f71fb0ba": {
+      "expected": "https://www.xajkfh.com/c/2026/01211099.shtml",
+      "funding": {
+        "investor": "西安经发工业创新投资基金",
+        "round": "股权投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安恩狄集成电路有限公司"
+    },
+    "p20d748ac8cddfa9e": {
+      "expected": "https://www.xajkfh.com/c/2026/01161096.shtml",
+      "funding": {
+        "investor": "经开民营企业成长基金",
+        "round": "股权投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安数峰信息科技有限责任公司"
+    },
+    "sxsolar0211": {
+      "expected": "https://www.nbd.com.cn/articles/2026-02-11/4259253.html",
+      "funding": {
+        "investor": "陕西供销知守、西安知守沃土",
+        "round": "Pre-A 轮",
+        "role": "参与投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安天交新能源有限公司"
+    },
+    "pea373190d89d4279a": {
+      "expected": "https://m.nbd.com.cn/articles/2026-03-20/4301524.html",
+      "funding": {
+        "investor": "陕西金资等",
+        "round": "A 轮",
+        "role": "参与投资",
+        "amount": "近4亿元",
+        "contribution": ""
+      },
+      "target": "仝人智能"
+    },
+    "pe7159e5ff411e6cc": {
+      "expected": "https://www.sxkjkg.com/news_det/84.html",
+      "funding": {
+        "investor": "陕西科控投资铜川基金",
+        "round": "天使轮",
+        "role": "投资",
+        "amount": "",
+        "contribution": "数百万元"
+      },
+      "target": "晨盛宏远"
+    },
+    "nqjx0313": {
+      "expected": "https://www.neeq.com.cn/disclosure/2026/2026-03-13/1773387015_962270.pdf",
+      "funding": {
+        "investor": "西安高投巳行",
+        "round": "定向发行",
+        "role": "完成认购",
+        "amount": "",
+        "contribution": "25,000,000.00元"
+      },
+      "target": "上海玖行能源科技股份有限公司"
+    },
+    "pe0b30fab570983f56": {
+      "expected": "https://www.maenam.net/newdetail/380.html",
+      "funding": {
+        "investor": "玖沣资本",
+        "round": "B 轮",
+        "role": "独家投资，交割待核",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安湄南生物科技股份有限公司"
+    },
+    "sx5e7ab5e5b27747dc": {
+      "expected": "https://news.10jqka.com.cn/20260422/c676196704.shtml",
+      "funding": {
+        "investor": "陕西温润材料智造、西安中科光机",
+        "round": "A+ 轮",
+        "role": "分别领投、跟投",
+        "amount": "近亿元",
+        "contribution": ""
+      },
+      "target": "西安中科天塔科技股份有限公司"
+    },
+    "fnyh0126": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-04-21/1225128935.PDF",
+      "funding": {
+        "investor": "西安西高投益慧投资基金",
+        "round": "出资设立",
+        "role": "成立项目公司",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安益慧科技有限公司"
+    },
+    "sxbe9fcb0454be7dd8": {
+      "expected": "https://www.chinaventure.com.cn/news/112-20260528-391597.html",
+      "funding": {
+        "investor": "中科创星",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "数亿元",
+        "contribution": ""
+      },
+      "target": "东曦聚变能源科技（北京）有限公司"
+    },
+    "sx3bb3c875e1968059": {
+      "expected": "https://www.sxdaily.com.cn/2026-05/19/content_20026031.html",
+      "funding": {
+        "investor": "陕西空天启明星、陕西财金特精新材等",
+        "round": "首轮外部融资",
+        "role": "联合投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安空天机电智能制造有限公司"
+    },
+    "sxsec0518": {
+      "expected": "https://www.sxcjtz.cn/info/1012/2930.htm",
+      "funding": {
+        "investor": "西安中湾科创产业投资基金",
+        "round": "战略投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "上海思尔芯技术股份有限公司"
+    },
+    "pec9cae9abb13acc05": {
+      "expected": "https://www.cnstock.com/commonDetail/714153",
+      "funding": {
+        "investor": "陕汽鸿德投资、西安财金",
+        "round": "C 轮",
+        "role": "战略投资及跟投",
+        "amount": "近1亿美元",
+        "contribution": ""
+      },
+      "target": "芯驰科技"
+    },
+    "r905c7b3278137d97": {
+      "expected": "https://www.ca-ht.com/show/1273",
+      "funding": {
+        "investor": "长安汇通",
+        "round": "基石投资",
+        "role": "出资参与",
+        "amount": "",
+        "contribution": "2.5亿元"
+      },
+      "target": "陕西麦科奥特医药科技股份有限公司"
+    },
+    "av11221990": {
+      "expected": "https://sxvca.org.cn/newsinfo/11221990.html",
+      "funding": {
+        "investor": "榆煤基金",
+        "round": "B 轮",
+        "role": "追加投资",
+        "amount": "近亿元",
+        "contribution": "数千万元"
+      },
+      "target": "咸阳三精科技股份有限公司"
+    },
+    "av11221987": {
+      "expected": "https://sxvca.org.cn/newsinfo/11221987.html",
+      "funding": {
+        "investor": "陕文投资本",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "千万级",
+        "contribution": ""
+      },
+      "target": "西安方矩星辰科技有限公司"
+    },
+    "av11221970": {
+      "expected": "https://sxvca.org.cn/newsinfo/11221970.html",
+      "funding": {
+        "investor": "敦成投资",
+        "round": "A 轮",
+        "role": "投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "陕西华鹰众行航空科技有限公司"
+    },
+    "av11221950": {
+      "expected": "https://sxvca.org.cn/newsinfo/11221950.html",
+      "funding": {
+        "investor": "敦成投资",
+        "round": "A2+ 轮",
+        "role": "参与投资",
+        "amount": "数亿元",
+        "contribution": ""
+      },
+      "target": "福建慧芯激光科技有限公司"
+    },
+    "av11221946": {
+      "expected": "https://sxvca.org.cn/newsinfo/11221946.html",
+      "funding": {
+        "investor": "西部优势资本旗下基金",
+        "round": "股权投资",
+        "role": "完成投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "奇异摩尔（衢州）集成电路股份有限公司"
+    },
+    "tykj0616": {
+      "expected": "https://www.zgylmy.cn/ctjgxq?article_id=4924",
+      "funding": {
+        "investor": "榆煤基金",
+        "round": "战略投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": "数千万元"
+      },
+      "target": "陕西天翌科技股份有限公司"
+    },
+    "sx3bc0c61573cbdaf0": {
+      "expected": "https://www.qimingvc.com/cn/news/%E5%90%AF%E6%98%8E%E6%98%9F-%E4%B8%9C%E6%98%87%E8%81%9A%E5%8F%98%E5%AE%8C%E6%88%90%E6%96%B0%E4%B8%80%E8%BD%AE1%E4%BA%BF%E7%BE%8E%E5%85%83%E8%9E%8D%E8%B5%84%EF%BC%8C%E5%90%AF%E6%98%8E%E5%88%9B%E6%8A%95%E8%81%94%E5%90%88%E9%A2%86%E6%8A%95",
+      "funding": {
+        "investor": "中科创星",
+        "round": "新一轮融资",
+        "role": "老股东继续投资",
+        "amount": "1亿美元",
+        "contribution": ""
+      },
+      "target": "东昇聚变（上海）技术有限公司"
+    },
+    "pe67a437c4d02b66f8": {
+      "expected": "https://www.nbd.com.cn/articles/2026-07-31/4528796.html",
+      "funding": {
+        "investor": "西高投",
+        "round": "战略投资",
+        "role": "投资",
+        "amount": "",
+        "contribution": "千万级"
+      },
+      "target": "西安数字怪兽科技有限公司"
+    },
+    "n26061": {
+      "expected": "https://zcgs.nwpu.edu.cn/info/1022/26061.htm",
+      "funding": {
+        "investor": "西高投、昆仑信托",
+        "round": "B1 轮",
+        "role": "联合签约",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安第六镜网络科技有限公司"
+    },
+    "pe89e8fd94627b3ad9": {
+      "expected": "https://www.36kr.com/newsflashes/3893918561450755",
+      "funding": {
+        "investor": "中信建投资本、西安财金",
+        "round": "A 轮",
+        "role": "参与投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "西安领铄智能科技有限公司"
+    },
+    "peltsz26": {
+      "expected": "https://www.stcn.com/article/detail/4096878.html",
+      "funding": {
+        "investor": "苏州力拓信新",
+        "round": "Pre-IPO 轮",
+        "role": "首次投资",
+        "amount": "超亿元",
+        "contribution": ""
+      },
+      "target": "伯镭科技"
+    },
+    "oc34cefe65ba6dbb2": {
+      "expected": "https://www.xiancjf.com/#/newsDetail?id=1539322722046316544",
+      "funding": {
+        "investor": "西安西高投繁星、盈富泰克",
+        "round": "A+ 轮",
+        "role": "共同投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安中科光凝科技有限公司"
+    },
+    "sx5aec654c6a9106a3": {
+      "expected": "https://www.sxstzb.com/news/583.html",
+      "funding": {
+        "investor": "陕投资本成长基金、西安财金",
+        "round": "种子轮",
+        "role": "分别领投、跟投",
+        "amount": "4000万元",
+        "contribution": ""
+      },
+      "target": "西安灵朔生物科技有限公司"
+    },
+    "amc2591": {
+      "expected": "https://www.snfamc.com/subordinates/sxjzjjgl/2?id=2591",
+      "funding": {
+        "investor": "陕西金资",
+        "round": "市场化债转股",
+        "role": "牵头",
+        "amount": "项目总额24亿元",
+        "contribution": ""
+      },
+      "target": "隆基乐叶光伏科技有限公司"
+    },
+    "av11275121": {
+      "expected": "https://sxvca.org.cn/newsinfo/11275121.html",
+      "funding": {
+        "investor": "中科创星、中关村资本、怀柔硬科技基金",
+        "round": "天使轮",
+        "role": "共同投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "北京物科超导科技有限公司"
+    },
+    "sx484fed83e1c31b32": {
+      "expected": "https://xakj.xa.gov.cn/kjdt/qxkj/2084107576816996353.html",
+      "funding": {
+        "investor": "西安财金",
+        "round": "B 轮",
+        "role": "跟投",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安星源博锐新能源技术有限公司"
+    },
+    "av11272146": {
+      "expected": "https://sxvca.org.cn/newsinfo/11272146.html",
+      "funding": {
+        "investor": "中科创星",
+        "round": "天使轮",
+        "role": "参与投资",
+        "amount": "数亿元",
+        "contribution": ""
+      },
+      "target": "泽塔聚变科技（北京）有限公司"
+    },
+    "pe7c9148fda6c4ea17": {
+      "expected": "https://news.pedaily.cn/202609/569749.shtml",
+      "funding": {
+        "investor": "西高投",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安蓝虫具身智能科技有限公司"
+    },
+    "av11339672": {
+      "expected": "https://sxvca.org.cn/newsinfo/11339672.html",
+      "funding": {
+        "investor": "中科创星",
+        "round": "天使轮",
+        "role": "投资",
+        "amount": "千万级",
+        "contribution": ""
+      },
+      "target": "苏州斯追沐科技有限公司"
+    },
+    "av11339670": {
+      "expected": "https://sxvca.org.cn/newsinfo/11339670.html",
+      "funding": {
+        "investor": "中科创星",
+        "round": "天使轮",
+        "role": "参与投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "九万里未来科技有限公司"
+    },
+    "av11339668": {
+      "expected": "https://sxvca.org.cn/newsinfo/11339668.html",
+      "funding": {
+        "investor": "创维创投、中科创星等",
+        "round": "A 轮",
+        "role": "共同投资",
+        "amount": "数亿元",
+        "contribution": ""
+      },
+      "target": "江苏宜锂科技有限责任公司"
+    },
+    "sx8f5d0a3709133c40": {
+      "expected": "https://www.sxstzb.com/news/591.html",
+      "funding": {
+        "investor": "陕投资本成长基金",
+        "round": "种子轮",
+        "role": "独家领投",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "北京知因生物医疗技术有限公司"
+    },
+    "n26681": {
+      "expected": "https://zcgs.nwpu.edu.cn/info/1022/26681.htm",
+      "funding": {
+        "investor": "西高投",
+        "round": "C 轮",
+        "role": "领投",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "陕西欧卡电子智能科技有限公司"
+    },
+    "pe3025dc9a2244f67d": {
+      "expected": "https://api3.cls.cn/share/article/2489320?app=stib&os=ios&sv=244",
+      "funding": {
+        "investor": "陕投基金、陕西金资等",
+        "round": "C+ 及 C++ 轮",
+        "role": "参与投资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "芯驰科技"
+    },
+    "c1225563342": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-09-15/1225563342.PDF",
+      "funding": {
+        "investor": "西安高投启微未来基金",
+        "round": "Pre-A+ 轮",
+        "role": "参与增资",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "珠海奕源科技有限公司"
+    },
+    "pe07051419383b7bb6": {
+      "expected": "https://www.sxigc.com/article/19996",
+      "funding": {
+        "investor": "陕航资管",
+        "round": "首轮股权融资",
+        "role": "增资",
+        "amount": "近2亿元",
+        "contribution": ""
+      },
+      "target": "西安思微传感科技有限公司"
+    },
+    "sxd12d1b488d5690c1": {
+      "expected": "https://www.sxstzb.com/news/589.html",
+      "funding": {
+        "investor": "陕投资本成长基金",
+        "round": "新一轮融资",
+        "role": "跟投",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "北京茵诺医药科技股份有限公司"
+    },
+    "pe5aea5992bcc440e2": {
+      "expected": "https://www.xiancjf.com/#/newsDetail?id=1557804651531866112",
+      "funding": {
+        "investor": "西安财金科创天使基金",
+        "round": "天使+ 轮",
+        "role": "投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "恒辉科源（西安）新能源技术有限公司"
+    },
+    "sx7626f7c07a1be71c": {
+      "expected": "https://news.smm.cn/news/104205342",
+      "funding": {
+        "investor": "大秦资本",
+        "round": "B 轮",
+        "role": "参与投资",
+        "amount": "近亿元",
+        "contribution": ""
+      },
+      "target": "高能数造（西安）技术有限公司"
+    },
+    "sx0d1d9cd4a708bf54": {
+      "expected": "https://epe.xjtu.edu.cn/info/1481/6087.htm",
+      "funding": {
+        "investor": "西安财金",
+        "round": "天使轮",
+        "role": "领投",
+        "amount": "",
+        "contribution": ""
+      },
+      "target": "陕西立创晶源半导体科技有限公司"
+    },
+    "sxiat1216": {
+      "expected": "https://news.pedaily.cn/202612/573300.shtml",
+      "funding": {
+        "investor": "西安高投智联智造",
+        "round": "A3 轮",
+        "role": "参与投资",
+        "amount": "数亿元",
+        "contribution": ""
+      },
+      "target": "合肥星能玄光科技有限责任公司"
+    },
+    "c1225719981": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225719981.PDF",
+      "funding": {
+        "investor": "咸阳工融产投、陕西金资工融等",
+        "round": "先期增资",
+        "role": "交割后股东",
+        "amount": "先期交割50.77亿元",
+        "contribution": ""
+      },
+      "target": "武汉奕斯伟材料科技有限公司"
+    },
+    "nqyt1211": {
+      "expected": "https://www.neeq.com.cn/disclosure/2026/2026-12-11/74cd33a480fd462cbfa73b4fa9ca5fdf.pdf",
+      "funding": {
+        "investor": "陕西共赢新合",
+        "round": "定向发行",
+        "role": "完成认购",
+        "amount": "153,999,928.80元",
+        "contribution": "43,999,985.40元"
+      },
+      "target": "江苏宇田医药股份有限公司"
+    },
+    "nqxj1210": {
+      "expected": "https://www.neeq.com.cn/disclosure/2026/2026-12-10/a888b0115dd2410795ecd1236a435351.pdf",
+      "funding": {
+        "investor": "陕西龙华新时代、陕西创领",
+        "round": "定向发行",
+        "role": "完成认购",
+        "amount": "309,999,714.80元",
+        "contribution": "两只合计29,999,972.40元"
+      },
+      "target": "矽佳半导体科技（江苏）股份有限公司"
+    },
+    "pe3a2c514a428181d5": {
+      "expected": "https://news.pedaily.cn/202612/573087.shtml",
+      "funding": {
+        "investor": "陕西嘉宣等",
+        "round": "B+ 轮",
+        "role": "参与投资",
+        "amount": "数千万元",
+        "contribution": ""
+      },
+      "target": "西安湄南生物科技股份有限公司"
+    },
+    "pe9278f9147e252fd5": {
+      "expected": "https://www.nbd.com.cn/articles/2026-12-08/4673032.html",
+      "funding": {
+        "investor": "综改（西安）基金",
+        "round": "股权融资",
+        "role": "投资",
+        "amount": "",
+        "contribution": "5000万元"
+      },
+      "target": "西安和其光电科技股份有限公司"
+    },
+    "sx61479d6c9f688ab5": {
+      "expected": "https://sxvca.org.cn/newsinfo/11421997.html",
+      "funding": {
+        "investor": "中科创星",
+        "round": "种子轮",
+        "role": "领投",
+        "amount": "1.4亿元",
+        "contribution": ""
+      },
+      "target": "上海三生万智科技有限公司"
+    },
+    "pe95ef5ca8d6d2b5ef": {
+      "expected": "https://finance.eastmoney.com/a/202612033946910511.html",
+      "funding": {
+        "investor": "西安建源西投恒创绿动等",
+        "round": "A++ 轮",
+        "role": "建信投资通过基金领投",
+        "amount": "3亿元",
+        "contribution": ""
+      },
+      "target": "西安中科天塔科技股份有限公司"
+    }
+  }
+}

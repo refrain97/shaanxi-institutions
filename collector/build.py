@@ -401,7 +401,7 @@ def build():
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     mentions = public_index(docs, rows, orgs, TODAY)
     idx = dict(
-        version=11,
+        version=12,
         mentions=mentions["summary"],
         reading=ledger,
         at=stamp,

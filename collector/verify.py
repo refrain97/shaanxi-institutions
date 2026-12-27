@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
-from .portfolio import DISCLOSURES, REGISTERS, check_anchor, report_notes
+from .portfolio import DISCLOSURES, REGISTERS, check_anchor, check_funding, report_notes
 from .references import public_index
 from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
@@ -52,7 +52,7 @@ def verify_subscription(row):
         )
 
 
-def reviewed_coverage(events, docs, version=11):
+def reviewed_coverage(events, docs, version=12):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
@@ -298,6 +298,7 @@ def verify():
                 "source",
                 "links",
                 "stage",
+                "funding",
                 "story",
                 "alsoCovers",
                 "tags",
@@ -327,6 +328,8 @@ def verify():
             "动态异常字段",
         )
         check_anchor(r, orgs, idx.get("version", 1))
+        if idx.get("version", 1) >= 12:
+            check_funding(r)
         check(all(k in orgs and k != r["org"] for k in r.get("related", [])), "关联机构不存在")
         for when, label in r.get("dates", []):
             check(dt.date.fromisoformat(when) and label, "无效的披露日程")

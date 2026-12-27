@@ -8,6 +8,9 @@
 
 | 想查什么 | 从哪里看 |
 | --- | --- |
+| 哪些出资能查到金额 | [投资披露](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=invest)分列融资轮次、投资方和角色。[投资方金额](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=contribution)含量级及已注明的多只基金合计。整轮金额不能代作单家出资。 |
+| 怎么排除往年消息 | [往年已报道](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=prior)保留同轮报道的较早日期。[剔除已知往期](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=current)按机构披露年筛选，实际付款日仍需查证。可导出明细。 |
+| 哪只基金参与了天使轮 | [仿生智芯](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched&item=n23051)对照校方披露、[企业签约消息](https://bisilicon.com/company/77.html)与[协会公示](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/2510101735102604.html)。产品于 2025 年备案，2026 年披露投资。 |
 | 母基金和子基金分别投向哪里 | [从签约到子基金下投](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxiat1216)串联五个节点。[机构投资汇总](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&range=all&kind=基金投资汇总)保留阶段数据，不能和具体项目相加。 |
 | 如何跟踪同一只基金 | [建兴湛卢](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=jxzlhk02)按披露顺序对照认缴、协会备案、上市公司公告和半年报实缴。[苏州力拓信新](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=peltsz26)列出备案、启动与伯镭科技首投。多家基金参与同轮融资时，可依基金编号展开其他公开记录。 |
 | 上市公司和基金谁持有谁 | [上市公司持有的基金](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=holders)按报告披露日查看投资成本和账面价值。[解禁与减持](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=releases)区分可流通数量、实际出售与尚未出售。 |
@@ -40,6 +43,7 @@
 - [普通产品](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/index.html)和[券商私募产品](https://gs.amac.org.cn/amac-infodisc/res/pof/subfund/index.html)按备案日和产品编号归档。名称含陕西地名或有陕西机构参与设立披露的其他股权创投合伙企业列在“陕西关联备案”，与本地管理人产品分开。登记、备案、申请提交、状态观察各用各自的日期。
 - 证券私募按基金编号去重。总表含历史名录，可切换至当前名录、陕西注册或办公、仅陕西注册等范围。托管人取自公示，未列明和核对不一致时单列。证券产品向中基协备案，公示的托管机构不能用来推算交易券商、开户数、托管资产或佣金。零值表示筛选范围内未收录。
 - 基金下投按明确披露的投资或交割记录统计。同一公告的同一轮融资即使出现多只基金也只计一条。整轮融资额不分摊给单家机构。未披露产品全称时保留机构或品牌。增资前股东、被投企业再融资和投后走访单列。2026 年以前的基金公示只作为关系证据。
+- 轮次资料保存在 `collector/funding_context.json`，按披露编号和原始来源校验。同一项目披露多轮时，列表会把这些轮次归在一起，导出保留每条记录。已复核的机构金额和项目金额各列一栏，两栏可能重合。不将投后估值、整只基金规模或累计多轮融资填入当轮金额。对于新抓取、尚未核对轮次的新闻，金额字段留空。
 - [全国股转系统](https://www.neeq.com.cn/disclosure/announcement.html)的定向发行说明书、修订稿、认购结果和发行报告按同一事项核对。挂牌企业募集总额、方案中拟认购上限、存量持股和未获配报价均不计入已确认的基金投资。玖行能源的两份文件均列认购款 2,500 万元，股数乘以披露单价相差 29.45 元，保留原金额和核对说明。
 - [证监会境外上市公示](https://www.csrc.gov.cn/csrc/c105984/zfxxgk_zdgk.shtml)用已核产品全称比对全流通附件，保留申请数量与表格行号。申请股数不代表本年投资或实际转换。股权投资、公示股东和后续融资三种口径不能相加。
 - [巨潮资讯](https://www.cninfo.com.cn/)及[披露易](https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh)按披露日归档。定期报告和分红按证券代码、报告期、业务类型归并。股东表只反映所列时点，获配以发行结果为准。司法和质押公告可能涉及子公司或股东，也包括解除、撤回等阶段。
