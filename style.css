@@ -117,9 +117,8 @@ img {
   position: sticky;
   top: 0;
   z-index: 15;
-  background: #fffffff7;
+  background: #fff;
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(12px);
 }
 .top,
 .brand,
@@ -2332,7 +2331,7 @@ nav a small {
 }
 .hero:before {
   inset: 0 0 0 25%;
-  background-image: var(--cover-image, url('cover.webp')), url('changan.svg');
+  background-image: var(--cover-image, url('cover.webp'));
   background-size: cover, cover;
   background-repeat: no-repeat;
   background-position:
@@ -2346,6 +2345,11 @@ nav a small {
 }
 .hero h1 {
   letter-spacing: 0.075em;
+}
+.cover-missing .hero:before {
+  background-image: url('changan.svg');
+  background-size: cover;
+  background-position: right center;
 }
 @media (max-width: 1099px) {
   .hero:before {
