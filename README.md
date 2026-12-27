@@ -7,7 +7,7 @@
 ## 读日报
 
 - [上市公司日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed)可按业务方向查阅，也可以[只看重点](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&business=focus)。标签和金额颜色对应业务方向。“只看重点”按机构业务类型筛选，包含股东服务、激励、再融资、并购、董秘变动、现金管理等。
-- [证券私募日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec)的备案记录显示截至备案当日的年内产品数、托管人和该托管人承接的数量。同日多只一起计算，后续日期的备案不回填到历史日报。托管关系按协会公示，不能据此判断开户、销售或交易券商。
+- [证券私募日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec)的产品详情按备案日期展示管理人上次备案日、间隔天数、年内各券商托管数量，以及本库中同一家券商同期托管的产品数和管理人数。同日多只一起计算，后续日期的备案不回填到历史日报。点击管理人或券商的全年链接可查全年明细。托管关系按协会公示，不能据此判断开户、销售或交易券商。
 - [证券业务招标](https://refrain97.github.io/shaanxi-institutions/#feed?ch=tender)按实际采购的服务筛选，支持承销、资产证券化、保荐、并购财顾、经纪、基金托管等。工程采购、法律服务、评级和审计不计入。上市公司披露的重大订单仍归上市公司经营动态。[按项目查](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=bid)可对照招标、更正、废标及结果。[产权交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=equityTransfer)单列。仅有目录时不填机构、费率或投标期限。
 - 标题栏中的看点跟随日期、栏目和筛选条件变化。点看点或标题可看详情。点“标题”可快速浏览，按单条右侧的箭头展开要点。手机点日期栏右侧的筛选图标可选业务方向、资料类型或导出表格。阅读方式只记在当前浏览器。
 
