@@ -2012,7 +2012,7 @@ nav a small {
   gap: 8px 16px;
   align-items: center;
   background: #f4f8f6;
-  padding: 11px var(--pad);
+  padding: 6px var(--pad);
   border-bottom: 1px solid var(--line);
 }
 .filing-tools .select {
@@ -4464,6 +4464,11 @@ button.holding-line[aria-pressed='true'] {
 .bid-later:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.story-later {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 @media (max-width: 640px) {
   .bid-later {
