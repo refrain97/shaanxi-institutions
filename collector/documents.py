@@ -1,10 +1,11 @@
 """Bounded PDF reader. Accept bytes, never fetch links or open embedded files."""
 
 import json
+import os
 import re
 import sys
 
-from .reading import flat, match
+from .reading import FIN, flat, match, statement_cells
 
 
 def extract(data, record):
@@ -26,7 +27,7 @@ def extract(data, record):
                 break
             text = page.get_text("text", sort=True)[:20000]
             pages.append(text)
-            if kind in ("现金管理", "减持") and no < 10:
+            if (kind in ("现金管理", "减持") and no < 10) or (kind in FIN and not code.endswith(".HK")):
                 source_order.append(page.get_text("text", sort=False)[:20000])
         anchors = {"私募持股": [], "陕西基金": []}
         for i, txt in enumerate(pages, 1):
@@ -41,6 +42,9 @@ def extract(data, record):
             ):
                 anchors["陕西基金"].append(i)
         result = {"anchors": {k: v for k, v in anchors.items() if v}}
+        if os.environ.get("TABLE_REVIEW") == "1" and kind in FIN:
+            # The one-day audit artifact contains numeric rows only, never PDF text.
+            result["cells"] = statement_cells(source_order)[:12]
         hit = match(pages, code, title, kind, date, url, source_order=source_order)
         if hit:
             result["reading"] = hit

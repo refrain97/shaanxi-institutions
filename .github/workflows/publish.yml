@@ -26,6 +26,7 @@ on:
           - 全国股转系统定向发行
           - A股发行及配售
           - A股招股说明书
+          - A股财报数字复核
           - 大文件与扫描件
         default: 关闭
 permissions:
@@ -65,6 +66,7 @@ jobs:
           BOARD_PLACEMENTS: ${{ inputs.special == '全国股转系统定向发行' && '1' || '0' }}
           ISSUE_REVIEW: ${{ inputs.special == 'A股发行及配售' && 'offers' || inputs.special == 'A股招股说明书' && 'prospectus' || '' }}
           FUND_REFERENCES: ${{ inputs.archive && '1' || '0' }}
+          TABLE_REVIEW: ${{ inputs.special == 'A股财报数字复核' && '1' || '0' }}
         run: python -u -m collector.scan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.draft || inputs.special != '关闭'

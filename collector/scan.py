@@ -263,6 +263,31 @@ def run():
 
 
 def draft():
+    if os.environ.get("TABLE_REVIEW") == "1":
+        # Revisit published figures too. The regular retry queue deliberately
+        # excludes records for which a paragraph has already been found.
+        saved = {
+            e["id"]: e
+            for e in month_rows("events")
+            if e["level"] == "正文摘录" and e["kind"] in {"定期报告", "业绩快报"} and e["id"].startswith("c")
+        }
+        entries = [r + [saved[r[0]]["kind"]] for r in month_rows("docs") if r[0] in saved]
+        check(len(entries) == len(saved), "财报数字缺少目录依据")
+        results = harvest(entries, jobs=2, limit_seconds=3000)
+        # Exclude original texts, filenames and URLs from the review artifact.
+        tables = {k: v.get("cells", []) for k, v in results.items()}
+        payload = {
+            "version": VERSION,
+            "base": previous()["at"],
+            "at": now(),
+            "count": len(entries),
+            "tables": tables,
+        }
+        check(not BLOCK.search(json.dumps(payload, ensure_ascii=False)), "财报数字待复核")
+        write(WORK / "review" / "public-readings.json", payload)
+        print("财报数字复核", len(entries), "已查", len(results), "可定位", sum(map(bool, tables.values())))
+        check(not entries or any(tables.values()), "未定位财报原表")
+        return
     if market := os.environ.get("ISSUE_REVIEW"):
         from .references import review
 

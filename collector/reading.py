@@ -2,12 +2,13 @@
 
 import re
 import unicodedata
+from decimal import Decimal
 
 from .dividends import dividend_info
 from .incentives import guarded, read_incentive
 from .transactions import current_scope, eligible, read_transactions
 
-VERSION = 9
+VERSION = 10
 RULES = {
     "项目投资": r"项目总投资|总投资额|投资金额|建设期|投资总额|建成投产|投入生产运营",
     "新增借款披露": r"累计新增借款|借款余额|占上年末净资产",
@@ -332,7 +333,62 @@ TAB_MONEY = re.compile(
 )
 
 
-def fin_data(pages, kind, corrected=False):
+def statement_cells(pages):
+    """Check financial tables in PDF content order, independently of visual line sorting.
+
+    A PDF may put the upper and lower halves of a money cell above/below
+    the baseline for its label. Only join an incomplete, grouped number if
+    the next fragment completes its thousands groups and two decimals.
+    """
+    result = []
+    money = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}")
+    single = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,4})?%?|不适用|[-—]+")
+    carry = ""
+    for page, text in enumerate(pages, 1):
+        seq = [flat(s).replace("−", "-").replace("–", "-") for s in lines(text)]
+        for i, s in enumerate(seq):
+            if not s.startswith(("营业", "归属")):
+                continue
+            for j in range(i + 1, min(len(seq), i + 3) + 1):
+                label = TAB_MONEY.fullmatch("".join(seq[i:j]))
+                if label:
+                    break
+            if not label:
+                continue
+            title = "归母净利润" if label[1].startswith("归属") else label[1]
+            context = carry + "".join(seq[max(0, i - 22) : i])
+            units = re.findall(r"单位[:：]?(?:人民币)?(万元|千元|元)(?![/元])", context)
+            unit = label[2] or (units[-1] if units else "")
+            values = []
+            while j < len(seq) and len(values) < 7:
+                v = seq[j]
+                j += 1
+                if "," in v and not money.fullmatch(v) and j < len(seq) and money.fullmatch(v + seq[j]):
+                    v += seq[j]
+                    j += 1
+                if not single.fullmatch(v):
+                    break
+                values.append(v)
+            if values:
+                result.append([page, title, unit, values])
+        carry = "".join(seq[-28:])
+    return result
+
+
+def checked_amount(values):
+    """A wrapped cell needs both a comparison value and the matching growth rate."""
+    if len(values) < 3 or not all(re.fullmatch(NUM, x) for x in values[:2]):
+        return
+    if not re.fullmatch(r"[+-]?\d+\.\d{2}%?", values[2]):
+        return
+    current, prior = (Decimal(x.replace(",", "")) for x in values[:2])
+    if prior and abs((current - prior) * 100 / abs(prior) - Decimal(values[2].rstrip("%"))) <= Decimal(
+        "0.0051"
+    ):
+        return values[0]
+
+
+def fin_data(pages, kind, corrected=False, *, cells=()):
     """Read the current column only. A correction requires explicit paired headers."""
     for p, ls in enumerate(pages, 1):
         fields = {}
@@ -355,8 +411,18 @@ def fin_data(pages, kind, corrected=False):
             raw = raw.replace("−", "-").replace("–", "-")
             if not re.search(r"\d", raw) and i + 1 < len(ls):
                 raw += " " + ls[i + 1]
+            # A later year or a change percentage can be the only intact
+            # number on the sorted line. Never skip past a damaged first cell.
+            if (
+                i
+                and re.fullmatch(r"[\d, .+\-−%]+", ls[i - 1])
+                and re.search(r"(?:,\d{1,2}|,\d{3}\.?\d?)\s*(?:\s|$)", ls[i - 1])
+            ):
+                continue
             m = re.search(r"(?<![0-9,.])(" + NUM + r")(?=\s|$)", raw)
             if not m or len(m[1]) < 4:
+                continue
+            if re.search(r"[\d%]|不适用|[—-]", raw[: m.start()]):
                 continue
             amount = m[1]
             correction = re.search(r"(?:修正|更正)前(?:数据)?(?:修正|更正)后", context[-120:])
@@ -379,6 +445,15 @@ def fin_data(pages, kind, corrected=False):
             current_unit = tag[2] or (units[-1] if units else None)
             if not current_unit or unit and unit != current_unit:
                 continue
+            key = tag[1] if tag[1].startswith("营业") else "归母净利润"
+            column = int(bool(corrected or correction))
+            candidates = [
+                values[column]
+                for pg, name, u, values in cells
+                if pg == p and name == key and u in ("", current_unit) and len(values) > column
+            ]
+            if candidates and amount not in candidates:
+                continue
             if tag[1].startswith("营业"):
                 if fields:
                     break
@@ -396,6 +471,24 @@ def fin_data(pages, kind, corrected=False):
             else:
                 lead += "（本报告期）" if "本报告期" in labels else "（首列）"
             return p, lead + "，" + "，".join(k + " " + v + " " + unit for k, v in fields.items()) + "。"
+        # A wrapped first column can disappear from the visual baseline.
+        # Only recover it from the same page with a matching percentage.
+        if corrected or kind != "定期报告":
+            continue
+        header = flat("".join(ls)).split("营业收入", 1)[0][-240:]
+        if not re.search("主要会计数据|主要财务数据|主要经济指标", header):
+            continue
+        if not re.search("本期比上年|本报告期比上年|同比增减", header) or re.search(
+            "更正前|修正前|调整前|美元|港元|分季度|年初至报告期末", header
+        ):
+            continue
+        current = [(key, unit, values) for pg, key, unit, values in cells if pg == p]
+        if not current or current[0][0] != "营业收入" or current[0][1] not in ("元", "万元", "千元"):
+            continue
+        value = checked_amount(current[0][2])
+        if value and "," in value:
+            scope = "本报告期" if "本报告期" in header else "首列"
+            return p, f"主要财务数据（{scope}），营业收入 {value} {current[0][1]}。"
 
 
 def hk_data(pages):
@@ -763,7 +856,8 @@ def match(pages, code, title, kind, posted, url, *, source_order=None):
     else:
         hit = read_transactions(source_order or pages, kind, title)
     if not hit and kind in FIN and not code.endswith(".HK"):
-        hit = fin_data(ls, kind, correction)
+        cells = statement_cells(source_order or ())
+        hit = fin_data(ls, kind, correction, cells=cells)
     if not hit and correction:
         return
     if not hit and kind in FIN and code.endswith(".HK"):

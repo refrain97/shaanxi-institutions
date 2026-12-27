@@ -1,10 +1,49 @@
 import unittest
 
-from collector.reading import fin_data, hk_data, lines, match, quote
+from collector.reading import (
+    checked_amount,
+    fin_data,
+    hk_data,
+    lines,
+    match,
+    quote,
+    statement_cells,
+)
 from collector.scan import trusted, validate
 
 
 class Reading(unittest.TestCase):
+    def test_growth_rate_on_amount_baseline(self):
+        header = "主要会计数据\n单位：元 币种：人民币\n2025年 2024年 本期比上年同期增减(%) 2023年\n"
+        visual = lines(header + "1,392,147,1 1,015,072,0 650,472,212\n营业收入 37.15\n34.16 33.82 .47")
+        source = header + "营业收入\n1,392,147,1\n34.16\n1,015,072,0\n33.82\n37.15\n650,472,212\n.47"
+        cells = statement_cells(
+            [source, "归属于上市公司股东的净利润\n16,660,233.\n53\n14,054,113.\n37\n18.54"]
+        )
+        self.assertEqual(cells[1][:3], [2, "归母净利润", "元"])
+        self.assertEqual(cells[1][-1][0], "16,660,233.53")
+        self.assertIsNone(fin_data([visual], "定期报告"))
+        self.assertIsNone(fin_data([visual], "定期报告", corrected=True, cells=cells))
+        hit = fin_data([visual], "定期报告", cells=cells)
+        self.assertIn("1,392,147,134.16 元", hit[1])
+        self.assertNotIn("37.15 元", hit[1])
+        self.assertIsNone(
+            fin_data([visual], "定期报告", cells=statement_cells([source.replace("37.15", "34.15")]))
+        )
+
+    def test_never_skip_to_prior_year_or_percentage(self):
+        for first in ("—", "不适用", "4,555,87", "3.2%", "1,234.129,385.20"):
+            rows = [
+                "主要会计数据",
+                "本报告期 上年同期 同比增减",
+                "单位：元",
+                "营业收入 " + first + " 234,567.89 54.12",
+            ]
+            self.assertIsNone(fin_data([rows], "定期报告"), first)
+        self.assertIsNone(checked_amount(["1,234.56", "0", "2.00"]))
+        self.assertIsNone(checked_amount(["1,234.56", "—", "2.00"]))
+        self.assertEqual(checked_amount(["-75,000.00", "-100,000.00", "25.00%"]), "-75,000.00")
+
     def test_no_swapped_or_glued_cells(self):
         lines = [
             "主要会计数据和财务指标",
@@ -23,9 +62,7 @@ class Reading(unittest.TestCase):
         self.assertIsNone(fin_data([["单位:元", "本报告期", "营业收入 2,024.556,222.99"]], "定期报告"))
 
     def test_identity(self):
-        doc = "证券代码：600021\\n公司拟使用不超过人民币1200万元的自有资金进行现金管理。".replace(
-            "\\n", "\n"
-        )
+        doc = "证券代码：600021\\n公司拟使用不超过人民币1200万元的自有资金进行现金管理。".replace("\\n", "\n")
         args = ("600023.SH", "现金管理", "现金管理", "2026-12-25", "https://static.cninfo.com.cn/a.pdf")
         self.assertIsNone(match([doc], *args))
         hit = match([doc.replace("600021", "600023")], *args)
