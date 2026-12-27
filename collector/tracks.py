@@ -3,6 +3,7 @@
 import re
 
 from .base import ROOT, START, check, read
+from .incentives import plan_story
 from .procurement import license_timeline
 from .topics import report_period
 
@@ -17,6 +18,9 @@ METHOD = {
     "陕西华达 · 华经微电子": "发行股份",
 }
 MANUAL = {
+    "o3d174aaf7a1a8851": "爱科赛博 · 2026 年限制性股票激励计划",
+    "o54b666c33633b393": "万德股份 · 2026 年限制性股票激励计划",
+    "s6c5e1c11da36a68d": "麦科医药-B · 拟采纳 H 股激励计划",
     "o435074641e335885": "西安奕材 · 重庆欣晖 B+ 轮",
     "sdf4486aa3c9e5965": "北元化工 · 募集资金现金管理",
     "s7526864f3557a11e": "科隆新材 · 募集资金定期存款",
@@ -169,7 +173,16 @@ ACTION_FILES = {
     "c1225590947": ("c1225590946", "c1225590949"),
     "c1225621209": ("c1225621207", "c1225621206"),
 }
-SUPPORTING_FILES = EVIDENCE | FINANCING_FILES | ACTION_FILES
+PLAN_FILES = {
+    "c1225205205": ("c1225205180", "c1225206387", "c1225205145"),
+}
+PLAN_RELATED = {
+    "c1225470385": "斯瑞新材 · 2026 年股票期权与限制性股票",
+    "c1225413884": "陕鼓动力 · 2021 年限制性股票激励计划",
+    "c1225413898": "陕鼓动力 · 2021 年限制性股票激励计划",
+    "c1225551713": "陕鼓动力 · 2021 年限制性股票激励计划",
+}
+SUPPORTING_FILES = EVIDENCE | FINANCING_FILES | ACTION_FILES | PLAN_FILES
 
 
 def supporting_files(event, docs):
@@ -177,7 +190,12 @@ def supporting_files(event, docs):
         _, issuer, date, title, url = docs[key]
         check((issuer, date) == (event["org"], event["date"]), "同一事项补充材料不匹配 " + key)
         if not any(x[0].lower() == url.lower() for x in event["links"]):
-            event["links"].append([url, title, "同日相关文件"])
+            label = {
+                "c1225205180": "计划摘要",
+                "c1225206387": "激励对象名单 · 第 1 页",
+                "c1225205145": "目录同名，正文为名单副本 · 第 1 页",
+            }.get(key, "同日相关文件")
+            event["links"].append([url, title, label])
 
 
 def verified(docs, orgs):
@@ -270,6 +288,9 @@ def period_story(row, org):
 
 def connect(row, org):
     period_story(row, org)
+    if row.get("kind") == "股权激励":
+        if identified := plan_story(row, org["name"]):
+            row["story"] = identified
     code = row["org"]
     t = row["title"]
     if row["id"] in MANUAL:
@@ -282,6 +303,8 @@ def connect(row, org):
         row["kind"] = "诉讼仲裁"
     if row["id"] in ALSO_COVERS:
         row["alsoCovers"] = ALSO_COVERS[row["id"]]
+    if row["id"] in PLAN_RELATED:
+        row["alsoCovers"] = PLAN_RELATED[row["id"]]
     if row["id"] == "o3b47bbb7d7e97de2":
         row["links"].sort(key=lambda item: "1225602442" not in item[0])
     if row["id"] in DATES:

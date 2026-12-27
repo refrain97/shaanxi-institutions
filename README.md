@@ -13,6 +13,7 @@
 | 哪只基金参与了天使轮 | [仿生智芯](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched&item=n23051)对照校方披露、[企业签约消息](https://bisilicon.com/company/77.html)与[协会公示](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/2510101735102604.html)。产品于 2025 年备案，2026 年披露投资。 |
 | 母基金和子基金分别投向哪里 | [从签约到子基金下投](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxiat1216)串联五个节点。[机构投资汇总](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&range=all&kind=基金投资汇总)保留阶段数据，不能和具体项目相加。 |
 | 如何跟踪同一只基金 | [建兴湛卢](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=jxzlhk02)按披露顺序对照认缴、协会备案、上市公司公告和半年报实缴。[苏州力拓信新](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=peltsz26)列出备案、启动与伯镭科技首投。多家基金参与同轮融资时，可依基金编号展开其他公开记录。 |
+| 股权激励的授予、登记和上市如何区分 | [激励时间线](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=incentives)按公司、年份和计划名称归并。[康惠股份](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=incentives&item=c1225471285)从授予 799.04 万股变为登记 657.46 万股。[华秦科技](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=incentives&item=c1225205205)把草案、摘要和名单附在同一条记录。|
 | 同一轮投资的比例为何有两个数字 | [美畅股份与龙腾](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=fnlt0826)分别展示协议拟持股 5.729% 和半年报披露的已完成持股 5.57%，不推断差异原因。|
 | 协会报道的投资是否另算一轮 | [智联脑机](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxzlnj0803)标出协会目录的基金简称。9 月的融资数据库记录仅作线索，未再计一笔下投。|
 | 港股上市后还能跟踪什么 | [麦科医药](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=h12295746)持续跟踪指数纳入和港股通调入，附交易所公告。|
@@ -72,6 +73,8 @@
 更新由维护者按需发起，未设置定时任务。读取公开来源、提取、校验及发布均可在 GitHub 上完成，电脑无需常开。核读项目、股东表和部分历史披露需另行核对原件后补充。列表更新成功只表示该次查询通过了完整性检查。
 
 ### 补查与发布保护
+
+- 期权数量以份列示，限制性股票以股列示。价格调整先找本次调整结果或前后价格对照。旧的审批程序、股东会决议和实际登记分开归档。员工持股计划开户仅提取日期和持股状态。不能确定新价格或日期时留待复核。
 
 - 公开来源按上次成功日期回看。单个证券、管理人或栏目读取失败时，优先在本次运行内补查。遇到访问限制保留上次数据及状态。公告正文另记失败原因和上次尝试时间，给新增公告和历史缺口分别保留处理名额。
 - 勾选“从 2026 年起重新核对公告目录和基金备案”可重扫主要目录及可用的历史栏目。勾选“仅复核历史正文”只生成保留一天的中间结果，不发布。不会把原始 PDF、网页整页或抓取缓存存到站点。

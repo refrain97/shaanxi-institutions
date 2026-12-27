@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, data_revisions, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
+from .incentives import plan_story
 from .portfolio import (
     DISCLOSURES,
     FOLLOWUPS,
@@ -17,7 +18,14 @@ from .portfolio import (
     report_notes,
 )
 from .references import public_index
-from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
+from .tracks import (
+    ACTION_FILES,
+    ALSO_COVERS,
+    EVIDENCE,
+    FINANCING_FILES,
+    PLAN_FILES,
+    PLAN_RELATED,
+)
 
 
 def verify_subscription(row):
@@ -59,11 +67,14 @@ def verify_subscription(row):
         )
 
 
-def reviewed_coverage(events, docs, version=13):
+def reviewed_coverage(events, docs, version=14, orgs=None):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
     registers = REGISTERS[: max(0, version - 5)]
+    if version >= 14:
+        records += reviewed(docs, "plan_reviews.json")
+        orgs = orgs or read(DATA / "orgs.json")
     if version >= 11:
         records += reviewed(docs, "financing_reviews.json")
     if version >= 9:
@@ -180,6 +191,8 @@ def reviewed_coverage(events, docs, version=13):
     for expected in records:
         key = expected["id"]
         actual = by_id.get(key)
+        if version >= 14 and expected["kind"] == "股权激励":
+            expected["story"] = plan_story(expected, orgs[expected["org"]]["name"])
         check(actual and actual["links"][0] == expected["links"][0], "核读公告或原文页码缺失 " + key)
         if version >= 6:
             check(all(link in actual["links"] for link in expected["links"]), "遗漏配套出处 " + key)
@@ -191,6 +204,8 @@ def reviewed_coverage(events, docs, version=13):
         check(all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key)
     pending_additions = set(read(ROOT / "collector/supplement.json")) if version < 6 else set()
     files = EVIDENCE | (FINANCING_FILES if version >= 7 else {}) | (ACTION_FILES if version >= 8 else {})
+    if version >= 14:
+        files |= PLAN_FILES
     for primary, extra in files.items():
         if primary in pending_additions:
             continue
@@ -204,7 +219,8 @@ def reviewed_coverage(events, docs, version=13):
                 "同一事项的配套文件重复或错漏 " + key,
             )
     check(
-        {x["id"]: x["alsoCovers"] for x in events if x.get("alsoCovers")} == ALSO_COVERS,
+        {x["id"]: x["alsoCovers"] for x in events if x.get("alsoCovers")}
+        == (ALSO_COVERS | (PLAN_RELATED if version >= 14 else {})),
         "跨事项披露与核读记录不一致",
     )
 
@@ -386,7 +402,7 @@ def verify():
     check(Counter(r["level"] for r in events) == idx["stats"]["levels"], "资料类型计数错误")
     check(Counter(t for r in events for t in r["tags"]) == idx["stats"]["topics"], "栏目计数错误")
     if idx.get("version", 1) >= 4:
-        reviewed_coverage(events, {row[0]: row for row in docs}, idx["version"])
+        reviewed_coverage(events, {row[0]: row for row in docs}, idx["version"], orgs)
     if idx.get("version", 1) >= 3:
         proof = {r["id"]: r for r in positions.reviewed(orgs, {d[0]: d for d in docs}, idx["version"])}
         seen = {r["id"]: r for r in events if r["kind"] in positions.KINDS or r.get("shares")}

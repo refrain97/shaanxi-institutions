@@ -4,9 +4,10 @@ import re
 import unicodedata
 
 from .dividends import dividend_info
+from .incentives import guarded, read_incentive
 from .transactions import current_scope, eligible, read_transactions
 
-VERSION = 8
+VERSION = 9
 RULES = {
     "项目投资": r"项目总投资|总投资额|投资金额|建设期|投资总额|建成投产|投入生产运营",
     "新增借款披露": r"累计新增借款|借款余额|占上年末净资产",
@@ -755,7 +756,12 @@ def match(pages, code, title, kind, posted, url, *, source_order=None):
         if info:
             return info
     correction = kind == "业绩快报" and bool(re.search(r"修正公告|更正公告", title))
-    hit = read_transactions(source_order or pages, kind, title)
+    if kind == "股权激励":
+        hit = read_incentive(pages, title, posted)
+        if not hit and guarded(title):
+            return
+    else:
+        hit = read_transactions(source_order or pages, kind, title)
     if not hit and kind in FIN and not code.endswith(".HK"):
         hit = fin_data(ls, kind, correction)
     if not hit and correction:

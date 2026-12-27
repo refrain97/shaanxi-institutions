@@ -407,8 +407,8 @@ function selection(key, options, title, value = '') {
     .map(([v, t]) => `<option value="${esc(v)}"${value === v ? ' selected' : ''}>${esc(t)}</option>`)
     .join('')}</select>${icon('down')}</label>`;
 }
-const heading = (title, note, button = '') =>
-  `<div class="page-heading"><div><h1>${esc(title)}</h1><p>${esc(note)}</p></div>${button}</div>`;
+const heading = (title, note, action = '') =>
+  `<div class="page-heading"><div><h1>${esc(title)}</h1><p>${esc(note)}${action}</p></div></div>`;
 const tablist = (map, active, attr = 'ch') =>
   `<div class="tabs" role="group" aria-label="栏目">${Object.entries(map)
     .map(([k, v]) => `<button data-${attr}="${k}" aria-pressed="${active === k}">${v}</button>`)
@@ -1558,7 +1558,11 @@ async function tracksPage() {
   if (reading !== serial) return '';
   const map = new Map();
   for (const e of all) {
-    if ((state.scope === 'oversight' && isRegulatory(e)) || (state.scope === 'legal' && isLegal(e))) {
+    if (
+      (state.scope === 'oversight' && isRegulatory(e)) ||
+      (state.scope === 'legal' && isLegal(e)) ||
+      (state.scope === 'incentives' && e.kind === '股权激励')
+    ) {
       const key = e.story || e.id;
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(e);
@@ -1590,9 +1594,9 @@ async function tracksPage() {
     projects: '基金与项目',
     portfolio: '持股与获配',
     report: '业绩分红',
+    incentives: '股权激励',
     legal: '司法与重整',
     oversight: '监管进展',
-    closed: '已终止',
   };
   if (state.scope === 'calendar') return calendarView(all, opts);
   if (state.scope === 'projects') return projectView(all, opts);
@@ -1604,6 +1608,8 @@ async function tracksPage() {
         return g.some((e) => e.tags.includes('deal') && e.kind !== '产权交易');
       case 'shares':
         return g.some((e) => /股份/.test(e.method || ''));
+      case 'incentives':
+        return g.some((e) => e.kind === '股权激励');
       case 'bid':
         return g.some((e) => e.tags.includes('tender') || e.kind === '产权交易');
       case 'pe':
@@ -1630,11 +1636,13 @@ async function tracksPage() {
   return plate(
     tablist(opts, state.scope || 'any', 'track') +
       `<div class="filter trackfilter"><b>${selected.length} 项业务</b><span class="muted">按最近披露排序</span><span class="ml">${exportButton()}</span></div>` +
-      (state.scope === 'oversight'
-        ? '<div class="notice">立案、监管措施、事先告知、正式决定与整改分列。公司公告与同一监管文书合并保留两处来源。<a href="#feed?ch=risk&range=all">全部司法与监管记录</a></div>'
-        : state.scope === 'legal'
-          ? '<div class="notice">按当事主体、案件和具体标的核对，包含解除、撤回和结案。股东的司法事项与公司自身的案件分列。<a href="#feed?ch=listed&range=all&kind=诉讼仲裁">全部诉讼仲裁公告</a>　<a href="#feed?ch=listed&range=all&kind=司法处置与冻结">司法处置与冻结</a></div>'
-          : '') +
+      (state.scope === 'incentives'
+        ? '<div class="notice">按公司和计划归并股票期权、限制性股票及员工持股。草案、实际登记和上市安排分别标注，同一批股份不宜跨阶段相加。<a href="#feed?ch=listed&kind=股权激励&range=all">逐条查看公告</a></div>'
+        : state.scope === 'oversight'
+          ? '<div class="notice">立案、监管措施、事先告知、正式决定与整改分列。公司公告与同一监管文书合并保留两处来源。<a href="#feed?ch=risk&range=all">全部司法与监管记录</a></div>'
+          : state.scope === 'legal'
+            ? '<div class="notice">按当事主体、案件和具体标的核对，包含解除、撤回和结案。股东的司法事项与公司自身的案件分列。<a href="#feed?ch=listed&range=all&kind=诉讼仲裁">全部诉讼仲裁公告</a>　<a href="#feed?ch=listed&range=all&kind=司法处置与冻结">司法处置与冻结</a></div>'
+            : '') +
       list,
     schedule(all) +
       '<section class="card sidecard"><h2>归并口径</h2><p class="muted" style="margin-top:12px">同一标的、同一笔交易或同一申请按时间串联。业绩和分红按证券代码及报告期分别串联。单次披露的重点项目也在这里保留。阶段只反映所列来源的披露时点。</p></section>' +
@@ -2111,7 +2119,14 @@ async function render(scroll = true) {
             '公告原文',
             '收录 ' + fmt(count.docs) + ' 份沪、深、北、港披露，保留原始标题。目录收录不代表已核读正文。',
           ],
-    tracks: ['业务时间线', '按交易标的和事项追踪进展，点开任一项目可查各次披露、关键日期与出处。'],
+    tracks:
+      state.scope === 'closed'
+        ? ['已终止事项', '按最近一条披露的终止状态筛选。', sublink('返回全部事项', 'tracks')]
+        : [
+            '业务时间线',
+            '按事项查看历次披露、关键日期和出处。',
+            sublink('已终止事项', 'tracks?scope=closed'),
+          ],
     history: ['历史回看', '从 2026 年 1 月 1 日起按月查阅，早期日报原件和旧版站点单独留存。'],
     sources: [
       '数据来源',

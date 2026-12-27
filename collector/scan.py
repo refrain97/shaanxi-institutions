@@ -246,6 +246,8 @@ def run():
     checked.update(read(ROOT / "collector/milestones.json"))
     checked.update(read(ROOT / "collector/capital_actions.json"))
     checked.update(read(ROOT / "collector/notice_reviews.json"))
+    checked.update(read(ROOT / "collector/financing_reviews.json"))
+    checked.update(read(ROOT / "collector/plan_reviews.json"))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),
