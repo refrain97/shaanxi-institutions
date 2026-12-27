@@ -1204,8 +1204,13 @@ function projectView(all, opts) {
     ['matched', '其中关联产品', (e) => e.kind === '基金下投' && fundsOf(e).length],
     ['later', '投后融资', (e) => e.kind === '被投企业融资'],
     ['after', '投后动态', (e) => e.kind === '投后动态'],
-    ['fund', '设立与认缴', (e) => ['基金设立', '基金认缴', '产品备案', '陕西关联备案'].includes(e.kind)],
+    [
+      'fund',
+      '设立与认缴',
+      (e) => ['基金设立', '基金认缴', '产品备案', '陕西关联备案', '基金备案进展'].includes(e.kind),
+    ],
     ['flow', '全流通申请', (e) => e.kind === '境外上市全流通'],
+    ['swap', '并购换股', (e) => e.participants?.some((f) => f.consideration)],
     ['leads', '融资线索', (e) => e.kind === '融资线索'],
   ];
   const classified = choices.slice(1);
@@ -1241,7 +1246,7 @@ function projectView(all, opts) {
   const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
-    <p class="muted">投后动态包括已投企业上市、股东变更等。设立与认缴包含已串联项目的备案节点。以上记录、投后融资、全流通申请及线索均不计入本轮下投。其他关联包括签约、发行后股东等。投资总额不代表单家机构出资。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
+    <p class="muted">投后动态包括已投企业上市、股东变更等。设立与认缴包含已串联项目的备案节点。并购换股单列原股东取得的股份和现金对价。以上记录、投后融资、全流通申请及线索均不计入本轮下投。其他关联包括签约、发行后股东等。投资总额不代表单家机构出资。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
   const listing = rows.length
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
@@ -1453,6 +1458,11 @@ function citation(url, title, more) {
 function modalTop(title, more = '') {
   return `<div class="drawer-top"><div class="row">${savedFocus ? '<button class="ico" data-action="back" aria-label="返回">' + icon('left') + '</button>' : ''}${title}</div><div class="row">${more}<button class="ico" data-action="copy" title="复制链接" aria-label="复制链接">${icon('link')}</button><button class="ico" data-action="close" aria-label="关闭">${icon('close')}</button></div></div>`;
 }
+function considerationText(t) {
+  const amount = (fen) => (fen / 1000000).toLocaleString('zh-CN', { maximumFractionDigits: 6 }) + ' 万元';
+  const cash = t.cashFen ? '现金对价 ' + amount(t.cashFen) : '无现金对价';
+  return `${cash}，首期股份对价 ${amount(t.stockFen)}。按每股 ${(t.priceFen / 100).toFixed(2)} 元折为 ${fmt(t.firstShares)} 股，见第 ${t.sharePage} 页。`;
+}
 function relationship(e, events) {
   if (e.participants) {
     return `<section class="relationship round"><h3>${esc(e.target)} · 关联基金</h3>
@@ -1461,11 +1471,12 @@ function relationship(e, events) {
        const filing = events.find((r) => r.number === f.number);
        return `<div><b>${esc(f.name)}</b>
        <span>${esc(f.role)}　${f.applicationShares ? `申请 <strong>${fmt(f.applicationShares)} 股</strong> · 附件第 ${f.sequence} 项` : f.pct ? `<strong>${esc(f.pct)}</strong> · 第 ${f.page} 页` : f.name === f.citedName ? '原文列出全称' : '原文简称　' + esc(f.citedName)}</span>
+       ${f.consideration ? `<span>${esc(considerationText(f.consideration))}</span>` : ''}
        <button class="rel-org" data-org="${esc(f.manager)}">${esc(orgs[f.manager].name)} ${icon('right')}</button>
        ${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(f.number)}　${f.filed} 备案 ${icon('right')}</button>` : external(f.url, esc(f.number) + '　' + f.filed + ' 备案 ' + icon('up'), 'smalllink to-filing')}</div>`;
      })
      .join('')}
-   <p class="quiet">${e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
+   <p class="quiet">${e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.consideration) ? '比例为交易前持有标的公司的股份比例。列示的是收购对价，现金到账另需核实。换股数量不计入定增获配或新增投资。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
   }
   const ref = e.product || (e.number && events.flatMap(fundsOf).find((f) => f.number === e.number));
   if (!ref) return '';
@@ -1525,10 +1536,10 @@ function itemPage(e, events) {
  ${facts([['关联事项', e.product ? '' : namedStory(e)], ['证券代码', e.ticker], ['披露阶段', e.stage], ['交易方式', e.method], ['产品编号', e.number], ['托管人', custody(e)], ['持股基准日', e.recordDate], [e.allocation ? '获配股数' : e.unrestricted ? '无限售条件股数' : '持股数', e.shares ? fmt(e.shares) + ' 股' : ''], ...(e.dates || []).map(([d, t]) => [d, t])])}
  ${e.related?.length ? '<div class="label">' + (e.shares ? '上市公司档案' : '关联机构') + '</div><div class="orglinks">' + e.related.map((k) => '<button class="btn" data-org="' + esc(k) + '">' + esc(orgs[k].name) + icon('right') + '</button>').join('') + '</div>' : ''}
  ${e.shares ? holdingTable(e, story) : ''}
+ ${relationship(e, events)}
  ${story.length > 1 && !story.every((r) => r.recordDate) ? '<div class="label">' + icon('circle') + '同一事项进展 · ' + story.length + ' 条</div>' + line(story, e.id) : ''}
  ${mentions.length ? '<div class="label">其他事项中也涉及本案的披露</div>' + line(mentions) : ''}
  ${separate ? '<div class="label">相关事项 · 分开记录</div><button class="btn" data-item="' + esc(separate.id) + '">' + esc(e.alsoCovers) + icon('right') + '</button>' : ''}
- ${relationship(e, events)}
  <div class="label">${icon('article')}原始资料</div>
  ${e.links.map(([u, t, p]) => citation(u, t || e.title, [new URL(u).hostname, p].filter(Boolean).join(' · '))).join('')}
  ${related.length ? '<div class="label">' + icon('circle') + '该主体其他动态</div>' + line(related.slice(0, 6)) : ''}
@@ -1838,7 +1849,12 @@ function download() {
               (f.applicationShares
                 ? ` 申请全流通 ${f.applicationShares} 股 附件第 ${f.sequence} 项`
                 : f.pct
-                  ? ' ' + f.pct + ' 第 ' + f.page + ' 页'
+                  ? ' ' +
+                    f.pct +
+                    ' 第 ' +
+                    f.page +
+                    ' 页' +
+                    (f.consideration ? ' ' + considerationText(f.consideration) : '')
                   : ' ' + f.citedName),
           )
           .join(' / '),

@@ -8,14 +8,17 @@ from urllib.parse import urlsplit
 from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
-from .portfolio import DEALS, DISCLOSURES, EXTENSIONS, check_anchor
-from .tracks import ALSO_COVERS, EVIDENCE, FINANCING_FILES
+from .portfolio import DISCLOSURES, REGISTERS, check_anchor
+from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
 
-def reviewed_coverage(events, docs, version=7):
+def reviewed_coverage(events, docs, version=8):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
+    registers = REGISTERS[: max(0, version - 5)]
+    if version >= 8:
+        records += reviewed(docs, "capital_actions.json")
     if version >= 7:
         records += reviewed(docs, "milestones.json")
     if version >= 6:
@@ -28,7 +31,7 @@ def reviewed_coverage(events, docs, version=7):
             "监管文书遗漏",
         )
         check(all("fc" + key in by_id for key in listing_flow.BOOK), "境外上市备案附件遗漏")
-    for register in [DEALS] if version == 6 else [DEALS, EXTENSIONS] if version >= 7 else []:
+    for register in registers:
         for item in register["events"]:
             entry = by_id.get(item["id"])
             check(
@@ -70,11 +73,15 @@ def reviewed_coverage(events, docs, version=7):
         check(actual and actual["links"][0] == expected["links"][0], "核读公告或原文页码缺失 " + key)
         if version >= 6:
             check(all(link in actual["links"] for link in expected["links"]), "遗漏配套出处 " + key)
-        if version >= 7 and not expected.get("story") and key in EXTENSIONS["updates"]:
-            expected["story"] = EXTENSIONS["updates"][key].get("story", "")
+        for register in registers:
+            update = register["updates"].get(key, {})
+            # An additional issuer can establish that two disclosures concern one transaction.
+            if update.get("story"):
+                expected["story"] = update["story"]
         check(all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key)
     pending_additions = set(read(ROOT / "collector/supplement.json")) if version < 6 else set()
-    for primary, extra in (EVIDENCE | (FINANCING_FILES if version >= 7 else {})).items():
+    files = EVIDENCE | (FINANCING_FILES if version >= 7 else {}) | (ACTION_FILES if version >= 8 else {})
+    for primary, extra in files.items():
         if primary in pending_additions:
             continue
         event = by_id[primary]
@@ -260,10 +267,8 @@ def verify():
                 "上市公司原文和持股、获配数据不符",
             )
         rounds = set(DISCLOSURES["rounds"])
-        if idx["version"] >= 6:
-            rounds.update(DEALS["rounds"])
-        if idx["version"] >= 7:
-            rounds.update(EXTENSIONS["rounds"])
+        for register in REGISTERS[: max(0, idx["version"] - 5)]:
+            rounds.update(register["rounds"])
         check(
             {r["id"] for r in events if r.get("participants") and r["kind"] != listing_flow.KIND} == rounds,
             "项目与参与基金关联缺失",

@@ -13,7 +13,7 @@ on:
         required: false
         default: false
       draft:
-        description: 仅复核历史公告正文，输出待核提取结果，不发布
+        description: 仅复核历史正文，不发布。与年度重查同时勾选时，改查公告内的基金全称及页码
         type: boolean
         required: false
         default: false
@@ -44,6 +44,8 @@ jobs:
           python -m unittest discover -s tests
       - name: 历史正文复核
         if: inputs.draft
+        env:
+          FUND_REFERENCES: ${{ inputs.archive && '1' || '0' }}
         run: python -u -m collector.scan
       - uses: actions/upload-artifact@v4
         if: inputs.draft

@@ -1,0 +1,294 @@
+"""On-demand search for registered fund names in the full text of issuer filings.
+
+Only public identifiers, matching pages and a small fixed set of labels leave the
+reader. A mention is not evidence of an investment. This module never publishes.
+"""
+
+import json
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from .base import (
+    DATA,
+    ROOT,
+    TODAY,
+    WORK,
+    check,
+    clean,
+    day,
+    grab,
+    month_rows,
+    now,
+    previous,
+    read,
+    write,
+)
+
+KINDS = {
+    "定期报告",
+    "业绩公告",
+    "金融投资",
+    "并购重组",
+    "对外投资",
+    "股权增资",
+    "资产交易",
+    "股权融资",
+    "控制权变化",
+    "股权与资产划转",
+    "减持",
+    "增持",
+    "股份转让",
+    "限售解禁",
+    "持股变动",
+    "一致行动关系",
+}
+DETAILS = re.compile(
+    "招股说明书|发行情况报告书|股份上市公告书|发行结果暨|募集说明书[（(]注册稿|发行人及保荐机构.*回复|参与设立|私募基金|投资合伙企业"
+)
+EXCLUDE = re.compile(
+    "摘要|保荐书|独立财务顾问|审计报告|核查意见|声明|律师|承诺函|会计师|更正说明|提示性公告.*招股"
+)
+LABELS = (
+    "已完成出资",
+    "对外投资",
+    "新增投资",
+    "实缴",
+    "认缴",
+    "投资款",
+    "出资额",
+    "出资比例",
+    "持股比例",
+    "结构化主体",
+    "股权转让",
+    "获配",
+    "股东",
+    "关联方",
+    "释义",
+)
+LIMIT = 800
+
+
+def key(text):
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
+
+
+def scan_kind(title):
+    from .topics import classify
+
+    kind = classify(title)
+    if kind in KINDS:
+        return kind
+    if DETAILS.search(title) and not EXCLUDE.search(title):
+        return "股权融资"
+    return ""
+
+
+def make_index(names):
+    """Reject ambiguous names. Require a complete legal name including its suffix."""
+    buckets = defaultdict(set)
+    for no, name in names.items():
+        text = key(name)
+        if len(text) >= 8 and re.fullmatch(r"[A-Za-z0-9]{4,12}", no):
+            buckets[text].add(no)
+    return {s: next(iter(ids)) for s, ids in buckets.items() if len(ids) == 1}
+
+
+def locate(texts, names):
+    """Only a page with a full, unique name can enter the manual review queue."""
+    # Group by the first two characters to keep page scanning bounded.
+    blocks = defaultdict(dict)
+    for name, number in names.items():
+        blocks[name[:2]][name] = number
+    initials = set(name[0] for name in blocks)
+    matched = defaultdict(list)
+    seen = chars = 0
+    for i, raw in enumerate(texts, 1):
+        seen = i
+        text = key(raw)
+        chars += len(text)
+        if not text or not re.search("基金|合伙|投資|投资|资产|证券|資產|股权|创投|公司", text):
+            continue
+        positions = {text[n : n + 2] for n, c in enumerate(text) if c in initials}
+        for start in sorted(positions & blocks.keys()):
+            for name, no in blocks[start].items():
+                if name not in text:
+                    continue
+                # Search terms aid review, never serve as a role or transaction date.
+                at = text.index(name)
+                nearby = text[max(0, at - 180) : at + len(name) + 180]
+                matched[no].append([i, [word for word in LABELS if word in nearby]])
+    check(chars >= 100, "无文本层")
+    return dict(pages=seen, funds=dict(matched))
+
+
+def pdf_check(data, names):
+    import pymupdf
+
+    pymupdf.TOOLS.mupdf_display_errors(False)
+    pymupdf.TOOLS.mupdf_display_warnings(False)
+    with pymupdf.open(stream=data, filetype="pdf") as document:
+        check(not document.needs_pass and 0 < document.page_count <= LIMIT, "加密或页数过多")
+
+        def pages():
+            for p in document:
+                check(max(p.rect.width, p.rect.height) <= 4000, "页面尺寸异常")
+                yield p.get_text("text", sort=True)[:26000]
+
+        return locate(pages(), names)
+
+
+def regular_catalog(manager):
+    from .funds import FUND, paged
+
+    records = paged("fund", {"keywordCode": manager["code"]})
+    refs = {}
+    for r in records:
+        ids = {str(x.get("managerId")) for x in r.get("managersInfo", [])}
+        if manager["mid"] not in ids and (
+            ids or not r.get("managerUrl", "").endswith("/" + manager["mid"] + ".html")
+        ):
+            continue
+        code = clean(r.get("fundNo"))
+        if not r.get("putOnRecordDate") or not re.fullmatch("[A-Za-z0-9]{4,12}", code):
+            continue
+        stamp = day(r["putOnRecordDate"])
+        if stamp <= TODAY and r.get("fundName") and str(r["id"]).isdigit():
+            check(code not in refs, "公示基金编号重复")
+            refs[code] = [clean(r["fundName"]), manager["code"], stamp, FUND + str(r["id"]) + ".html"]
+    return refs
+
+
+def catalog():
+    from .portfolio import ANCHORS, product
+    from .recovery import failed_then_retry
+
+    by_number = {}
+    ambiguous = set()
+
+    def add(no, rec):
+        prior = by_number.get(no)
+        if prior and (key(prior[0]) != key(rec[0]) or prior[1:] != rec[1:]):
+            ambiguous.add(no)
+        else:
+            by_number[no] = rec
+
+    for no, f in ANCHORS.items():
+        add(no, [f[0], f[1], f[3], product(no)["url"]])
+    for event in month_rows("events"):
+        if event["kind"] in {"产品备案", "陕西关联备案"}:
+            add(event["number"], [event["title"], event["org"], event["date"], event["links"][0][0]])
+    people = [
+        m
+        for m in read(DATA / "orgs.json").values()
+        if m["kind"] in ("pe", "sec") and not m.get("stale") and m["code"].startswith("P")
+    ]
+    complete, failed, retried = failed_then_retry(people, regular_catalog)
+    for group in complete.values():
+        for no, record in group.items():
+            add(no, record)
+    for no in ambiguous:
+        by_number.pop(no, None)
+    names = make_index({no: entry[0] for no, entry in by_number.items()})
+    status = dict(
+        managers=len(people),
+        done=len(complete),
+        failed=sorted(failed),
+        retried=len(retried),
+        uniqueNames=len(names),
+        excluded=len(ambiguous),
+    )
+    return names, by_number, status
+
+
+def inspect_doc(document, start):
+    from .recovery import retryable
+    from .scan import trusted
+
+    if time.monotonic() - start > 3000:
+        return dict(error="下批复核")
+    check(trusted(document), "公告链接未通过校验")
+    try:
+        data = grab(document[4], limit=48_000_000, tries=2, timeout=(8, 25))
+        if not data.startswith(b"%PDF-"):
+            return dict(error="未取到原文")
+        result = subprocess.run(
+            [sys.executable, "-m", "collector.references", "--read"],
+            cwd=ROOT,
+            input=data,
+            check=True,
+            timeout=55,
+            capture_output=True,
+        )
+        return json.loads(result.stdout)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        return dict(error=type(exc).__name__, retry=retryable(exc))
+
+
+def review():
+    """Search long filings on the temporary cloud runner without saving any PDF."""
+    start = time.monotonic()
+    names, proofs, status = catalog()
+    check(names, "暂无可供复核的基金公示")
+    write(WORK / "names.json", names)
+    docs = [r + [kind] for r in month_rows("docs") if (kind := scan_kind(r[3]))]
+    print("产品及文档", status["uniqueNames"], len(docs), flush=True)
+    attempts = 0
+    results = {}
+    for turn in range(2):
+        todo = [r for r in docs if not turn or results.get(r[0], {}).get("retry")]
+        if not todo or time.monotonic() - start > 3000:
+            break
+        if turn:
+            attempts = len(todo)
+        with ThreadPoolExecutor(2) as pool:
+            jobs = {pool.submit(inspect_doc, r, start): r[0] for r in todo}
+            for i, f in enumerate(as_completed(jobs), 1):
+                results[jobs[f]] = f.result()
+                if i % 50 == 0:
+                    print("复核进度", i, len(todo), flush=True)
+    matches = {k: v["funds"] for k, v in results.items() if v.get("funds")}
+    missing = {
+        r[0]: results.get(r[0], {}).get("error", "未处理")
+        for r in docs
+        if "pages" not in results.get(r[0], {})
+    }
+    relevant = {n: proofs[n] for obj in matches.values() for n in obj}
+    summary = dict(
+        total=len(docs),
+        processed=len(docs) - len(missing),
+        retried=attempts,
+        matched=len(matches),
+        pages=sum(v.get("pages", 0) for v in results.values()),
+    )
+    check(summary["processed"], "未读到公开原文")
+    print("年内公告复核", summary, "产品", len(relevant), flush=True)
+    out = dict(
+        base=previous()["at"],
+        at=now(),
+        catalog=status,
+        summary=summary,
+        failed=missing,
+        products=relevant,
+        matches=matches,
+    )
+    write(WORK / "review/public-readings.json", out)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--read"]:
+        if sys.platform.startswith("linux"):
+            import resource
+
+            resource.setrlimit(resource.RLIMIT_AS, (864 * 1024 * 1024,) * 2)
+            resource.setrlimit(resource.RLIMIT_CPU, (43, 45))
+        data = sys.stdin.buffer.read(48_000_001)
+        check(len(data) <= 48_000_000 and data.startswith(b"%PDF-"), "非公开公告PDF")
+        try:
+            print(json.dumps(pdf_check(data, read(WORK / "names.json"))))
+        except ValueError:
+            print(json.dumps(dict(error="需另核原件")))

@@ -275,6 +275,7 @@ def build():
     events.extend(reviewed(docs))
     events.extend(reviewed(docs, "supplement.json"))
     events.extend(reviewed(docs, "milestones.json"))
+    events.extend(reviewed(docs, "capital_actions.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -380,7 +381,7 @@ def build():
     reading = read(WORK / "reading-log.json", base.get("reading", {}))
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     idx = dict(
-        version=7,
+        version=8,
         reading=ledger,
         at=stamp,
         today=TODAY,

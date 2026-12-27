@@ -1,0 +1,281 @@
+{
+  "events": [
+    {
+      "id": "f2611201010103615",
+      "org": "regional101000000794",
+      "date": "2026-11-20",
+      "kind": "陕西关联备案",
+      "title": "江苏盛宇芯天产业投资合伙企业（有限合伙）",
+      "body": "成立于 2026-11-20，2026-11-20 备案。公示托管人：交通银行股份有限公司。西安天利为有限合伙人，管理人在上海，本条按陕西关联备案单列。",
+      "number": "SLW607",
+      "custodian": "交通银行股份有限公司",
+      "links": [
+        [
+          "https://gs.amac.org.cn/amac-infodisc/res/pof/fund/2611201010103615.html",
+          "基金公示 · SLW607"
+        ]
+      ],
+      "source": "中基协",
+      "level": "公示字段",
+      "dateType": "备案日",
+      "story": "华天科技 · 江苏盛宇芯天产业基金",
+      "related": [
+        "002185.SZ"
+      ],
+      "stage": "产品备案",
+      "tags": [
+        "pe"
+      ]
+    }
+  ],
+  "updates": {
+    "c1225674222": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-17/1225674222.PDF",
+      "tags": [
+        "pe",
+        "listed"
+      ],
+      "related": [
+        "regional101000000794"
+      ]
+    },
+    "c1225675816": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-18/1225675816.PDF",
+      "tags": [
+        "pe",
+        "listed"
+      ],
+      "related": [
+        "regional101000000794"
+      ]
+    },
+    "c1225680707": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-21/1225680707.PDF",
+      "tags": [
+        "pe",
+        "listed"
+      ],
+      "related": [
+        "regional101000000794"
+      ],
+      "attach": "SLW607"
+    },
+    "o00da7c7656128be9": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-03/1225652684.PDF",
+      "story": "国际医学 · 2025 年定增"
+    },
+    "sc7c69ecdf821b08b": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225721311.PDF",
+      "story": "国际医学 · 2025 年定增"
+    },
+    "o8e5dddb4598f99d0": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225620317.PDF",
+      "story": "西部材料 · 2026 年定增"
+    },
+    "s395fe98e08f6f966": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-11/1225719780.PDF",
+      "story": "西部材料 · 2026 年定增"
+    },
+    "c1225399504": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-06-30/1225399504.PDF",
+      "story": "天和防务 · 2024 年定增"
+    },
+    "ofbc3b7a14d570a7f": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225643629.PDF",
+      "story": "天和防务 · 2024 年定增"
+    },
+    "c1225621209": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225621209.PDF",
+      "story": "西测测试 · 2026 年定增"
+    },
+    "ob26159952c5c0075": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-09/1225664423.PDF",
+      "story": "西测测试 · 2026 年定增"
+    },
+    "c1225652018": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-03/1225652018.PDF",
+      "page": "第 3、9、11、13–17 页"
+    },
+    "c1224958869": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-01-31/1224958869.PDF",
+      "story": "炬光科技 · 控股股东及一致行动人权益变化"
+    },
+    "s9d7e0b7a95f77ec8": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225720873.PDF",
+      "story": "炬光科技 · 2026 年定增",
+      "body": "12 月 11 日董事会通过修订稿，募集总额与补流金额分别较 8 月预案调低 4,583.97 万元。公司按此前股东会授权调整，无需再提交股东会。本次还披露了审核问询回复。",
+      "dates": [
+        [
+          "2026-12-11",
+          "董事会调减募资上限"
+        ]
+      ]
+    },
+    "o6a64474577aa0742": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225643491.PDF",
+      "story": "供销大集 · 星悦茂（长沙）"
+    },
+    "sc27f1036cceefaa3": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-11/1225718472.PDF",
+      "story": "秦川机床 · 摘牌西北永新所持忠诚机床股份",
+      "body": "拟经甘肃省产权交易所摘牌受让西北永新涂料所持 1.5873% 股权，挂牌底价约 784.06 万元。另向仁仁投资收购 42.0635% 股权的事项尚在办理工商变更，交割尚未全部完成。"
+    },
+    "s5a2b0d4869e866bf": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-03/1225704009.PDF",
+      "story": "北化股份 · 实际控制人拟变更"
+    },
+    "sa919f81b1b9b8595": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-11/1225720884.PDF",
+      "story": "节能铁汉 · 西安启源装备"
+    },
+    "c1225012102": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-03-16/1225012102.PDF",
+      "related": [
+        "300775.SZ"
+      ]
+    },
+    "c1225012107": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-03-17/1225012107.PDF",
+      "related": [
+        "301306.SZ"
+      ]
+    },
+    "c1225692972": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-28/1225692972.PDF",
+      "story": "西部超导与凯立新材 · 聚能医工增资",
+      "related": [
+        "688122.SH"
+      ]
+    },
+    "c1225691806": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-11-28/1225691806.PDF",
+      "related": [
+        "688269.SH"
+      ],
+      "tags": [
+        "pe",
+        "listed"
+      ]
+    },
+    "s4245846b7f012a79": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-15/1225724778.PDF",
+      "story": "西部超导与凯立新材 · 聚能医工增资"
+    },
+    "s6c27ad1f034f76b2": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225722456.PDF",
+      "story": "隆基绿能 · 2027 年外汇衍生品"
+    },
+    "sf2300522b36951a4": {
+      "expected": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225722456.PDF",
+      "story": "隆基绿能 · 2027 年商品期货套保"
+    }
+  },
+  "orgs": {
+    "regional101000000794": {
+      "name": "上海盛宇股权投资基金管理有限公司",
+      "kind": "source",
+      "scope": "陕西关联产品管理人",
+      "src": "https://gs.amac.org.cn/amac-infodisc/res/pof/manager/101000000794.html"
+    }
+  },
+  "rounds": {
+    "c1225652018": [
+      "华羿微电子股份有限公司",
+      [
+        [
+          "SJL036",
+          "交易前股东",
+          "3.12%",
+          14,
+          {
+            "cashFen": 5107500000,
+            "stockFen": 11445000000,
+            "priceFen": 833,
+            "firstShares": 13739495,
+            "sharePage": 15
+          }
+        ],
+        [
+          "SGP360",
+          "交易前股东",
+          "0.52%",
+          14,
+          {
+            "cashFen": 0,
+            "stockFen": 2725000000,
+            "priceFen": 833,
+            "firstShares": 3271308,
+            "sharePage": 16
+          }
+        ],
+        [
+          "SGP601",
+          "交易前股东",
+          "0.42%",
+          14,
+          {
+            "cashFen": 0,
+            "stockFen": 2180000000,
+            "priceFen": 833,
+            "firstShares": 2617046,
+            "sharePage": 16
+          }
+        ],
+        [
+          "SLR316",
+          "交易前股东",
+          "0.31%",
+          14,
+          {
+            "cashFen": 0,
+            "stockFen": 1635000000,
+            "priceFen": 833,
+            "firstShares": 1962785,
+            "sharePage": 16
+          }
+        ]
+      ]
+    ],
+    "c1225691806": [
+      "西安聚能医工科技有限公司",
+      [
+        [
+          "SQS010",
+          "增资前股东，放弃优先认购",
+          "5.0000%",
+          9
+        ]
+      ]
+    ]
+  },
+  "funds": {
+    "SLW607": [
+      "江苏盛宇芯天产业投资合伙企业（有限合伙）",
+      "regional101000000794",
+      "101000000794",
+      "2026-11-20",
+      "2611201010103615"
+    ],
+    "SGP360": [
+      "西安西高投基石投资基金合伙企业（有限合伙）",
+      "P1002877",
+      "101000003355",
+      "2019-06-04",
+      "1906041454108272"
+    ],
+    "SGP601": [
+      "陕西工业技改电子轻工产业投资基金合伙企业（有限合伙）",
+      "P1069488",
+      "1705250803102362",
+      "2019-06-28",
+      "1906281711106126"
+    ],
+    "SLR316": [
+      "陕西兴航成投资基金合伙企业（有限合伙）",
+      "P1062479",
+      "1702101455103859",
+      "2020-09-09",
+      "2009091721111587"
+    ]
+  }
+}

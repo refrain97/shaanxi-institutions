@@ -42,8 +42,10 @@ for _number, _fund in read(ROOT / "collector/positions.json")["funds"].items():
 DISCLOSURES = read(ROOT / "collector/disclosures.json")
 DEALS = read(ROOT / "collector/deployments.json")
 EXTENSIONS = read(ROOT / "collector/evidence.json")
+ISSUERS = read(ROOT / "collector/issuers.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS)
 ROUNDS = {}
-for _bank in (DISCLOSURES, DEALS, EXTENSIONS):
+for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
         check(_number not in ANCHORS, "同一产品只保存一份身份")
         ANCHORS[_number] = tuple(_fund)
@@ -54,10 +56,10 @@ for _bank in (DISCLOSURES, DEALS, EXTENSIONS):
 def checked_disclosures(orgs, docs):
     """Cross-check archival exchange documents against the unfiltered title register."""
     orgs.update(DISCLOSURES["orgs"])
-    orgs.update(DEALS["orgs"])
-    orgs.update(EXTENSIONS["orgs"])
-    yield from deepcopy(EXTENSIONS["events"])
-    yield from deepcopy(DEALS["events"])
+    for register in REGISTERS:
+        orgs.update(register["orgs"])
+    for register in reversed(REGISTERS):
+        yield from deepcopy(register["events"])
     lookup = {row[4].lower(): row for row in docs.values()}
     for record in DISCLOSURES["events"]:
         if record["source"] == "披露易":
@@ -89,6 +91,19 @@ def participant(record):
     """Financial tables have a percentage and page. News has only an attributed role."""
     number, role, *detail = record
     ref = product(number)
+    if role == "交易前股东":
+        pct, page, terms = detail
+        check(0 < float(pct.rstrip("%")) <= 100 and page > 0, "标的股东表错误")
+        # All consideration amounts are in fen. The issuer rounds down separately per counterparty.
+        check(
+            set(terms) == {"cashFen", "stockFen", "priceFen", "firstShares", "sharePage"}
+            and all(type(x) is int and x >= 0 for x in terms.values())
+            and terms["priceFen"] > 0
+            and terms["sharePage"] > 0
+            and terms["firstShares"] == terms["stockFen"] // terms["priceFen"] > 0,
+            "重组对价与股份数量不符",
+        )
+        return dict(ref, role=role, pct=pct, page=page, consideration=deepcopy(terms))
     if len(detail) == 2:
         pct, page = detail
         check(
@@ -119,6 +134,8 @@ def check_anchor(row, orgs):
         check(len({x["number"] for x in parts}) == len(parts), "同轮同一产品被重复登记")
         for info, record in zip(parts, expected[1]):
             check(info == participant(record), "基金名称、角色或股东表位置不一致")
+            if "consideration" in info:
+                check(row["kind"] == "并购重组" and not row.get("shares"), "重组对价混入新投资")
             if "citedName" in info:
                 check(
                     (info["role"] == "原投资方") == (row["kind"] == "被投企业融资"),
@@ -184,7 +201,7 @@ def join(row):
             if target:
                 row.setdefault("target", target[1])
         row.setdefault("story", row.get("target", row["title"]) + " · 股权融资")
-    for register in (DEALS, EXTENSIONS):
+    for register in REGISTERS:
         if row["id"] not in register["updates"]:
             continue
         fields = deepcopy(register["updates"][row["id"]])

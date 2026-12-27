@@ -227,6 +227,7 @@ def run():
     checked = set(read(ROOT / "collector/reviewed.json"))
     checked.update(read(ROOT / "collector/supplement.json"))
     checked.update(read(ROOT / "collector/milestones.json"))
+    checked.update(read(ROOT / "collector/capital_actions.json"))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),
@@ -242,6 +243,10 @@ def run():
 
 
 def draft():
+    if os.environ.get("FUND_REFERENCES") == "1":
+        from .references import review
+
+        return review()
     entries = queue()
     results = harvest(entries, checkpoint=True, limit_seconds=3000)
     payload = dict(version=VERSION, base=previous()["at"], at=now(), count=len(entries), items=results)

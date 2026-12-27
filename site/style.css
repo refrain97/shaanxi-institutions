@@ -1139,6 +1139,7 @@ dialog::backdrop {
 .details h2 {
   font-size: 23px;
   line-height: 1.55;
+  text-wrap: balance;
   margin: 15px 0 10px;
 }
 .details .excerpt {
@@ -3110,7 +3111,7 @@ button.holding-line[aria-pressed='true'] {
 }
 .project-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 20px var(--pad) 0;
   background: var(--light);
   border-radius: 11px;
@@ -3174,16 +3175,15 @@ button.holding-line[aria-pressed='true'] {
 }
 @media (max-width: 650px) {
   .project-filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin: 14px var(--pad) 0;
   }
   .project-filters a {
-    padding: 10px 1px;
-    font-size: 11px;
+    padding: 8px clamp(7px, 3vw, 16px);
+    font-size: 12px;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
   }
   .project-filters b {
     font-size: 19px;
@@ -3235,14 +3235,5 @@ button.holding-line[aria-pressed='true'] {
     min-width: 0;
     font-size: 12px;
     letter-spacing: 0;
-  }
-}
-
-@media (min-width: 1210px) {
-  .project-filters {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
-  }
-  .project-filters a {
-    font-size: 12px;
   }
 }

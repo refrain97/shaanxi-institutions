@@ -128,8 +128,21 @@ FINANCING_FILES = {
 }
 
 
+ACTION_FILES = {
+    "c1225542741": ("c1225542739", "c1225542740"),
+    "c1225079933": ("c1225079934", "c1225079930", "c1225079931"),
+    "c1225464376": ("c1225464382", "c1225464346"),
+    "c1225551668": ("c1225551669",),
+    "c1225384054": ("c1225384056",),
+    "c1225399504": ("c1225399500",),
+    "c1225590947": ("c1225590946", "c1225590949"),
+    "c1225621209": ("c1225621207", "c1225621206"),
+}
+SUPPORTING_FILES = EVIDENCE | FINANCING_FILES | ACTION_FILES
+
+
 def supporting_files(event, docs):
-    for key in EVIDENCE.get(event["id"], FINANCING_FILES.get(event["id"], ())):
+    for key in SUPPORTING_FILES.get(event["id"], ()):
         _, issuer, date, title, url = docs[key]
         check((issuer, date) == (event["org"], event["date"]), "同一事项补充材料不匹配 " + key)
         if not any(x[0].lower() == url.lower() for x in event["links"]):
