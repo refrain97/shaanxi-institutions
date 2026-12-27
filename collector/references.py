@@ -21,6 +21,7 @@ from .base import (
     check,
     clean,
     day,
+    digest,
     grab,
     month_rows,
     now,
@@ -73,6 +74,65 @@ LABELS = (
     "释义",
 )
 LIMIT = 800
+
+
+def public_index(docs, events, orgs, date):
+    """Rejoin reviewed page numbers to the published directory and verified fund details.
+
+    The index is independent of the event ledger. It is safe to include a mention
+    before a fund's eventual filing, provided the UI shows both dates separately.
+    """
+    from .portfolio import ANCHORS, product, same_manager
+
+    proof = read(ROOT / "collector/fund_mentions.json")
+    filers = {e["number"]: e for e in events if e["kind"] in {"产品备案", "陕西关联备案"}}
+    primary = {}
+    for event in events:
+        if not event.get("reportId") and not event.get("shares"):
+            primary.setdefault((event["org"], event["links"][0][0]), event["id"])
+    check(
+        proof["checked"] <= date and 0 < len(proof["matches"]) <= proof["scanned"] <= proof["pages"],
+        "全称检索统计异常",
+    )
+    funds = {}
+    rows = []
+    for ident, (fingerprint, matches) in proof["matches"].items():
+        check(
+            ident in docs and digest(*docs[ident]) == fingerprint and matches, "检索公告目录变化 " + ident
+        )
+        _, stock, posted, title, url = docs[ident]
+        check(posted <= proof["checked"] and orgs[stock]["kind"] == "listed", "公告来源日期或证券错误")
+        entry = primary.get((stock, url), "")
+        for number, pages in matches.items():
+            check(
+                pages
+                and pages == sorted(set(pages))
+                and all(type(p) is int and 0 < p <= LIMIT for p in pages),
+                "基金提及页码错误",
+            )
+            if number not in funds:
+                if number in ANCHORS:
+                    ref = product(number)
+                    check(same_manager(ref, orgs, ("pe", "sec")), "提及产品关联身份不一致")
+                else:
+                    check(number in filers, "基金公示缺失 " + number)
+                    row = filers[number]
+                    ref = dict(
+                        number=number,
+                        name=row["title"],
+                        manager=row["org"],
+                        filed=row["date"],
+                        url=row["links"][0][0],
+                    )
+                check(ref["filed"] <= date and ref["manager"] in orgs, "基金所属机构未列入目录")
+                funds[number] = ref
+            rows.append([ident, stock, posted, title, url, number, pages, entry])
+    unique = make_index({n: f["name"] for n, f in funds.items()})
+    check(len(unique) == len(funds) <= proof["names"], "多个产品共用名称，需另核")
+    rows.sort(key=lambda r: (r[2], r[0], r[5]), reverse=True)
+    summary = {k: proof[k] for k in ("checked", "scanned", "pages", "names")}
+    summary.update(count=len(rows), documents=len(proof["matches"]), products=len(funds))
+    return dict(summary=summary, funds=funds, rows=rows)
 
 
 def key(text):

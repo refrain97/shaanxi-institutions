@@ -148,6 +148,13 @@ def issuer_notice(title):
         title,
     ) and not re.search(r"不存在|未涉及|不涉及|无关|无.{0,8}重整计划", title):
         return "破产重整"
+    if not re.search("不存在|未发生|无逾期|无担保|未涉及", title):
+        if re.search(r"(?:贷款|债务|借款).{0,7}逾期", title):
+            return "逾期解除" if re.search("逾期.{0,4}解除", title) else "金融债务逾期"
+        if re.search("关于履行担保责任的公告|代偿.{0,12}贷款", title):
+            return "担保代偿"
+        if re.search("预重整(?:期限|终结|延期|进展)", title):
+            return "预重整"
     if re.search(r"(股份|股权|股东).{0,22}质押|质押.{0,15}股份", title):
         return "股份质押"
     if re.search(r"(签订|签署|续签).{0,36}金融服务(框架)?协议", title):
@@ -246,7 +253,7 @@ def categories(row, org):
     if org["kind"] != "source":
         tags.add(org["kind"])
     if row["kind"] in LEVELS or re.search(
-        "司法处置|司法冻结|诉讼|仲裁|破产|重整|重整与清算招募|资产预处置", row["kind"]
+        "司法处置|司法冻结|诉讼|仲裁|破产|重整|重整与清算招募|资产预处置|逾期|担保代偿", row["kind"]
     ):
         tags.add("risk")
     if re.search(

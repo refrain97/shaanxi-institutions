@@ -88,9 +88,7 @@ class IssuerEvidence(unittest.TestCase):
         self.assertEqual(name, "陕西甲乙丙科技有限公司")
         self.assertEqual(item["kind"], "股权融资")
         self.assertNotIn("pe", item["tags"])
-        self.assertIsNone(
-            university.reported("999", "完成融资", "2026-07-11", raw.replace("陕西", "山西"))
-        )
+        self.assertIsNone(university.reported("999", "完成融资", "2026-07-11", raw.replace("陕西", "山西")))
         self.assertIsNone(
             university.reported("999", "计划融资", "2026-07-11", raw.replace("完成", "拟完成"))
         )
@@ -116,4 +114,4 @@ class IssuerEvidence(unittest.TestCase):
         self.assertGreaterEqual(len([e for e in events if e.get("product")]), 4)
         self.assertFalse(any(e.get("date") == "2025-09-16" for e in events))
         for e in events:
-            check_anchor(e, orgs)
+            check_anchor(e, orgs, previous()["version"])

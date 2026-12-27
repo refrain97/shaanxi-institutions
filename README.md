@@ -16,6 +16,9 @@
 | 希望回查发行和转股 | [泰金新能](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225049402)按招股书核对股东的基金编号，再看发行后的股东表。[宝钛转债](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225598477)和[莱特转债](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225616703)分别追踪受理、发行、上市、转股价格变动或下修决定。 |
 | 监管文书如何与公告关联 | [监管进展](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=oversight)分别展示立案、事先告知、措施、决定和整改。已核对同一事项的交易所公告及监管文书保留两个出处。 |
 | 哪些产品进入股东表或获配定增 | [持股与获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio)按产品和证券代码查公开样本。点日期切换披露时点。 |
+| 哪些公告提到了具体基金 | [公告中查基金](https://refrain97.github.io/shaanxi-institutions/#docs?level=mentions&range=all)按基金编号、管理人、上市公司、简称或代码检索。点页码打开 PDF，点产品名查公示。[披露早于备案](https://refrain97.github.io/shaanxi-institutions/#docs?level=mentions&range=all&scope=early)单独筛选。 |
+| 上市公司出资和基金下投如何区分 | [报告附注](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=reports)可回到报告的财务摘要和原文。[西高投益慧](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=fnyh0126)区分项目公司设立、产品备案和有限合伙人缴款。[虹阳显示](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=m2402c9a88e437529)列出股权转让前后的持股及部分退出价款。 |
+| 如何核对新股获配 | [泰金新能发行结果](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225031666)可回看五只产品的初配明细、限售数量、金额及原文。根据发行结果核对网下弃购为零后列示，申购量与获配量分开。 |
 | 基金作为原股东能取得多少收购对价 | [并购换股](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=swap)分列原持股、现金对价与首期股份。[华羿微电](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=c1225652018)可按基金查发行股数和原表页码。 |
 | 省外管理的基金与陕西有什么关系 | [江苏盛宇芯天](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=c1225680707)分别列出西安天利认缴、工商登记、中基协备案和上市公司公告。年度备案只按基金编号计一次。 |
 | 并购进展到哪一步 | [涉及股份支付的交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=shares)可按交易标的查询。时间线保留变更、终止和交割记录。 |
@@ -57,6 +60,14 @@
 - 勾选“从 2026 年起重新核对公告目录和基金备案”可重扫主要目录及可用的历史栏目。勾选“仅复核历史正文”只生成保留一天的中间结果，不发布。不会把原始 PDF、网页整页或抓取缓存存到站点。
 - 同时勾选年度重查与正文复核时，改为在年内定期报告、并购及投融资等公告中搜索基金全称。按中基协登记编号和管理人 ID 读取产品，补充已核验的公示。名称归一后出现同名或身份冲突的候选不会进入匹配结果。临时结果记录命中页码、检索提示和失败编号。每份文件最多读 800 页，文字层缺失、表格断行、简称或繁简差异可能造成遗漏。正文提及不自动进入下投、持股或定增获配统计。
 - 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
+
+## 原文检索和业务核读
+
+2026 年 12 月 27 日的[云端复核记录](https://github.com/refrain97/shaanxi-institutions/actions/runs/52059393094)以 2,413 个无重名结果的公示产品全称检索 996 份公告的文字层，覆盖 59,924 页。97 份公告出现 67 只基金。原文检索页将一份公告内同一产品的所有页码合并，计 207 条，支持筛选和导出。这里的数量不代表新增业务，亦不表示逐页人工核读。
+
+- 基金项目、交易对价、持股和获配须逐项核对角色、页码和时间。仅持有基金份额、签订协议、出现在股东表或招股材料中不计作本轮投资。资管计划以披露账户列示，与直接持股分开。
+- 全文扫描会生成待查页码。已核对的结果保存在 `collector/fund_mentions.json`，每次发布重新校验公告标识、日期、标题、网址和公示身份。点开检索专页时才加载独立的 `mentions.json`。索引列示最近一次专项复核日期，与常规增量更新分开。
+- 附注可与原财报共用一份原文，按不同业务分别计数。多个季度的同一持仓、连续的股东会及交割公告都保留，不能将其相加作为投资笔数或累计金额。
 
 ## 维护
 

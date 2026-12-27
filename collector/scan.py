@@ -159,7 +159,8 @@ def incremental(old_events, old_docs, current, checked, ledger, today, full=Fals
     used = {
         l[0].lower()
         for e in old.values()
-        if e["level"] != "公告标题" and e["kind"] not in ("持股披露", "定增获配")
+        if e["level"] != "公告标题"
+        and e["kind"] not in ("持股披露", "定增获配", "新股网下获配", "资管计划持股")
         for l in e["links"]
     }
     todo = {}

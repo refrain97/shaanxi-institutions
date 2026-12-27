@@ -53,11 +53,18 @@ for _bank in (DISCLOSURES, *REGISTERS):
     ROUNDS.update(_bank["rounds"])
 
 
+PREVIOUS_ROUNDS = ROUNDS.copy()
+for _key, _extras in ISSUERS.get("additional", {}).items():
+    _company, _original = ROUNDS[_key]
+    check(all(r[1] == "增资前股东" for r in _original + _extras), "增资前股东身份待核对")
+    ROUNDS[_key] = [_company, sorted(_original + _extras, key=lambda t: -float(t[2].rstrip("%")))]
+
+
 def report_notes(docs):
-    """Retain original earnings cards. One additional business fact needs a cited report and a named product."""
+    """Retain original earnings cards. Require cited evidence. Distinguish direct issuer disclosures from named funds."""
     for ident, data in ISSUERS.get("notes", {}).items():
         doc, stock, date, number, pages, kind, title, body, stage, story, target, *calendar = data
-        check(ident.startswith("fn") and doc in docs and doc.startswith("c"), "投资附注缺少公告目录")
+        check(ident.startswith("fn") and doc in docs and doc.startswith(("c", "h")), "投资附注缺少公告目录")
         _, issuer, posted, original, url = docs[doc]
         check(
             [issuer, posted] == [stock, date] and pages and len(calendar) <= 1,
@@ -67,12 +74,14 @@ def report_notes(docs):
         if multi:
             check(not number and kind != "基金下投", "多产品附注需单列披露口径")
             manager = ANCHORS[ROUNDS[ident][1][0][0]][1]
-        else:
+        elif number:
             manager = ANCHORS[number][1]
+        else:
+            check(kind in ("资产交易", "股权转让"), "基金类投资附注须有明确产品")
+            manager = issuer
         row = dict(
             id=ident,
             org=manager,
-            related=[stock],
             reportId=doc,
             date=date,
             dateType="披露日",
@@ -83,11 +92,13 @@ def report_notes(docs):
             target=target,
             stage=stage,
             level="原文核读",
-            source="巨潮资讯",
-            tags=["pe", "listed"],
+            source="披露易" if doc.startswith("h") else "巨潮资讯",
+            tags=["listed", "pe"] if number or multi else ["listed"],
             links=[[url, original, "第 " + pages + " 页"]],
         )
-        if not multi:
+        if number or multi:
+            row["related"] = [stock]
+        if number:
             assign(row, number)
         if calendar:
             row["dates"] = calendar[0]
@@ -164,14 +175,14 @@ def participant(record):
     return dict(ref, role=role, citedName=name)
 
 
-def check_anchor(row, orgs):
+def check_anchor(row, orgs, version=8):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:
         return listing_flow.validate(row, orgs)
     parts = row.get("participants", [])
     if parts:
-        expected = ROUNDS.get(row["id"])
+        expected = (ROUNDS if version >= 8 else PREVIOUS_ROUNDS).get(row["id"])
         check(
             expected and expected[0] == row["target"] and len(parts) == len(expected[1]),
             "融资轮次与来源不一致",
@@ -200,7 +211,11 @@ def check_anchor(row, orgs):
     number = ref["number"]
     check(number in ANCHORS and ref == product(number), "产品档案与备案关联不一致")
     key = ref["manager"]
-    allowed = ("sec", "pe") if row["kind"] in ("持股披露", "定增获配") else ("pe",)
+    allowed = (
+        ("sec", "pe")
+        if row["kind"] in ("持股披露", "定增获配", "新股网下获配", "资管计划持股")
+        else ("pe",)
+    )
     check(same_manager(ref, orgs, allowed), "产品管理人身份不一致")
     check(
         row["date"] >= ref["filed"] and ref["url"] in [x[0] for x in row["links"]],

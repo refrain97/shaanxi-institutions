@@ -212,14 +212,12 @@ class PublicSources(unittest.TestCase):
         self.assertGreaterEqual(w["steps"], 4)
         self.assertGreaterEqual(z["steps"], 3)
         self.assertEqual(len(w["participants"]), 4)
-        self.assertEqual(
-            [x["manager"] for x in w["participants"] if x["number"] == "SB6666"], ["P1034063"]
-        )
+        self.assertEqual([x["manager"] for x in w["participants"] if x["number"] == "SB6666"], ["P1034063"])
         self.assertEqual(
             sum(1 for e in rows.values() if e.get("story") == w["story"] and e["kind"] == "基金下投"), 1
         )
         self.assertNotEqual(rows["c1225401842"]["kind"], "基金下投")
-        self.assertEqual(len(rows["c1225401842"]["participants"]), 6)
+        self.assertEqual(len(rows["c1225401842"]["participants"]), 9 if previous()["version"] >= 8 else 6)
         self.assertGreaterEqual(rows["sxf96f4102fc9b9edc"]["steps"], 5)
         with self.assertRaises(ValueError):
             bad = deepcopy(w)

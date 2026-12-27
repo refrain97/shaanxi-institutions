@@ -6,15 +6,22 @@ from decimal import Decimal
 
 from .base import ROOT, START, TODAY, check, digest, read
 from .portfolio import ANCHORS, assign
+from .topics import report_period
 
 FILE = ROOT / "collector/positions.json"
 TOPIC = "私募产品 · 持股与获配"
-KINDS = {"持股披露", "定增获配"}
+METRICS = {
+    "持股披露": "holding",
+    "定增获配": "allocation",
+    "新股网下获配": "offline",
+    "资管计划持股": "managed",
+}
+KINDS = set(METRICS)
 CN = "https://static.cninfo.com.cn/finalpage/"
 PERIODS = {"03-31": "一季报", "06-30": "半年报", "09-30": "三季报", "12-31": "年报"}
 
 
-def describe(entry, issuers, orgs, docs):
+def describe(entry, issuers, orgs, docs, version=8):
     number, code = entry["fund"], entry["stock"]
     stamp = entry["asOf"]
     qty = entry["shares"]
@@ -48,24 +55,72 @@ def describe(entry, issuers, orgs, docs):
         links.append([url, title, "第 " + span + " 页"])
     posted = entry["sources"][0][2]
     check(links and dt.date.fromisoformat(stamp) and filed <= stamp <= posted, "日期早于备案或晚于披露")
-    check(all(x[2] >= posted for x in entry["sources"]), "首份来源应为最早的确认披露")
     issue = entry.get("amount")
+    ipo = entry.get("ipo")
+    plan = entry.get("plan")
+    check(not (plan and issue) and (not ipo or issue), "持股及配售类型混淆")
+    if not ipo:
+        check(all(x[2] >= posted for x in entry["sources"]), "首份来源应为最早的确认披露")
     if issue:
         check(
             re.fullmatch(r"\d+\.\d{2}", issue) and Decimal(issue) > 0 and stamp == posted,
             "获配金额或时点错误",
         )
-        kind = "定增获配"
         stage = "发行结果"
-        title = f"{issuer}披露定增结果，{name}获配 {qty:,} 股"
-        body = f"发行结果列示获配金额 {Decimal(issue):,.2f} 元。按发行人披露日收录。"
-        check(re.search("发行情况|发行结果|上市公告|新增股份", links[0][1]), "须为发行结果")
+        if ipo:
+            check(
+                len(links) == 3
+                and "首次公开发行" in links[0][1]
+                and "发行结果" in links[0][1]
+                and "网下初步配售" in links[1][1]
+                and "发行公告" in links[2][1],
+                "缺少网下配售依据",
+            )
+            check(
+                filed <= entry["sources"][2][2] < entry["sources"][1][2] < posted,
+                "发行公告、初配与发行结果顺序错误",
+            )
+            check(
+                set(ipo) == {"row", "priceFen", "restricted", "tradable", "abandoned"}
+                and all(type(x) is int and x >= 0 for x in ipo.values()),
+                "配售字段错误",
+            )
+            check(
+                ipo["row"] > 0
+                and ipo["abandoned"] == 0
+                and ipo["priceFen"] * qty == Decimal(issue) * 100
+                and ipo["tradable"] + ipo["restricted"] == qty,
+                "获配数量或金额不符，或有网下弃购待核",
+            )
+            kind = "新股网下获配"
+            stage = "网下认购结果"
+            title = f"{issuer}网下发行，{name}获配 {qty:,} 股"
+            body = (
+                f"初配明细第 {ipo['row']} 行列示获配金额 {Decimal(issue):,.2f} 元，每股 {Decimal(ipo['priceFen']) / 100:.2f} 元。"
+                f"其中限售 {ipo['restricted']:,} 股，无限售 {ipo['tradable']:,} 股。发行结果公告确认网下弃购为零，按该公告披露日归档。报价表只作身份核对。"
+            )
+        else:
+            kind = "定增获配"
+            title = f"{issuer}披露定增结果，{name}获配 {qty:,} 股"
+            body = f"发行结果列示获配金额 {Decimal(issue):,.2f} 元。按发行人披露日收录。"
+            check(
+                re.search("发行情况|发行结果|上市公告|新增股份", links[0][1])
+                and "首次公开发行" not in links[0][1],
+                "须为定增发行结果",
+            )
     else:
         kind = "持股披露"
         if entry.get("snapshot"):
             stage = "股东名册"
         else:
             check(stamp[5:] in PERIODS, "非期末持股时点")
+            if version >= 8:
+                ends = {"第一季度": "03-31", "半年度": "06-30", "第三季度": "09-30", "年度": "12-31"}
+                for _, caption, _ in links:
+                    span = report_period(caption.replace("摘要", ""))
+                    check(
+                        span and stamp == span[0] + "-" + ends.get(span[1], ""), "持股基准日与报告期间不符"
+                    )
             stage = stamp[:4] + " 年" + PERIODS[stamp[5:]]
         title = (
             f"{issuer} · {name}列入{stage}股东表"
@@ -74,6 +129,16 @@ def describe(entry, issuers, orgs, docs):
         )
         scope = "无限售条件股份" if entry.get("unrestricted") else ""
         body = f"截至 {stamp}，公告股东表列示该产品持有{scope} {qty:,} 股。仅反映该时点，不据此推断买入日期或当前持仓。"
+        if plan:
+            check(
+                plan.endswith("资产管理计划")
+                and not entry.get("unrestricted")
+                and not entry.get("snapshot"),
+                "资管账户口径不明",
+            )
+            kind = "资管计划持股"
+            title = f"{issuer} · {plan}列入{stage}股东表"
+            body = f"截至 {stamp}，股东表中含有{name}全称的账户为{plan}，列示持股 {qty:,} 股。按资管计划单列，不作为该基金直接持股或当期买入。"
     row = dict(
         id="pos" + digest(number, code, stamp, kind),
         org=manager,
@@ -94,8 +159,13 @@ def describe(entry, issuers, orgs, docs):
     )
     if issue:
         row["allocation"] = issue
+        if ipo:
+            row["ipo"] = ipo
     else:
         row["recordDate"] = stamp
+        if plan:
+            row["plan"] = plan
+            row["story"] = plan + " · " + issuer + "（" + code + "）"
         if entry.get("unrestricted"):
             row["unrestricted"] = True
     if code in orgs and orgs[code]["kind"] == "listed":
@@ -104,13 +174,13 @@ def describe(entry, issuers, orgs, docs):
     return row
 
 
-def reviewed(orgs, docs, version=6):
+def reviewed(orgs, docs, version=8):
     info = read(FILE)
     seen = set()
     for s in info["observations"]:
-        if s.get("revision", 3) > version:
+        if s.get("revision", 3) > version or s.get("retired", 1000) <= version:
             continue
-        row = describe(s, info["issuers"], orgs, docs)
+        row = describe(s, info["issuers"], orgs, docs, version)
         check(row["id"] not in seen, "同一产品、公司和时点只保留一次")
         seen.add(row["id"])
         yield row

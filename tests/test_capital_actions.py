@@ -173,10 +173,14 @@ class Dossiers(unittest.TestCase):
         for one in notes:
             with self.subTest(ident=one["id"]):
                 parent = events[one["reportId"]]
-                self.assertIn(parent["org"], one["related"])
+                self.assertIn(parent["org"], [one["org"], *one.get("related", [])])
                 self.assertEqual((parent["date"], parent["links"][0][0]), (one["date"], one["links"][0][0]))
                 self.assertIn("页", one["links"][0][2])
-                self.assertTrue("product" in one or "participants" in one)
+                self.assertTrue(
+                    "product" in one
+                    or "participants" in one
+                    or (one["kind"] == "资产交易" and "pe" not in one["tags"])
+                )
         group = self.timeline("fnyh0126")
         self.assertEqual(sum(r["kind"] == "基金下投" for r in group), 1)
         self.assertEqual(events["fnyh0126"]["dates"][-1][0], "2026-01-19")

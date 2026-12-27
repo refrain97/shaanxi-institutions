@@ -3242,3 +3242,112 @@ button.holding-line[aria-pressed='true'] {
     letter-spacing: 0;
   }
 }
+/* Page-level references, loaded separately from the announcement directory. */
+.fund-ref {
+  padding: 22px var(--pad);
+  overflow-wrap: anywhere;
+}
+.fund-ref + .fund-ref {
+  border-top: 1px solid var(--line);
+}
+.fund-ref h3 {
+  font-size: 17px;
+  line-height: 1.6;
+  margin: 7px 0 12px;
+  color: var(--ink);
+}
+.fund-ref time,
+.ref-meta {
+  font-size: 13px;
+  color: var(--mute);
+}
+.fund-ref .ref-title:hover,
+.ref-meta button:hover,
+.ref-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.ref-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.65;
+}
+.ref-name svg,
+.ref-title svg {
+  width: 14px;
+  height: 14px;
+  display: inline;
+  vertical-align: middle;
+  margin-left: 5px;
+}
+.ref-meta,
+.ref-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 13px;
+}
+.ref-meta {
+  margin-top: 4px;
+}
+.ref-meta button {
+  min-width: 0;
+  text-align: left;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.ref-meta b {
+  font-weight: 500;
+  color: #945e1d;
+}
+.ref-pages {
+  font-size: 13px;
+  color: var(--mute);
+  margin-top: 14px;
+  gap: 7px;
+}
+.ref-page {
+  background: var(--light);
+  color: var(--accent);
+  padding: 7px 11px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.ref-page:hover {
+  background: var(--accent);
+  color: white;
+}
+.ref-pages .smalllink {
+  margin-left: auto;
+  padding: 6px 0;
+}
+.ref-intro p {
+  margin: 3px 0 0;
+}
+.ref-intro b {
+  font-size: 15px;
+  color: var(--deep);
+}
+.relationship > .btn {
+  margin-top: 13px;
+}
+@media (max-width: 560px) {
+  .fund-ref {
+    padding: 19px var(--pad);
+  }
+  .fund-ref h3 {
+    font-size: 16px;
+  }
+  .ref-meta button {
+    flex-basis: 100%;
+  }
+  .ref-page {
+    padding: 8px 10px;
+  }
+}
+
+.ref-name .code {
+  display: inline-block;
+  white-space: nowrap;
+}

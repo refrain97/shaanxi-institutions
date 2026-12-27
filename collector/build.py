@@ -21,6 +21,7 @@ from .base import (
     write,
 )
 from .portfolio import checked_disclosures, join
+from .references import public_index
 from .topics import categories, classify
 from .tracks import connect, prepare
 
@@ -204,7 +205,7 @@ def metrics(events, orgs):
         if row["kind"] == "基金下投":
             month["invest"] += 1
         if row["kind"] in positions.KINDS:
-            metric = "holding" if row["kind"] == "持股披露" else "allocation"
+            metric = positions.METRICS[row["kind"]]
             month[metric] += 1
             month[o["kind"] + "_" + metric] += 1
         if "listed" in row["tags"]:
@@ -380,8 +381,10 @@ def build():
     source_history(reports, base.get("reports", []))
     reading = read(WORK / "reading-log.json", base.get("reading", {}))
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
+    mentions = public_index(docs, rows, orgs, TODAY)
     idx = dict(
         version=8,
+        mentions=mentions["summary"],
         reading=ledger,
         at=stamp,
         today=TODAY,
@@ -396,6 +399,7 @@ def build():
             idx[key] = base[key]
     bundle = {
         "index.json": idx,
+        "mentions.json": mentions,
         "custody.json": custody.generate(rows, orgs),
         "orgs.json": orgs,
         "recent.json": recent,

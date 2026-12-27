@@ -9,6 +9,7 @@ from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
 from .portfolio import DISCLOSURES, REGISTERS, check_anchor, report_notes
+from .references import public_index
 from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
 
@@ -135,6 +136,13 @@ def verify():
     if idx.get("version", 1) >= 5:
         files.add("custody.json")
         custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)
+    if idx.get("version", 1) >= 8:
+        files.add("mentions.json")
+        proof = public_index({d[0]: d for d in docs}, events, orgs, date)
+        check(
+            idx["mentions"] == proof["summary"] and read(DATA / "mentions.json") == proof,
+            "原文基金提及索引与核验结果不符",
+        )
     if idx.get("version", 1) >= 6:
         progress.verify(idx["reading"], events, orgs, date)
     files.update(f"{k}-{m}.json" for m in idx["months"] for k in ["events", "docs"])
@@ -230,6 +238,8 @@ def verify():
                 "related",
                 "shares",
                 "allocation",
+                "ipo",
+                "plan",
                 "recordDate",
                 "unrestricted",
                 "participants",
@@ -237,7 +247,7 @@ def verify():
             },
             "动态异常字段",
         )
-        check_anchor(r, orgs)
+        check_anchor(r, orgs, idx.get("version", 1))
         check(all(k in orgs and k != r["org"] for k in r.get("related", [])), "关联机构不存在")
         for when, label in r.get("dates", []):
             check(dt.date.fromisoformat(when) and label, "无效的披露日程")
@@ -272,6 +282,8 @@ def verify():
                     for field in (
                         "shares",
                         "allocation",
+                        "ipo",
+                        "plan",
                         "recordDate",
                         "unrestricted",
                         "org",
