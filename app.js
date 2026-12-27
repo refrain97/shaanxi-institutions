@@ -342,6 +342,24 @@ function load(file) {
 function monthly(kind = 'events', months = Object.keys(info.months)) {
   return Promise.all(months.map((m) => load(kind + '-' + m))).then((lists) => lists.flat());
 }
+const bidView = (s) =>
+  (s.view === 'feed' && s.ch === 'tender') || (s.view === 'tracks' && s.scope === 'bid');
+async function bidList() {
+  // Older and partially cached releases still have the complete monthly archive.
+  if (info.revisions?.bids) {
+    try {
+      const rows = await load('bids');
+      if (
+        rows.length === (info.stats.topics.tender || 0) &&
+        rows.every((e) => e.service && e.tags.includes('tender'))
+      )
+        return rows;
+    } catch {
+      // The monthly files are also checked against this list at publication.
+    }
+  }
+  return (await monthly()).filter((e) => e.tags.includes('tender'));
+}
 function route() {
   const [view, params = ''] = location.hash.slice(1).split('?');
   const q = new URLSearchParams(params);
@@ -349,6 +367,7 @@ function route() {
     view: [...Object.keys(sections), 'saved'].includes(view) ? view : 'feed',
     ch: Object.hasOwn(channels, q.get('ch')) ? q.get('ch') : 'all',
     range: q.get('range') || (view === 'feed' && q.get('ch') === 'tender' ? 'all' : '7'),
+    bidDefault: view === 'feed' && q.get('ch') === 'tender' && !q.has('range'),
     text: q.get('q') || '',
     from: q.get('from') || '',
     to: q.get('to') || '',
@@ -369,10 +388,13 @@ function route() {
 }
 function target(change, reset = false) {
   const v = { ...(reset ? {} : state), page: 1, detail: '', org: '', ...change };
+  const defaultRange =
+    (v.range === '7' && v.ch !== 'tender') ||
+    (v.bidDefault && v.ch === 'tender' && !Object.hasOwn(change, 'range'));
   const params = new URLSearchParams();
   for (const [a, b] of Object.entries({
     ch: v.ch === 'all' ? '' : v.ch,
-    range: v.range === '7' && v.ch !== 'tender' ? '' : v.range,
+    range: defaultRange ? '' : v.range,
     q: v.text,
     from: v.from,
     to: v.to,
@@ -978,16 +1000,24 @@ function filingTools(rows, scope) {
   const count = new Set(rows.filter((e) => !scope || custody(e) === scope).map((e) => e.org)).size;
   return `<div class="filing-tools">${selection('scope', items, '全部托管人', scope)}<span class="quiet">${count} 家管理人 · 按备案日统计</span></div>`;
 }
+function feedTabs(quick) {
+  const smallLinks = quick
+    ? `<details class="quick-mobile"><summary>快捷查询${icon('down')}</summary>${quick}</details>`
+    : '';
+  return `<div class="feed-tabs">${tablist(channels, state.ch)}${smallLinks}</div>`;
+}
 async function feed() {
   const [from, to] = bounds(),
     s = state;
   const events =
     s.range === '7'
       ? recent
-      : await monthly(
-          'events',
-          Object.keys(info.months).filter((m) => m >= from.slice(0, 7) && m <= to.slice(0, 7)),
-        );
+      : s.ch === 'tender'
+        ? await bidList()
+        : await monthly(
+            'events',
+            Object.keys(info.months).filter((m) => m >= from.slice(0, 7) && m <= to.slice(0, 7)),
+          );
   const matched = events.filter(
     (e) => e.date >= from && e.date <= to && (s.ch === 'all' || e.tags.includes(s.ch)),
   );
@@ -1083,10 +1113,7 @@ async function feed() {
   const links = quick
     ? `<section class="card sidecard jump-box"><div class="panel-title"><h2>快捷查询</h2><span class="quiet">${info.today.slice(0, 4)} 年</span></div>${quick}</section>`
     : '';
-  const smallLinks = quick
-    ? `<details class="quick-mobile"><summary>快捷查询${icon('down')}</summary>${quick}</details>`
-    : '';
-  const panel = `<div class="feed-tabs">${tablist(channels, s.ch)}${smallLinks}</div>`;
+  const panel = feedTabs(quick);
   return `<div class="columns daily">
     <section class="card reader ${skim ? 'titles-only' : ''}">${panel}${toolbar}${active}${tools}${tip}${bidNote}${invest}${clear}${orgSuggestions()}${list}</section>
     <aside class="sidebar">${distributionBox(counts, focusCount)}${links}${s.ch === 'all' ? marketStats() : ''}${sidebar()}</aside>
@@ -2015,7 +2042,7 @@ function portfolioView(all, opts) {
 }
 async function tracksPage() {
   const reading = serial;
-  const all = await monthly();
+  const all = bidView(state) ? await bidList() : await monthly();
   if (reading !== serial) return '';
   const map = new Map();
   for (const e of all) {
@@ -2479,7 +2506,10 @@ async function details() {
   drawer.innerHTML = modalTop('读取档案') + busy();
   if (!drawer.open) drawer.showModal();
   try {
-    const all = await monthly();
+    const bids = bidView(s) || s.org === 'tender' ? await bidList() : null;
+    if (i !== modalSerial) return;
+    const useBids = bids && (s.detail ? bids.some((e) => e.id === s.detail) : s.org === 'tender');
+    const all = useBids ? bids : await monthly();
     if (i !== modalSerial) return;
     const e = s.detail && all.find((x) => x.id === s.detail);
     drawer.innerHTML = e
@@ -2490,6 +2520,7 @@ async function details() {
     drawer.scrollTo(0, 0);
     $('[data-action=close]', drawer)?.focus({ preventScroll: true });
   } catch {
+    if (i !== modalSerial) return;
     drawer.innerHTML = modalTop('资料') + fail();
   }
 }
@@ -2538,14 +2569,15 @@ async function render(scroll = true) {
   state = route();
   const v = state.view;
   // Keep only the active section's parsed history. HTTP caching still works on a return visit.
-  if (before && (v !== before.view || state.range !== before.range || state.level !== before.level)) {
+  const sectionChanged = v !== before?.view || state.ch !== before?.ch || state.scope !== before?.scope;
+  if (before && (sectionChanged || state.range !== before.range || state.level !== before.level)) {
     lastContent = [];
     viewType = '';
     for (const key of cache.keys()) {
       if (key.startsWith('docs-') && (v !== 'docs' || state.level === 'mentions')) cache.delete(key);
       if (
         key.startsWith('events-') &&
-        (['docs', 'custody', 'sources'].includes(v) || (v === 'feed' && state.range === '7'))
+        (['docs', 'custody', 'sources'].includes(v) || bidView(state) || (v === 'feed' && state.range === '7'))
       )
         cache.delete(key);
       if (key === 'mentions' && (v !== 'docs' || state.level !== 'mentions')) cache.delete(key);
@@ -2617,7 +2649,10 @@ async function render(scroll = true) {
     );
   }
   const screen = $('#screen');
-  if (v !== before?.view) screen.innerHTML = busy();
+  if (v === 'feed' && (sectionChanged || state.range !== before?.range)) {
+    // Clear the previous channel before awaiting data, but keep its navigation usable.
+    screen.innerHTML = `<div class="columns daily"><section class="card reader">${feedTabs(quickLinks())}${busy()}</section></div>`;
+  } else if (sectionChanged) screen.innerHTML = busy();
   try {
     const html = await {
       feed,
@@ -3023,9 +3058,11 @@ document.addEventListener('click', async (ev) => {
       false,
     );
   if (b.ch) {
+    // Opening the tender archive by default should not switch other dailies to all dates.
+    const range = state.bidDefault ? '7' : state.range;
     const showLatest =
       ['tender', 'ipo', 'state', 'deal', 'risk'].includes(b.ch) &&
-      state.range === '7' &&
+      range === '7' &&
       !recent.some((x) => x.tags.includes(b.ch));
     return goto(
       {
@@ -3036,7 +3073,7 @@ document.addEventListener('click', async (ev) => {
         phase: '',
         scope: '',
         level: '',
-        range: showLatest ? 'all' : state.range,
+        range: showLatest ? (b.ch === 'tender' ? '' : 'all') : range,
       },
       false,
       false,
