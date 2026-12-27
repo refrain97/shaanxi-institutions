@@ -26,6 +26,7 @@ on:
           - 全国股转系统定向发行
           - A股发行及配售
           - A股招股说明书
+          - 大文件与扫描件
         default: 关闭
 permissions:
   contents: read
@@ -52,8 +53,14 @@ jobs:
           python -m pip install -q -r requirements.txt
           cp -R previous/data site/
           python -m unittest discover -s tests
+      - name: 只复核年内未能直接读取的大文件与扫描件
+        if: inputs.special == '大文件与扫描件'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -y -qq install --no-install-recommends tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng
+          python -u -m collector.supplemental
       - name: 历史正文复核
-        if: inputs.draft || inputs.special != '关闭'
+        if: inputs.special != '大文件与扫描件' && (inputs.draft || inputs.special != '关闭')
         env:
           BOARD_PLACEMENTS: ${{ inputs.special == '全国股转系统定向发行' && '1' || '0' }}
           ISSUE_REVIEW: ${{ inputs.special == 'A股发行及配售' && 'offers' || inputs.special == 'A股招股说明书' && 'prospectus' || '' }}
