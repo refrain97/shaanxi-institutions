@@ -59,6 +59,22 @@ class Readers(unittest.TestCase):
         with self.assertRaises(ValueError):
             references.locate([""], idx)
 
+    def test_oversized_appendix_preserves_text(self):
+        import pymupdf
+
+        with pymupdf.open() as fixture:
+            first = fixture.new_page()
+            first.insert_text((25, 40), "Text layer for the complete document." * 3, fontsize=7)
+            second = fixture.new_page(width=3350, height=5264)
+            second.insert_text((25, 40), "Shaanxi Example Investment Partnership")
+            result = references.pdf_check(
+                fixture.tobytes(), {"ShaanxiExampleInvestmentPartnership": "SA0001"}
+            )
+            self.assertEqual(result, {"pages": 2, "funds": {"SA0001": [[2, []]]}})
+            fixture.new_page(width=8000, height=9000)
+            with self.assertRaises(ValueError):
+                references.pdf_check(fixture.tobytes(), {})
+
     def test_manual_review_has_no_publishing_step(self):
         with (
             patch.dict("os.environ", FUND_REFERENCES="1"),
@@ -149,3 +165,45 @@ class Dossiers(unittest.TestCase):
         self.assertIn("终止", self.timeline("c1225029742")[-1]["stage"])
         self.assertEqual(len(self.timeline("c1225144046")), 9)
         self.assertEqual(len(self.timeline("c1225406042")), 9)
+
+    def test_report_supplement_retains_primary_and_filing(self):
+        events = self.events
+        notes = [r for r in events.values() if r.get("reportId")]
+        self.assertEqual({r["id"] for r in notes}, set(ISSUERS["notes"]))
+        for one in notes:
+            with self.subTest(ident=one["id"]):
+                parent = events[one["reportId"]]
+                self.assertIn(parent["org"], one["related"])
+                self.assertEqual((parent["date"], parent["links"][0][0]), (one["date"], one["links"][0][0]))
+                self.assertIn("页", one["links"][0][2])
+                self.assertTrue("product" in one or "participants" in one)
+        group = self.timeline("fnyh0126")
+        self.assertEqual(sum(r["kind"] == "基金下投" for r in group), 1)
+        self.assertEqual(events["fnyh0126"]["dates"][-1][0], "2026-01-19")
+        self.assertEqual(events["fnyh0227"]["dates"][0][0], "2026-02-27")
+        self.assertEqual(events["fnyh0126"]["product"]["number"], events["f2602132040102065"]["number"])
+        self.assertEqual(events["fnyh0826"]["product"]["number"], "SVR224")
+        self.assertEqual(events["fnch2026"]["kind"], "投后动态")
+        self.assertIn("累计", events["fnch2026"]["body"])
+
+    def test_report_scope_is_not_fresh_deployment(self):
+        for key, pages in (("fnsm2025", [34, 34, 225, 225]), ("fnsm2026", [20, 20, 183, 183])):
+            row = deepcopy(self.events[key])
+            self.assertEqual([x["reportPage"] for x in row["participants"]], pages)
+            self.assertEqual(len({x["number"] for x in row["participants"]}), 4)
+            row["kind"] = "基金下投"
+            with self.assertRaises(ValueError):
+                check_anchor(row, self.orgs)
+        group = self.timeline("fnkw2026")
+        self.assertEqual([e["id"] for e in group], ["fnkw2025", "fnkw2026"])
+        self.assertTrue(all(e["kind"] == "基金实缴" for e in group))
+        self.assertIn("5,000", group[-1]["body"])
+
+    def test_transfer_and_cash_settlement(self):
+        rows = self.timeline("c1225000287")
+        self.assertEqual(
+            [r["date"] for r in rows], ["2026-03-07", "2026-03-24", "2026-04-01", "2026-05-26"]
+        )
+        self.assertTrue(all(r["product"]["number"] == "SD5852" for r in rows))
+        self.assertIn("1,581.25", rows[-1]["body"])
+        self.assertNotIn("基金下投", [r["kind"] for r in rows])

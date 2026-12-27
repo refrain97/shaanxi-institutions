@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
-from .portfolio import DISCLOSURES, REGISTERS, check_anchor
+from .portfolio import DISCLOSURES, REGISTERS, check_anchor, report_notes
 from .tracks import ACTION_FILES, ALSO_COVERS, EVIDENCE, FINANCING_FILES
 
 
@@ -19,6 +19,26 @@ def reviewed_coverage(events, docs, version=8):
     registers = REGISTERS[: max(0, version - 5)]
     if version >= 8:
         records += reviewed(docs, "capital_actions.json")
+        notes = list(report_notes(docs))
+        check(
+            {e["id"] for e in events if e.get("reportId")} == {e["id"] for e in notes}, "独立投资附注遗漏"
+        )
+        for note in notes:
+            ident = note["id"]
+            actual = by_id[ident]
+            check(
+                all(actual.get(k) == v for k, v in note.items() if k not in {"tags", "links"}),
+                "关联基金或附注内容不符 " + ident,
+            )
+            check(
+                set(note["tags"]) <= set(actual["tags"])
+                and all(item in actual["links"] for item in note["links"]),
+                "报告与公示出处缺失 " + ident,
+            )
+            check(
+                note["reportId"] in by_id and by_id[note["reportId"]]["links"][0][0] == note["links"][0][0],
+                "财报主记录丢失 " + ident,
+            )
     if version >= 7:
         records += reviewed(docs, "milestones.json")
     if version >= 6:
@@ -213,6 +233,7 @@ def verify():
                 "recordDate",
                 "unrestricted",
                 "participants",
+                "reportId",
             },
             "动态异常字段",
         )

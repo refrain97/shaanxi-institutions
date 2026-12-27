@@ -2537,7 +2537,7 @@ button.holding-line[aria-pressed='true'] {
     padding: 10px 2px;
   }
 }
-.round .to-filing {
+.relationship .to-filing {
   display: flex;
   width: fit-content;
   margin: 4px 0 2px;
@@ -3111,7 +3111,7 @@ button.holding-line[aria-pressed='true'] {
 }
 .project-filters {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 20px var(--pad) 0;
   background: var(--light);
   border-radius: 11px;
@@ -3128,6 +3128,11 @@ button.holding-line[aria-pressed='true'] {
   display: block;
   color: var(--ink);
   font: 600 24px/1.35 var(--num);
+}
+@media (min-width: 1150px) {
+  .project-filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 .project-filters a:hover,
 .project-links button:hover {

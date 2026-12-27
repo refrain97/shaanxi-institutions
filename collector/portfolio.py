@@ -53,6 +53,47 @@ for _bank in (DISCLOSURES, *REGISTERS):
     ROUNDS.update(_bank["rounds"])
 
 
+def report_notes(docs):
+    """Retain original earnings cards. One additional business fact needs a cited report and a named product."""
+    for ident, data in ISSUERS.get("notes", {}).items():
+        doc, stock, date, number, pages, kind, title, body, stage, story, target, *calendar = data
+        check(ident.startswith("fn") and doc in docs and doc.startswith("c"), "投资附注缺少公告目录")
+        _, issuer, posted, original, url = docs[doc]
+        check(
+            [issuer, posted] == [stock, date] and pages and len(calendar) <= 1,
+            "投资附注的日期、发行人或页码不符",
+        )
+        multi = ident in ROUNDS
+        if multi:
+            check(not number and kind != "基金下投", "多产品附注需单列披露口径")
+            manager = ANCHORS[ROUNDS[ident][1][0][0]][1]
+        else:
+            manager = ANCHORS[number][1]
+        row = dict(
+            id=ident,
+            org=manager,
+            related=[stock],
+            reportId=doc,
+            date=date,
+            dateType="披露日",
+            title=title,
+            body=body,
+            kind=kind,
+            story=story,
+            target=target,
+            stage=stage,
+            level="原文核读",
+            source="巨潮资讯",
+            tags=["pe", "listed"],
+            links=[[url, original, "第 " + pages + " 页"]],
+        )
+        if not multi:
+            assign(row, number)
+        if calendar:
+            row["dates"] = calendar[0]
+        yield row
+
+
 def checked_disclosures(orgs, docs):
     """Cross-check archival exchange documents against the unfiltered title register."""
     orgs.update(DISCLOSURES["orgs"])
@@ -60,6 +101,7 @@ def checked_disclosures(orgs, docs):
         orgs.update(register["orgs"])
     for register in reversed(REGISTERS):
         yield from deepcopy(register["events"])
+    yield from report_notes(docs)
     lookup = {row[4].lower(): row for row in docs.values()}
     for record in DISCLOSURES["events"]:
         if record["source"] == "披露易":
@@ -91,6 +133,9 @@ def participant(record):
     """Financial tables have a percentage and page. News has only an attributed role."""
     number, role, *detail = record
     ref = product(number)
+    if role in ("公司控制的结构化主体", "未纳入合并范围的结构化主体"):
+        check(len(detail) == 1 and type(detail[0]) is int and detail[0] > 0, "基金附注缺少页码")
+        return dict(ref, role=role, reportPage=detail[0])
     if role == "交易前股东":
         pct, page, terms = detail
         check(0 < float(pct.rstrip("%")) <= 100 and page > 0, "标的股东表错误")
@@ -136,6 +181,8 @@ def check_anchor(row, orgs):
             check(info == participant(record), "基金名称、角色或股东表位置不一致")
             if "consideration" in info:
                 check(row["kind"] == "并购重组" and not row.get("shares"), "重组对价混入新投资")
+            if "reportPage" in info:
+                check(row["kind"] == "基金份额披露" and row.get("reportId"), "财报附注混入新投资")
             if "citedName" in info:
                 check(
                     (info["role"] == "原投资方") == (row["kind"] == "被投企业融资"),

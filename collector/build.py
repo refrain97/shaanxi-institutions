@@ -126,7 +126,7 @@ def source_coverage(events, docs, excerpts):
     references = {d[4].lower(): d for d in docs.values()}
     covered = set()
     for event in events:
-        if event["kind"] in positions.KINDS:
+        if event["kind"] in positions.KINDS or event.get("reportId"):
             continue
         for i, citation in enumerate(event["links"]):
             url = citation[0].lower()

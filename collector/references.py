@@ -49,6 +49,8 @@ KINDS = {
 }
 DETAILS = re.compile(
     "招股说明书|发行情况报告书|股份上市公告书|发行结果暨|募集说明书[（(]注册稿|发行人及保荐机构.*回复|参与设立|私募基金|投资合伙企业"
+    r"|前(?:十|10|十[位大])名?.{0,15}股东|股东名册|认购对象|战略配售|股权.{0,18}交割|招股章程"
+    r"|产业基金|股权基金|创业投资|入伙|退伙|持股(?:数量|比例)?.{0,14}触及|签订.{0,12}投资协议|转让.{0,28}股份"
 )
 EXCLUDE = re.compile(
     "摘要|保荐书|独立财务顾问|审计报告|核查意见|声明|律师|承诺函|会计师|更正说明|提示性公告.*招股"
@@ -111,7 +113,7 @@ def locate(texts, names):
         seen = i
         text = key(raw)
         chars += len(text)
-        if not text or not re.search("基金|合伙|投資|投资|资产|证券|資產|股权|创投|公司", text):
+        if not text:
             continue
         positions = {text[n : n + 2] for n, c in enumerate(text) if c in initials}
         for start in sorted(positions & blocks.keys()):
@@ -136,8 +138,11 @@ def pdf_check(data, names):
 
         def pages():
             for p in document:
-                check(max(p.rect.width, p.rect.height) <= 4000, "页面尺寸异常")
-                yield p.get_text("text", sort=True)[:26000]
+                edge = max(p.rect.width, p.rect.height)
+                check(0 < edge <= 6000 and not p.rect.is_empty, "页面尺寸异常")
+                # A large foldout or scan can have a small or empty text layer.
+                # Skip layout sorting for these pages. Never rasterise the sheet.
+                yield p.get_text("text", sort=edge <= 4000)[:26000]
 
         return locate(pages(), names)
 
