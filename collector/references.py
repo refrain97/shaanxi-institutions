@@ -53,6 +53,32 @@ DETAILS = re.compile(
     r"|前(?:十|10|十[位大])名?.{0,15}股东|股东名册|认购对象|战略配售|股权.{0,18}交割|招股章程"
     r"|产业基金|股权基金|创业投资|入伙|退伙|持股(?:数量|比例)?.{0,14}触及|签订.{0,12}投资协议|转让.{0,28}股份"
 )
+# Other documents can contain a shareholder register or a fund in an annex.
+# These expand the private review queue only. Public event tags still come
+# from the issuer disclosure and the separate verification step.
+RELATED = re.compile(
+    r"关联交易|私募|有限合伙|股权投资|资金占用|关联方|股份冻结|资产重组|重大合同|清偿|控股权|债转股|控股子公司"
+    r"|股东名单|投资人|财务资助|权益变动|股份[增变转]|认购|分拆|资产置换|定向发行|基金管理|受益权|财务报表附注"
+    r"|基金份额|年报问询函的回复|年度审计报告|年度财务报告|(?:股東|主要股东).{0,12}(?:權益|持股)|關連交易"
+    r"|申报稿|详式权益变动|股权激励计划|资产出售|诉讼|重整计划|更换有限合伙人"
+)
+MORE = {
+    "股份质押",
+    "股份回购",
+    "诉讼仲裁",
+    "债务融资",
+    "司法处置与冻结",
+    "可转债发行",
+    "可转债进展",
+    "金融服务协议",
+    "破产重整",
+    "预重整",
+    "金融债务逾期",
+    "清算注销",
+    "股权回购",
+    "股份合并",
+    "现金管理",
+}
 EXCLUDE = re.compile(
     "摘要|保荐书|独立财务顾问|审计报告|核查意见|声明|律师|承诺函|会计师|更正说明|提示性公告.*招股"
 )
@@ -140,12 +166,18 @@ def key(text):
 
 
 def scan_kind(title):
+    from .reading import RULES
     from .topics import classify
 
     kind = classify(title)
-    if kind in KINDS:
-        return kind
+    if kind in KINDS or kind in MORE:
+        return kind if kind in RULES else "股权融资"
     if DETAILS.search(title) and not EXCLUDE.search(title):
+        return "股权融资"
+    if RELATED.search(title) and not re.search(
+        "承诺函|签字页|提示性公告.*招股|律师声明|独立董事意见|授权委托书|管理办法|会议通知|议事规则|审计委员会履职",
+        title,
+    ):
         return "股权融资"
     return ""
 
@@ -204,9 +236,9 @@ def pdf_check(data, names, *, board=False):
             for number, p in enumerate(document, 1):
                 edge = max(p.rect.width, p.rect.height)
                 check(0 < edge <= 6000 and not p.rect.is_empty, "页面尺寸异常")
-                if board and edge <= 4000:
+                if edge <= 4000:
                     text, hit = text_layers(p)
-                    if hit:
+                    if board and hit:
                         regional.append(number)
                     yield text
                     continue
