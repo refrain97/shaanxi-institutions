@@ -10,7 +10,7 @@ def one(module):
     name = module.__name__.split(".")[-1]
     try:
         module.run()
-    except (NameError, AttributeError, ImportError):
+    except (NameError, AttributeError, ImportError, TypeError, AssertionError):
         # Broken integration must never be reported as one offline public source.
         raise
     except Exception as exc:
@@ -20,11 +20,26 @@ def one(module):
             "funds": ("私募管理人", "https://gs.amac.org.cn/"),
             "regional": ("区域栏目", "https://sxgz.shaanxi.gov.cn/"),
         }[name]
+        labels = {
+            "listed": ("陕西证监局 · 上市名录", "巨潮资讯 · A 股", "披露易 · 港股"),
+            "funds": (
+                "中基协 · 管理人名录",
+                "证券私募 · 产品备案",
+                "股权创投 · 产品备案",
+                "证券私募 · 管理人详情",
+                "股权创投 · 管理人详情",
+            ),
+        }
+        reports = [
+            status(r["name"], r["url"], 0, r["total"], "本轮未取得完整结果，沿用前次数据。")
+            for r in previous()["reports"]
+            if r["name"] in labels.get(name, ())
+        ]
         write(
             WORK / (name + ".json"),
             dict(
                 at=now(),
-                reports=[status(*source, 0, 1, "本轮未取得完整结果，沿用前次数据。")],
+                reports=reports or [status(*source, 0, 1, "本轮未取得完整结果，沿用前次数据。")],
                 orgs={},
                 docs=[],
                 events=[],
@@ -46,9 +61,7 @@ def run():
     fund_data = read(WORK / "funds.json")
     region_data = read(WORK / "regional.json")
     expected = {name for name, _, _ in regional.public_sections()}
-    check(
-        expected == {r["name"] for r in region_data["reports"]}, "区域来源状态未逐项生成，保留上次发布"
-    )
+    check(expected == {r["name"] for r in region_data["reports"]}, "区域来源状态未逐项生成，保留上次发布")
     check(
         len(listed_data.get("good", {})) > 0 or len(fund_data.get("good", {})) > 0,
         "核心来源均不可用，停止发布",

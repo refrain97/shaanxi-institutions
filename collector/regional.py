@@ -29,6 +29,7 @@ from .base import (
     write,
 )
 from .funds import FUND
+from .recovery import retry, BUGS
 
 SEEDS = read(ROOT / "collector/baseline.json")
 SSE = "https://www.sse.com.cn/listing/renewal/ipo/"
@@ -360,9 +361,7 @@ def state(name, url):
         if "被投企业动态" in title:
             continue
         subject = NEWS[name][0]
-        items.append(
-            release(eid(subject), d, title, kind, name, href, level="官方目录", dateType="发布日")
-        )
+        items.append(release(eid(subject), d, title, kind, name, href, level="官方目录", dateType="发布日"))
     return items, {}, f"读取当期栏目 {len(rows)} 条可识别日期的链接，仅取资本运作、签约及重点项目标题。"
 
 
@@ -449,9 +448,7 @@ def initial_orgs():
         ("rights", "陕西国有产权", procurement.SOURCE),
     ]:
         orgs[k] = dict(name=n, kind="source", src=u, scope="公开目录")
-    orgs["casstar"] = dict(
-        kind="source", name="中科创星", scope="陕西关联创投品牌", src=investments.STARS
-    )
+    orgs["casstar"] = dict(kind="source", name="中科创星", scope="陕西关联创投品牌", src=investments.STARS)
     return orgs
 
 
@@ -483,7 +480,8 @@ def run():
     reports = []
     events = []
     with ThreadPoolExecutor(5) as pool:
-        jobs = [pool.submit(f) for k, u, f in tasks]
+        rechecks = {k: {} for k, _, _ in tasks}
+        jobs = [pool.submit(retry, f, record=rechecks[k], delay=9) for k, u, f in tasks]
         for job, (k, u, fn) in zip(jobs, tasks):
             try:
                 items, other, note = job.result()
@@ -509,10 +507,11 @@ def run():
                         e.setdefault("tags", []).append("state")
                 events += items
                 reports.append(status(k, u, 1, 1, note, count=len(items)))
-            except (NameError, ImportError):
+            except BUGS:
                 raise
             except Exception as e:
                 reports.append(status(k, u, 0, 1, "未取得有效结果，沿用已有记录。" + brief(e)))
+            reports[-1].update(rechecks[k])
             print(k, reports[-1]["done"], reports[-1].get("count"), reports[-1]["note"][:45], flush=True)
     write(WORK / "regional.json", dict(at=now(), orgs=orgs, events=events, reports=reports))
 

@@ -223,6 +223,12 @@ def source_history(reports, previous_reports):
     before = {r["name"]: r for r in previous_reports}
     for r in reports:
         old = before.get(r["name"], {})
+        if r.get("done") != r.get("total"):
+            r["since"] = old.get("since", r["time"]) if old.get("done") != old.get("total") else r["time"]
+            r["misses"] = old.get("misses", 0) + 1
+        else:
+            r.pop("since", None)
+            r.pop("misses", None)
         if r["total"] and r["done"] == r["total"]:
             r["lastSuccess"] = r["time"]
         elif old.get("lastSuccess"):
@@ -251,9 +257,7 @@ def build():
         reports += data["reports"]
         good.update(data.get("good", {}))
         for row in data.get("docs", []):
-            check(
-                row[0] not in docs or docs[row[0]][1:3] == row[1:3], "公告身份变化，待核 " + str(row[:3])
-            )
+            check(row[0] not in docs or docs[row[0]][1:3] == row[1:3], "公告身份变化，待核 " + str(row[:3]))
             docs[row[0]] = row
     # Preserve previously verified facts across title-index refreshes.
     events.extend(checked_disclosures(orgs, docs))
@@ -281,8 +285,7 @@ def build():
         if not app or app["submitted"] < START:
             continue
         if any(
-            x["org"] == code and x["kind"] != "产品备案" and x["date"] >= app["submitted"]
-            for x in events
+            x["org"] == code and x["kind"] != "产品备案" and x["date"] >= app["submitted"] for x in events
         ):
             continue
         events.append(

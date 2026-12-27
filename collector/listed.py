@@ -4,6 +4,8 @@ import datetime as dt
 import io
 import json
 import re
+import time
+from .recovery import BUGS, priority, retry, summary
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urljoin
@@ -157,8 +159,10 @@ def batch_task(job):
         else:
             rows = cn_rows(batch, start, end)
         return rows, {}
+    except BUGS:
+        raise
     except Exception as err:
-        if len(batch) > 1 and isinstance(err, (ValueError, KeyError)):
+        if len(batch) > 1 and isinstance(err, (ValueError, KeyError)) and "限制访问" not in str(err):
             mid = len(batch) // 2
             a, f = batch_task((batch[:mid], start, end))
             b, g = batch_task((batch[mid:], start, end))
@@ -168,8 +172,9 @@ def batch_task(job):
 
 def run():
     reports = []
+    roster_retry = {}
     try:
-        url, stamp, local = roster()
+        url, stamp, local = retry(roster, record=roster_retry)
         reports.append(
             status(
                 "陕西证监局 · 上市名录",
@@ -179,11 +184,14 @@ def run():
                 f"名录时点 {stamp}，提取 {len(local)} 个证券代码，另外保留已有的港股和关联企业。",
             )
         )
+    except BUGS:
+        raise
     except Exception as e:
         local = {}
         reports.append(
             status("陕西证监局 · 上市名录", JURIS, 0, 1, "名录未更新，沿用上次主体。" + brief(e))
         )
+    reports[-1].update(roster_retry)
     names = {k: (n, t) for k, n, t in SEED}
     previous = read(DATA / "orgs.json", {})
     for k, v in previous.items():
@@ -194,7 +202,7 @@ def run():
     try:
         cn = {
             x["code"]: x
-            for x in get_json(CNINFO + "new/data/szse_stock.json")["stockList"]
+            for x in retry(get_json, CNINFO + "new/data/szse_stock.json")["stockList"]
             if x.get("category") == "A股"
         }
     except Exception:
@@ -202,7 +210,7 @@ def run():
     try:
         hk = {
             x["c"]: x
-            for x in get_json(HKEX + "ncms/script/eds/activestock_sehk_c.json")
+            for x in retry(get_json, HKEX + "ncms/script/eds/activestock_sehk_c.json")
             if "c" in x and "i" in x
         }
     except Exception:
@@ -254,15 +262,39 @@ def run():
                 jobs.append((part, start, shift(split, -1)))
     docs = []
     work = hk_jobs + sorted(jobs, key=lambda x: x[-1], reverse=True)
+    pending = priority()
+    work.sort(key=lambda w: not any(m["code"] in pending for m in w[0]))
+    backfill = []
+    restricted = set()
     with ThreadPoolExecutor(3) as pool:
         futures = [pool.submit(batch_task, j) for j in work]
         for i, fut in enumerate(as_completed(futures)):
             rows, failed = fut.result()
             docs += rows
-            failures.update(failed)
+            if failed:
+                group, begin, end = futures[fut]
+                restricted.update(k for k, v in failed.items() if "限制访问" in v)
+                retry_group = [
+                    m for m in group if m["code"] in failed and "限制访问" not in failed[m["code"]]
+                ]
+                if retry_group:
+                    backfill.append((retry_group, begin, end))
+                failures.update(failed)
             if i % 6 == 0:
                 print(i + 1, "/", len(work), len(docs), Counter(failures.values()), flush=True)
                 write(WORK / "cn-progress.json", dict(orgs=orgs, docs=docs, failed=failures))
+    attempted = {m["code"] for group, _, _ in backfill for m in group}
+    if backfill:
+        time.sleep(7)
+        # Clear a code only if every missing date window succeeds.
+        pending_failures = {}
+        with ThreadPoolExecutor(2) as pool:
+            for rows, failed in pool.map(batch_task, backfill):
+                docs.extend(rows)
+                pending_failures.update(failed)
+        for code in attempted - restricted:
+            failures.pop(code, None)
+        failures.update(pending_failures)
     good = {k: TODAY for k in orgs if k not in failures}
     for ishk, label, src in [(False, "巨潮资讯 · A 股", CNINFO), (True, "披露易 · 港股", HKSITE)]:
         keys = {k for k in orgs if k.endswith(".HK") == ishk}
@@ -279,6 +311,7 @@ def run():
                 len(keys),
                 note,
                 missing=sorted(keys & set(failures)),
+                **summary(keys & attempted, failures),
             )
         )
     for m in orgs.values():

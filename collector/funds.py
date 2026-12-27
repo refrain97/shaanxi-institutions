@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from .recovery import failed_then_retry, priority, retry, summary, BUGS
 
 from .base import (
     AMAC,
@@ -35,9 +35,7 @@ def paged(path, body, request=get_json):
     found = {}
     total = None
     for i in range(100):
-        j = request(
-            AMAC + "api/pof/" + path, params={"page": i, "size": 100}, json=body, timeout=(7, 16)
-        )
+        j = request(AMAC + "api/pof/" + path, params={"page": i, "size": 100}, json=body, timeout=(7, 16))
         check(
             isinstance(j, dict) and j.get("number") == i and isinstance(j.get("content"), list),
             "公示分页结构异常",
@@ -103,15 +101,15 @@ def directory():
     bad = []
     for f, name in [("registerProvince", "陕西注册"), ("officeProvince", "陕西办公")]:
         try:
-            raw = paged("manager/query", {f: "陕西省"})
-            check(
-                len(raw) > 30 and all(x.get(f) == "陕西省" for x in raw), "属地条件未生效或名录异常收缩"
-            )
+            raw = retry(paged, "manager/query", {f: "陕西省"})
+            check(len(raw) > 30 and all(x.get(f) == "陕西省" for x in raw), "属地条件未生效或名录异常收缩")
             rows = [manager(x) for x in raw if x.get("primaryInvestType") in TYPES]
             check(len(set(m["code"] for m in rows)) == len(rows), "同一登记编号出现多次")
             check(all(people.get(m["code"], m) == m for m in rows), "不同名录的管理人身份冲突")
             people.update({m["code"]: m for m in rows})
             sources[f] = len(rows)
+        except BUGS:
+            raise
         except Exception as e:
             bad.append(name + " " + brief(e))
     ok = len(sources) == 2
@@ -174,7 +172,9 @@ def directory():
     counts = Counter(x["kind"] for x in people.values() if not x.get("stale"))
     note = "注册地与办公地分别分页，登记编号去重。"
     if ok:
-        note += f"注册地 {sources['registerProvince']} 家，办公地 {sources['officeProvince']} 家，含两地重合。"
+        note += (
+            f"注册地 {sources['registerProvince']} 家，办公地 {sources['officeProvince']} 家，含两地重合。"
+        )
     else:
         note += "名录本轮不完整，保留上次核对的机构及其资料时点。"
     note += "包含登记核对通过的陕西关联机构。"
@@ -290,78 +290,53 @@ def run():
     events = []
     previous = read(DATA / "orgs.json", {})
     active = [m for m in people.values() if not m.get("stale")]
+    skipped = priority()
+    active.sort(key=lambda m: (m["code"] not in skipped, m["code"]))
     write(WORK / "directory.json", people)
     for task in (filings, change):
-        failures = {}
-        pending = active
-        completed = set()
-        streak = 0
-        for i in range(0, len(pending), 12):
-            if streak >= 10:
-                for m in pending[i:]:
-                    failures[m["code"]] = "来源连续异常，留待补查"
-                break
-            with ThreadPoolExecutor(2) as pool:
-                jobs = {pool.submit(task, m): m for m in pending[i : i + 12]}
-                for job in as_completed(jobs):
-                    m = jobs[job]
-                    code = m["code"]
-                    try:
-                        result = job.result()
-                        if task == change:
-                            result = safe_application(previous.get(code, {}).get("application"), result)
-                        if task == filings:
-                            events.extend(result)
-                            good[code] = TODAY
-                        elif result:
-                            prior = previous.get(code, {}).get("application")
-                            app = dict(result)
-                            if prior and {k: prior[k] for k in result} == result:
-                                app["seen"] = prior["seen"]
-                            else:
-                                app["seen"] = TODAY
-                            m["application"] = app
-                            # A first snapshot is a baseline, never a change.
-                            if previous.get(code, {}).get("detailAsOf") and (not prior or app != prior):
-                                events.append(
-                                    dict(
-                                        id="a" + m["mid"] + "-" + TODAY,
-                                        org=code,
-                                        date=TODAY,
-                                        kind="申请公示",
-                                        title=app["what"] + " · " + app["state"],
-                                        body=app["submitted"]
-                                        + " 提交，当前公示状态为“"
-                                        + app["state"]
-                                        + "”。仅记录申请状态，未推断生效日期。",
-                                        source="中基协",
-                                        links=[[m["src"], "管理人公示"]],
-                                        level="公示字段",
-                                        dateType="观察日",
-                                    )
-                                )
-                        if task == change:
-                            if not result:
-                                m.pop("application", None)
-                            m["detailAsOf"] = TODAY
-                        completed.add(code)
-                        streak = 0
-                    except Exception as e:
-                        failures[code] = brief(e)
-                        streak += 1
-            if i % 60 == 0:
-                print(
-                    task.__name__,
-                    i,
-                    "完成",
-                    len(completed),
-                    "异常",
-                    len(failures),
-                    "累计",
-                    len(events),
-                    flush=True,
-                )
-            write(WORK / "fund-progress.json", dict(people=people, events=events, good=good))
+
+        def lookup(m):
+            result = task(m)
+            if task == change:
+                return safe_application(previous.get(m["code"], {}).get("application"), result)
+            return result
+
+        completed, failures, attempted = failed_then_retry(active, lookup)
+        for code, result in completed.items():
+            m = people[code]
+            if task == filings:
+                events.extend(result)
+                good[code] = TODAY
+                continue
+            if result:
+                prior = previous.get(code, {}).get("application")
+                app = dict(result)
+                if prior and all(prior.get(k) == v for k, v in result.items()):
+                    app["seen"] = prior["seen"]
+                else:
+                    app["seen"] = TODAY
+                m["application"] = app
+                if previous.get(code, {}).get("detailAsOf") and (not prior or app != prior):
+                    events.append(
+                        dict(
+                            id="a" + m["mid"] + "-" + TODAY,
+                            org=code,
+                            date=TODAY,
+                            kind="申请公示",
+                            title=app["what"] + " · " + app["state"],
+                            body=app["submitted"]
+                            + " 提交，当前公示状态为“"
+                            + app["state"]
+                            + "”。仅记录申请状态，未推断生效日期。",
+                            source="中基协",
+                            links=[[m["src"], "管理人公示"]],
+                            level="公示字段",
+                            dateType="观察日",
+                        )
+                    )
+            else:
+                m.pop("application", None)
+            m["detailAsOf"] = TODAY
         if task == change:
             for code in failures:
                 for k in ("application", "detailAsOf"):
@@ -380,10 +355,11 @@ def run():
                 status(
                     LABEL[group] + (" · 产品备案" if query else " · 管理人详情"),
                     (FUND if query else MANAGER) + "index.html",
-                    len(completed & codes),
+                    len(set(completed) & codes),
                     len(codes),
                     note,
-                    missing=sorted(codes - completed),
+                    missing=sorted(codes - completed.keys()),
+                    **summary(attempted & codes, failures),
                 )
             )
     write(WORK / "funds.json", dict(at=now(), orgs=people, events=events, reports=reports, good=good))

@@ -4,6 +4,8 @@ import datetime as dt
 import hashlib
 import html
 import json
+import os
+import subprocess
 import re
 import threading
 import time
@@ -109,15 +111,52 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
                     body.extend(chunk)
                 return bytes(body)
         except requests.RequestException as e:
+            # Same public URL and TLS validation, but with the OS certificate chain.
+            if (
+                isinstance(e, (requests.ConnectionError, requests.Timeout))
+                and method == "GET"
+                and not kw
+                and attempt + 1 == tries
+                and u.hostname
+                in {
+                    "www.casstar.com.cn",
+                    "www.csrc.gov.cn",
+                    "sxgz.shaanxi.gov.cn",
+                    "gzw.xa.gov.cn",
+                    "www.sxggzyjy.cn",
+                }
+            ):
+                out = subprocess.run(
+                    [
+                        "curl",
+                        "--fail",
+                        "--silent",
+                        "--show-error",
+                        "--proto",
+                        "=https",
+                        "--max-filesize",
+                        str(limit),
+                        "--connect-timeout",
+                        "6",
+                        "--max-time",
+                        "17",
+                        "--header",
+                        "Accept-Encoding: identity",
+                        "--",
+                        url,
+                    ],
+                    timeout=20,
+                    capture_output=True,
+                )
+                if out.returncode == 0 and 0 < len(out.stdout) <= limit:
+                    return out.stdout
             if attempt + 1 == tries or (e.response is not None and e.response.status_code < 500):
                 raise
             time.sleep(1.5 * (attempt + 1))
 
 
 def soup(raw):
-    return BeautifulSoup(
-        raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw, "html.parser"
-    )
+    return BeautifulSoup(raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw, "html.parser")
 
 
 def get_json(url, **args):
@@ -143,5 +182,7 @@ def month_rows(prefix):
 
 
 def cutoff(key, gap=7):
+    if os.getenv("ARCHIVE_SCAN") == "1":
+        return START
     good = previous().get("lastGood", {}).get(key)
     return max(START, shift(good, -gap)) if good and START <= good <= TODAY else START

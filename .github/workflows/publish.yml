@@ -7,6 +7,11 @@ on:
         required: true
         default: true
         description: 从公开来源补查更新（不勾选则仅重发页面）
+      archive:
+        description: 从 2026 年起重新核对公告目录和基金备案
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,7 +20,7 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,8 +37,12 @@ jobs:
           python -m pip install -q -r requirements.txt
           cp -R previous/data site/
           python -m unittest discover -s tests
-      - if: inputs.refresh
-        run: python -m collector.refresh
+      - name: 增量刷新与失败补查
+        if: inputs.refresh || inputs.archive
+        env:
+          ARCHIVE_SCAN: ${{ inputs.archive && '1' || '0' }}
+          PYTHONUNBUFFERED: '1'
+        run: python -m collector.runtime
       - run: |
           python -m collector.verify
       - uses: actions/upload-artifact@v4
