@@ -19,8 +19,7 @@ const paths = {
   link: '<path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
-  article:
-    '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8m-8 4h6"/>',
+  article: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8m-8 4h6"/>',
   listed: '<path d="M2 21h20M4 21V6l10-3v18m0-13 6 2v11M8 9h2m-2 4h2m-2 4h2m7-4h.2m-.2 4h.2"/>',
   sec: '<path d="M3 20V4m0 16h18M6 15l5-6 4 3 6-8m-6 0h6v6"/>',
   pe: '<path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8z"/>',
@@ -46,6 +45,7 @@ const channels = {
   ipo: 'IPO 与融资',
   deal: '并购交易',
   tender: '金融招采',
+  risk: '司法与监管',
 };
 const pools = {
   listed: '上市公司',
@@ -57,6 +57,7 @@ const pools = {
 const sections = {
   feed: '动态总览',
   orgs: '机构名录',
+  custody: '私募托管',
   tracks: '业务时间线',
   docs: '公告原文',
   history: '历史回看',
@@ -65,6 +66,7 @@ const sections = {
 const shortNames = {
   feed: '总览',
   orgs: '名录',
+  custody: '托管',
   tracks: '时间线',
   docs: '公告',
   history: '历史',
@@ -119,7 +121,7 @@ const has = (str, q) =>
 const orgText = (o) => [o.name, o.alias, o.full, o.code, o.scope, o.mid].filter(Boolean).join(' ');
 const custody = (e) =>
   ['产品备案', '陕西关联备案'].includes(e.kind)
-    ? e.body?.match(/公示托管人：([^。]+)/)?.[1] || '公示未列明'
+    ? e.custodian || e.body?.match(/公示托管人：([^。]+)/)?.[1] || '公示未列明'
     : '';
 const fundsOf = (e) => e.participants || (e.product ? [e.product] : []);
 const actors = (e) => [
@@ -133,7 +135,7 @@ const searchable = (e) =>
       .map((k) => orgText(orgs[k]))
       .join(' '),
     e.target,
-    ...fundsOf(e).flatMap((f) => [f.number, f.name, f.manager, f.role]),
+    ...fundsOf(e).flatMap((f) => [f.number, f.name, f.manager, f.role, f.applicationShares]),
     e.kind,
     e.title,
     e.body,
@@ -185,14 +187,10 @@ function annualPeriod() {
 const annualLink = (ch, kind) => target({ view: 'feed', ch, kind, ...annualPeriod() }, true);
 function jumpTo(k, m) {
   const period = m ? monthBounds(m) : annualPeriod();
-  if (k === 'localProduct')
-    return goto({ view: 'feed', ch: 'pe', kind: '陕西关联备案', ...period }, true);
+  if (k === 'localProduct') return goto({ view: 'feed', ch: 'pe', kind: '陕西关联备案', ...period }, true);
   if (k.endsWith('_holding') || k.endsWith('_allocation')) {
     const [ch, type] = k.split('_');
-    return goto(
-      { view: 'feed', ch, kind: type === 'holding' ? '持股披露' : '定增获配', ...period },
-      true,
-    );
+    return goto({ view: 'feed', ch, kind: type === 'holding' ? '持股披露' : '定增获配', ...period }, true);
   }
   if (k === 'docs') return goto({ view: 'docs', ...period }, true);
   const ch = k === 'invest' ? 'pe' : k === 'events' ? 'all' : k;
@@ -221,7 +219,7 @@ function monthlyBox(k) {
 function volumeNote(k) {
   if (k.endsWith('_holding') || k.endsWith('_allocation'))
     return '按公告披露日归档。仅计入已单独核读的股东表或发行结果。';
-  if (k === 'localProduct') return '名称含明确陕西地名的股权或创投合伙企业，单独计数。';
+  if (k === 'localProduct') return '名称含陕西地名或有陕西机构出资披露的股权、创投产品，单独计数。';
   if (k === 'invest') return '只列明示投资动作的公开披露。横线表示该月暂无收录。';
   if (k === 'listed') return '按各月收录动态计数，含往期核读稿。完整标题可查公告原文。';
   const a = totalFor(k + 'History');
@@ -236,6 +234,7 @@ function quickLinks() {
   let links = '';
   if (ch === 'sec' || ch === 'pe') {
     links =
+      (ch === 'sec' ? href('#custody', '备案与托管') : href('#tracks?scope=projects', '基金与项目')) +
       metric(ch, '新增备案') +
       (ch === 'pe'
         ? metric('invest', '基金下投') +
@@ -260,6 +259,14 @@ function quickLinks() {
       href('#tracks?scope=closed', '终止项目');
   } else if (ch === 'tender') {
     links = href('#tracks?scope=bid', '招采进展') + href('#feed?ch=tender&range=all', '全部招采');
+  } else if (ch === 'risk') {
+    links =
+      href('#tracks?scope=legal', '司法与重整') +
+      href('#tracks?scope=oversight', '监管进展') +
+      href(annualLink(ch, '重整与清算招募'), '投资人招募') +
+      href(annualLink(ch, '司法处置与冻结'), '处置与冻结') +
+      href(annualLink(ch, '行政处罚决定'), '处罚决定') +
+      href('#tracks?scope=calendar&month=future', '待办日程');
   }
   return links
     ? `<div class="quick">${['deal', 'tender'].includes(ch) ? '' : '<span>' + year + ' 年</span>'}${links}</div>`
@@ -282,7 +289,7 @@ function yearly() {
     .join('')}</tr></thead>
   <tbody>${ms.map((m) => `<tr><th>${+m.slice(5)} 月</th>${cells(m)}</tr>`).join('')}</tbody>
   <tfoot><tr><th>合计</th>${keys.map((k) => `<td>${fmt(ms.reduce((a, m) => a + countFor(m, k), 0))}</td>`).join('')}</tr></tfoot></table>
-  <div class="quick"><span>私募产品</span>${sublink('持股披露 ' + totalFor('holding'), annualLink('all', '持股披露').slice(1))}${sublink('定增获配 ' + totalFor('allocation'), annualLink('all', '定增获配').slice(1))}${sublink('按产品与公司回看', 'tracks?scope=portfolio')}</div>
+  <div class="quick"><span>私募产品</span>${sublink('证券私募托管', 'custody?year=' + selectedYear())}${sublink('持股披露 ' + totalFor('holding'), annualLink('all', '持股披露').slice(1))}${sublink('定增获配 ' + totalFor('allocation'), annualLink('all', '定增获配').slice(1))}${sublink('按产品与公司回看', 'tracks?scope=portfolio')}</div>
   <p class="quiet">证券备案指证券私募管理人产品，股权备案指股权、创投管理人产品，含在陕券商私募子公司产品 ${totalFor('broker')} 只。<a href="${annualLink('pe', '陕西关联备案')}">其他陕西关联备案 ${totalFor('localProduct')} 只</a>单列。历史口径分别含 ${totalFor('secHistory')} 只和 ${totalFor('peHistory')} 只。横线表示未收录该月披露，不能推断当月没有交易。</p>
   <p class="quiet">下投按所列资料的公开发布日期计，覆盖范围见<a href="#sources">数据来源</a>。已投企业再融资与投后走访分开收录。各列口径不同，不可加总。10 月合入较多旧版核读稿，跨月比较披露量宜看公告原文列。</p></div>`;
 }
@@ -328,6 +335,9 @@ function route() {
     page: Math.max(1, Number.parseInt(q.get('p')) || 1),
     detail: q.get('item') || '',
     org: q.get('org') || '',
+    year: q.get('year') || '',
+    manager: q.get('manager') || '',
+    broker: q.get('broker') || '',
   };
 }
 function target(change, reset = false) {
@@ -346,6 +356,9 @@ function target(change, reset = false) {
     p: v.page > 1 ? v.page : '',
     item: v.detail,
     org: v.org,
+    year: v.year,
+    manager: v.manager,
+    broker: v.broker,
   }))
     if (b) params.set(a, b);
   return '#' + (v.view || 'feed') + (params.size ? '?' + params : '');
@@ -371,7 +384,9 @@ function empty(title, note, reset = 'reset') {
   return `<div class="empty">${icon('search')}<h3>${esc(title)}</h3><p>${esc(note)}</p>${reset ? '<button type="button" class="btn" data-action="' + reset + '">' + (reset === 'all' ? '查看全部日期' : reset === 'feed' ? '查看最新动态' : '清除筛选') + '</button>' : ''}</div>`;
 }
 function selection(key, options, title, value = '') {
-  const opts = Array.isArray(options) ? options.map((o) => [o, o]) : Object.entries(options);
+  const opts = Array.isArray(options)
+    ? options.map((o) => (Array.isArray(o) ? o : [o, o]))
+    : Object.entries(options);
   return `<label class="select"><select data-filter="${key}" aria-label="${esc(title)}"><option value="">${esc(title)}</option>${opts
     .filter((x) => x[0])
     .map(([v, t]) => `<option value="${esc(v)}"${value === v ? ' selected' : ''}>${esc(t)}</option>`)
@@ -490,7 +505,7 @@ function chunks(a, size, draw) {
 }
 function eventRow(e) {
   const o = orgs[e.org],
-    tagColor = e.tags.includes('deal') ? 'deal' : o.kind;
+    tagColor = e.tags.includes('risk') ? 'risk' : e.tags.includes('deal') ? 'deal' : o.kind;
   return `<article class="event"><div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(o.name)}</button>${o.code || e.ticker ? '<span class="code">' + esc(o.code || e.ticker) + '</span>' : ''}${label(e.kind, tagColor)}${o.stale ? label('历史名单') : ''}</div>
  <button class="headline" data-item="${esc(e.id)}">${esc(e.title)}</button>${e.body ? '<p class="excerpt">' + esc(e.body) + '</p>' : ''}
  <div class="action"><span>${esc(e.source)}</span><i class="sep"></i><span>${esc(e.level)}</span>${e.dateType && e.dateType !== '披露日' ? '<i class="sep"></i><span>' + esc(e.dateType) + '</span>' : ''}${external(e.links[0][0], '原文' + icon('up'))}
@@ -585,19 +600,21 @@ async function feed() {
         fallback ? 'all' : 'reset',
       );
   const invest =
-    s.kind === '基金下投'
-      ? '<div class="notice">仅收录明确披露投资、领投或本轮交割的记录，按公开发布日归档。同一公告中多个基金参与同一轮融资，只计一条。<a href="#sources">覆盖说明</a></div>'
-      : ['诉讼仲裁', '司法处置与冻结', '股份质押'].includes(s.kind)
-        ? '<div class="notice">按公告收录，涉及公司、子公司或股东，含解除、撤回等进展。具体当事人及结果请核对原文。<a href="' +
-          annualLink('listed', '司法处置与冻结') +
-          '">司法处置与冻结</a>　<a href="' +
-          annualLink('listed', '股份质押') +
-          '">股份质押</a>　<a href="#tracks?scope=legal">按事项看进展</a></div>'
-        : s.kind === '陕西关联备案'
-          ? '<div class="notice">按合伙企业名称中的陕西地名补查，并核对协会公示的产品类型和管理人。单独计数，未并入本地管理人的备案量。不能据此认定实际投资地点。</div>'
-          : s.kind === '持股披露' || s.kind === '定增获配'
-            ? '<div class="notice">已核对的上市公司股东表与发行结果样本，按披露日收录，含陕西关联管理人。持股基准日见明细。同一产品的不同报告期单列，不推算当前仓位。<a href="#tracks?scope=portfolio">按产品与公司回看</a></div>'
-            : '';
+    s.ch === 'risk'
+      ? '<div class="notice">按公开日期归档。招募、立案和事先告知均属过程信息。公司、股东与中介各自的责任以原文为准。无收录不能排除其他事项。</div>'
+      : s.kind === '基金下投'
+        ? '<div class="notice">按公开披露日归档，多只基金参与同一轮融资只计一条。<a href="#tracks?scope=projects">查投资方与项目进度</a>　<a href="#sources">覆盖说明</a></div>'
+        : ['诉讼仲裁', '司法处置与冻结', '股份质押'].includes(s.kind)
+          ? '<div class="notice">按公告收录，涉及公司、子公司或股东，含解除、撤回等进展。具体当事人及结果请核对原文。<a href="' +
+            annualLink('listed', '司法处置与冻结') +
+            '">司法处置与冻结</a>　<a href="' +
+            annualLink('listed', '股份质押') +
+            '">股份质押</a>　<a href="#tracks?scope=legal">按事项看进展</a></div>'
+          : s.kind === '陕西关联备案'
+            ? '<div class="notice">根据合伙企业名称中的陕西地名或陕西机构参与设立的披露补查，核对协会公示的产品类型和管理人。单独计数，未并入本地管理人的备案量。不能据此认定实际投资地点。</div>'
+            : s.kind === '持股披露' || s.kind === '定增获配'
+              ? '<div class="notice">已核对的上市公司股东表与发行结果样本，按披露日收录，含陕西关联管理人。持股基准日见明细。同一产品的不同报告期单列，不推算当前仓位。<a href="#tracks?scope=portfolio">按产品与公司回看</a></div>'
+              : '';
   return plate(
     tablist(channels, s.ch) +
       quickLinks() +
@@ -737,6 +754,282 @@ function archiveBox() {
     '</div>'
   );
 }
+// The small register is derived from signed-off filing fields and verified against monthly events.
+const custName = (r) => (r.pending ? '托管信息待核对' : r.custodian || '公示未列明');
+const shortBroker = (name) =>
+  ({ 中国国际金融股份有限公司: '中金公司', 中国银河证券股份有限公司: '中国银河证券' })[name] ||
+  name.replace(/(?:股份有限公司|有限责任公司|有限公司)$/, '');
+const secLabel = (o) => (o.stale ? '历史名单' : o.scope);
+const proofUrl = (r) => 'https://gs.amac.org.cn/amac-infodisc/res/pof/fund/' + r.id.slice(1) + '.html';
+const custSort = (a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, 'zh-CN');
+function distribution(items, selector, initial = []) {
+  const by = new Map(initial.map((k) => [k, []]));
+  for (const item of items) {
+    const key = selector(item);
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(item);
+  }
+  return [...by]
+    .map(([key, items]) => ({ key, items, name: selector === custName ? key : orgs[key].name }))
+    .sort(custSort);
+}
+const byManager = (r) => r.org;
+const proofState = (r) => (r.pending ? '信息待复核' : r.checked ? '已核对 ' + r.checked : '公示目录');
+const unique = (rows, fn) => new Set(rows.map(fn)).size;
+function scopeMatches(o, scope) {
+  if (scope === 'live') return !o.stale;
+  if (scope === 'local') return !o.stale && /注册|办公/.test(o.scope);
+  if (scope === 'registered') return !o.stale && /注册/.test(o.scope);
+  if (scope === 'historic') return !!o.stale;
+  if (scope === 'related') return !o.stale && o.scope === '陕西关联';
+  return true;
+}
+function custodyCsv(mode, records, managers, brokers, period) {
+  const cross = (arr, sel) =>
+    distribution(arr, sel)
+      .map((d) => d.name + ' ' + d.items.length + ' 只')
+      .join('、');
+  if (mode === 'products')
+    return [
+      [
+        '备案日期',
+        '管理人',
+        '登记编号',
+        '名录口径',
+        '产品名称',
+        '基金编号',
+        '托管人',
+        '资料核对',
+        '协会公示',
+      ],
+      ...records.map((r) => [
+        r.date,
+        orgs[r.org].name,
+        r.org,
+        secLabel(orgs[r.org]),
+        r.title,
+        r.number,
+        custName(r),
+        proofState(r),
+        proofUrl(r),
+      ]),
+    ];
+  if (mode === 'matrix')
+    return [
+      ['期间', '管理人', '登记编号', '名录口径', '新增备案（只）', ...brokers.map((b) => b.key)],
+      ...managers.map((m) => [
+        period,
+        m.name,
+        m.key,
+        secLabel(orgs[m.key]),
+        m.items.length,
+        ...brokers.map((b) => m.items.filter((r) => custName(r) === b.key).length),
+      ]),
+    ];
+  if (mode === 'managers')
+    return [
+      ['期间', '管理人', '登记编号', '名录口径', '新增备案（只）', '托管分布', '最近备案', '管理人公示'],
+      ...managers.map((m) => [
+        period,
+        m.name,
+        m.key,
+        secLabel(orgs[m.key]),
+        m.items.length,
+        cross(m.items, custName),
+        m.items[0]?.date,
+        orgs[m.key].src,
+      ]),
+    ];
+  return [
+    ['期间', '托管人', '托管产品（只）', '占筛选结果比例', '涉及管理人（家）', '管理人分布', '最近备案'],
+    ...brokers.map((b) => [
+      period,
+      b.key,
+      b.items.length,
+      ((100 * b.items.length) / records.length).toFixed(2) + '%',
+      unique(b.items, byManager),
+      cross(b.items, byManager),
+      b.items[0]?.date,
+    ]),
+  ];
+}
+
+async function custodyPage() {
+  const s = state,
+    reading = serial;
+  const dataset =
+    info.version >= 5
+      ? await load('custody')
+      : (await monthly())
+          .filter((e) => e.kind === '产品备案' && orgs[e.org].kind === 'sec')
+          .map((r) => ({ ...r, custodian: custody(r) }));
+  if (reading !== serial) return '';
+  const current = info.today.slice(0, 4);
+  const years = [...new Set([current, ...dataset.map((r) => r.date.slice(0, 4)), '2026'])].sort().reverse();
+  const year = years.includes(s.year) ? s.year : current;
+  const month = /^(?:0[1-9]|1[0-2]|Q[1-4])$/.test(s.month) ? s.month : '';
+  const view = ['managers', 'products', 'matrix'].includes(s.level) ? s.level : 'brokers';
+  const isMan = view === 'managers';
+  const allPool = Object.keys(orgs).filter((k) => orgs[k].kind === 'sec' && scopeMatches(orgs[k], s.scope));
+  const pool = new Set(allPool);
+  const basis = dataset.filter((r) => r.date.startsWith(year) && pool.has(r.org));
+  const ordered = [...allPool].sort((a, b) => orgs[a].name.localeCompare(orgs[b].name, 'zh-CN'));
+  const choices = Object.fromEntries(
+    ordered.map((k) => [k, orgs[k].name + (orgs[k].stale ? '（历史）' : '')]),
+  );
+  const providers = distribution(basis, custName);
+  const brokerOpts = Object.fromEntries(providers.map((b) => [b.key, shortBroker(b.key)]));
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+  const periods = [
+    ...[1, 2, 3, 4].map((q) => ['Q' + q, '第 ' + q + ' 季度']),
+    ...months.map((m) => [m, Number(m) + ' 月']),
+  ];
+  const periodLabel = year + ' 年' + (month ? ' ' + Object.fromEntries(periods)[month] : '');
+  const matchesMonth = (m) => !month || m === month || 'Q' + Math.ceil(Number(m) / 3) === month;
+  const poolNames = {
+    live: '当前名单',
+    local: '陕西注册或办公',
+    registered: '仅陕西注册',
+    related: '单列关联',
+    historic: '仅历史名单',
+  };
+  const selected = basis.filter(
+    (r) =>
+      (!s.manager || s.manager === r.org) &&
+      (!s.broker || s.broker === custName(r)) &&
+      has(
+        [r.title, r.number, orgText(orgs[r.org]), custName(r), shortBroker(custName(r)), r.date].join(' '),
+        s.text,
+      ),
+  );
+  const rows = selected.filter((r) => matchesMonth(r.date.slice(5, 7)));
+  const includeZero = allPool.filter(
+    (k) => (!s.manager || k === s.manager) && !s.broker && has(orgText(orgs[k]), s.text),
+  );
+  const managers = distribution(rows, byManager, includeZero),
+    brokers = distribution(rows, custName);
+  const verified = rows.filter((x) => x.checked).length;
+  const unassigned = rows.filter((x) => x.pending || !x.custodian).length;
+  const historicCount = rows.filter((x) => orgs[x.org].stale).length;
+  const nav = (change, txt, cls = '') => `<a class="${cls}" href="${esc(target(change))}">${txt}</a>`;
+  const go = (r, txt, cls = '') => nav({ level: 'products', ...r }, txt, cls);
+  const counts = months.map((m) => selected.filter((x) => x.date.slice(5, 7) === m).length);
+  const max = Math.max(1, ...counts);
+  const monthlyBars = `<div class="custody-months">${counts
+    .map((n, i) =>
+      nav(
+        { month: month === months[i] ? '' : months[i] },
+        `<b>${n || '·'}</b><span><i style="height:${(100 * n) / max}%"></i></span><small>${i + 1}月</small>`,
+        month && matchesMonth(months[i]) ? 'current' : '',
+      ),
+    )
+    .join('')}</div>`;
+  const titleCells = [
+    ['备案产品', rows.length, '只'],
+    ['有备案的管理人', unique(rows, byManager), '家'],
+    [
+      '托管机构',
+      unique(
+        rows.filter((x) => x.custodian && !x.pending),
+        custName,
+      ),
+      '家',
+    ],
+  ];
+  const stats = `<div class="custody-overview card"><div class="custody-numbers">
+    <p>${esc(periodLabel)}　·　${esc(poolNames[s.scope] || '含历史名单')}</p><div>
+    ${titleCells.map(([label, n, unit]) => `<div><small>${label}</small><strong>${n}</strong>${unit}</div>`).join('')}</div></div>
+    <div class="custody-hist"><p>${year} 年每月备案 <small>点击月份筛选</small></p>${monthlyBars}</div></div>`;
+  const filter = `<div class="custody-controls">${selection('year', Object.fromEntries(years.map((k) => [k, k + ' 年'])), '备案年份', year)}
+    ${selection('month', periods, '全年', month)}${selection('scope', poolNames, '全部名单', s.scope)}${selection('manager', choices, '全部管理人', s.manager)}${selection('broker', brokerOpts, '全部托管人', s.broker)}
+    <a href="#custody" class="link">重置</a></div>`;
+  const active =
+    s.text || s.manager || s.broker
+      ? `<div class="custody-active">${s.text ? nav({ text: '' }, esc(s.text) + icon('close')) : ''}${s.manager ? nav({ manager: '' }, esc(choices[s.manager] || s.manager) + icon('close')) : ''}${s.broker ? nav({ broker: '' }, esc(s.broker) + icon('close')) : ''}</div>`
+      : '';
+  lastContent = custodyCsv(view, rows, managers, brokers, periodLabel);
+  viewType = 'custody';
+  const tabs = tablist(
+    { brokers: '按托管机构', managers: '按管理人', products: '产品明细', matrix: '交叉表' },
+    view,
+    'custody',
+  );
+  const intro = `<div class="custody-title"><div><b>${{ brokers: '托管分布', managers: '管理人备案', matrix: '管理人 × 托管机构', products: '备案产品' }[view]}</b>
+    <span class="quiet">${view === 'products' ? rows.length + ' 只' : view === 'brokers' ? brokers.length + ' 项' : managers.length + ' 家'}</span></div>
+    <button class="btn export" data-action="csv" aria-label="导出当前表格">${icon('download')}导出 CSV</button></div>`;
+  const openManager = (k) =>
+    `<button class="custody-org" data-org="${esc(k)}">${esc(orgs[k].name)}</button>`;
+  const detail = (
+    r,
+  ) => `<div class="custody-product"><div><small>${r.date}　${esc(r.number)}</small><button data-item="${r.id}" class="headline">${esc(r.title)}</button></div>
+     <div>${openManager(r.org)}<small>${r.org}　${secLabel(orgs[r.org])}</small></div>
+     <div>${nav({ broker: custName(r), level: 'managers' }, esc(custName(r)), 'link')}<small>${esc(proofState(r))}</small></div>${external(proofUrl(r), '公示' + icon('up'), 'smalllink')}</div>`;
+  const ranking = () => {
+    const groups = isMan ? managers : brokers,
+      peak = Math.max(1, groups[0]?.items.length || 0);
+    return chunks(groups, 20, (part) =>
+      part
+        .map((group) => {
+          const k = group.key,
+            value = group.items.length;
+          const peers = distribution(group.items, isMan ? custName : byManager);
+          const split = peers
+            .map((h) =>
+              go(
+                isMan ? { manager: k, broker: h.key } : { broker: k, manager: h.key },
+                `<span>${esc(isMan ? shortBroker(h.key) : h.name)}</span><b>${h.items.length}</b>`,
+                'custody-chip',
+              ),
+            )
+            .join('');
+          const query = isMan ? { manager: k } : { broker: k };
+          const ratio = rows.length ? ((value / rows.length) * 100).toFixed(1) : '0.0';
+          return `<section class="custody-rank"><div class="custody-rank-top">
+        <span class="custody-order">${groups.indexOf(group) + 1}</span>
+        <div class="custody-name">${isMan ? openManager(k) : nav({ broker: k, level: 'managers' }, esc(group.name), 'custody-org')}
+        <small>${isMan ? esc(k + '　' + secLabel(orgs[k])) : peers.length + ' 家管理人'}${value ? '　最近备案 ' + group.items[0].date : '　期内未见备案'}</small></div>
+        <div class="custody-meter"><span><i style="width:${(100 * value) / peak}%"></i></span><small>${ratio}%</small></div>
+        ${value ? go(query, '<b>' + value + '</b> 只' + icon('right'), 'custody-num') : '<span class="custody-num">0 只</span>'}
+      </div>${split ? '<div class="custody-chips">' + split + '</div>' : ''}</section>`;
+        })
+        .join(''),
+    );
+  };
+  const heat = () => {
+    const top = Math.max(
+      1,
+      ...managers.flatMap((m) => brokers.map((b) => m.items.filter((r) => custName(r) === b.key).length)),
+    );
+    const header = `<thead><tr><th>管理人</th><th>合计</th>${brokers.map((b) => `<th>${nav({ broker: b.key, level: 'managers' }, esc(shortBroker(b.key)))}</th>`).join('')}</tr>
+        <tr><th>本期合计</th><th>${rows.length}</th>${brokers.map((b) => `<th>${go({ broker: b.key }, b.items.length)}</th>`).join('')}</tr></thead>`;
+    return `<div class="heat-help">横向滑动查看全部托管人，点击数字看对应产品。颜色越深，产品越多。</div><div class="custody-cross" tabindex="0">
+      <table>${header}<tbody>${managers
+        .map(
+          (
+            m,
+          ) => `<tr><th>${openManager(m.key)}</th><td>${m.items.length ? go({ manager: m.key }, m.items.length) : '0'}</td>
+      ${brokers
+        .map((b) => {
+          const n = m.items.filter((x) => custName(x) === b.key).length;
+          return n
+            ? `<td style="background:rgba(18,118,91,${0.08 + (0.29 * n) / top})">${go({ manager: m.key, broker: b.key }, n)}</td>`
+            : '<td class="quiet">·</td>';
+        })
+        .join('')}</tr>`,
+        )
+        .join('')}</tbody></table></div>`;
+  };
+  const controls = filter + active + stats;
+  const listing =
+    view === 'products'
+      ? chunks(rows, 25, (v) => v.map(detail).join(''))
+      : view === 'matrix'
+        ? heat()
+        : ranking();
+  const note = `<div class="custody-note"><b>统计口径</b>　按中基协备案日、基金编号统计。当前筛选含历史名单 ${historicCount} 只，已核对产品详情 ${verified} 只${unassigned ? '，未列托管或待核 ' + unassigned + ' 只' : ''}。百分比为筛选范围内的产品数量占比。托管人按产品公示列示，不能据此推断交易券商、开户关系或托管规模。零值表示未收录。<a href="#sources" class="link">来源状态</a></div>`;
+  return `<div class="custody-page">${controls}<section class="card">${tabs}${intro}${listing || empty('没有符合条件的产品', '可调整期间、名单或托管人。')}${note}</section></div>`;
+}
+
 async function historyPage() {
   const reading = serial;
   const legacy = state.level === 'v1';
@@ -755,9 +1048,7 @@ async function historyPage() {
   const m = state.month || (!legacy ? Object.keys(info.months)[0] : '');
   let rows, rendered;
   if (legacy) {
-    rows = (await load('editions')).filter(
-      ([d, t]) => (!m || d.startsWith(m)) && has(t + d, state.text),
-    );
+    rows = (await load('editions')).filter(([d, t]) => (!m || d.startsWith(m)) && has(t + d, state.text));
     rendered = chunks(rows, 24, (items) =>
       items
         .map(
@@ -865,6 +1156,7 @@ function trackCard(group) {
   return `<article class="track"><div class="meta">${label(stage, /终止|退回/.test(stage) ? 'state' : 'listed')}${method ? label(method, 'deal') : ''}<span class="code">${esc(where)}</span><span class="quiet ml">${latestDate}</span></div>
  <button class="headline" data-item="${esc(e.id)}">${esc(titleOf(e))}</button>
  <p>${esc(e.title)}</p>
+ ${state.scope === 'projects' ? projectLinks(group) : ''}
  <div class="trackfoot"><div class="markers" aria-hidden="true">${group
    .slice(0, 10)
    .map(() => '<i></i>')
@@ -872,14 +1164,77 @@ function trackCard(group) {
      '',
    )}</div><button class="smalllink ml" data-item="${esc(e.id)}">${group.length > 1 ? '查看 ' + group.length + ' 条进展' : '查看公开披露'}${icon('right')}</button></div></article>`;
 }
+const isRegulatory = (e) => /^(?:监管立案|监管措施|监管整改|行政处罚告知|行政处罚决定)$/.test(e.kind);
 const isLegal = (e) =>
-  /司法处置与冻结|诉讼|仲裁|破产重整|破产清算/.test(e.kind) || /重整|司法拍卖/.test(e.story || '');
+  !isRegulatory(e) &&
+  (/司法处置与冻结|诉讼|仲裁|破产重整|破产清算|重整与清算招募|资产预处置/.test(e.kind) ||
+    /重整|司法拍卖/.test(e.story || ''));
+const projectEvent = (e) =>
+  !e.shares &&
+  (fundsOf(e).length > 0 ||
+    ['基金下投', '被投企业融资', '融资线索', '基金认缴', '先投后股'].includes(e.kind));
+function projectLinks(group) {
+  const refs = new Map(group.flatMap(fundsOf).map((f) => [f.number, f]));
+  if (!refs.size) return '';
+  return `<div class="project-links">${[...refs.values()].map((f) => `<button data-org="${esc(f.manager)}" title="${esc(f.name)}">${esc(f.number)}　${esc(orgs[f.manager].name)} ${icon('right')}</button>`).join('')}</div>`;
+}
+function projectView(all, opts) {
+  const data = all.filter(projectEvent);
+  const choices = [
+    ['', '全部关联', () => true],
+    ['invest', '投资披露', (e) => e.kind === '基金下投'],
+    ['matched', '其中关联产品', (e) => e.kind === '基金下投' && fundsOf(e).length],
+    ['later', '投后融资', (e) => e.kind === '被投企业融资'],
+    ['flow', '全流通申请', (e) => e.kind === '境外上市全流通'],
+    ['leads', '融资线索', (e) => e.kind === '融资线索'],
+  ];
+  const s = state;
+  const selected = choices.find((x) => x[0] === s.level) || choices[0];
+  const managers = [
+    ...new Set(
+      data.flatMap((e) => actors(e).filter((k) => orgs[k].kind === 'pe' || k.startsWith('regional'))),
+    ),
+  ]
+    .map((k) => [k, orgs[k].name])
+    .sort((a, b) => a[1].localeCompare(b[1], 'zh-CN'));
+  const subset = data.filter(
+    (e) =>
+      (!s.month || e.date.startsWith(s.month)) &&
+      (!s.manager || actors(e).includes(s.manager)) &&
+      has(searchable(e), s.text),
+  );
+  const rows = subset.filter(selected[2]);
+  const groups = new Map();
+  for (const e of rows) {
+    const key = e.story || e.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  lastContent = rows;
+  viewType = 'events';
+  const card = `<div class="project-filters">${choices.map(([key, title, test]) => `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`).join('')}</div>`;
+  const dates = Object.keys(info.months);
+  const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '关联管理人', s.manager)}${resultCount(rows.length)}</div>`;
+  const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
+    <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
+    <p class="muted">投后融资、全流通申请、基金认缴和融资线索均不计作本轮下投。总融资额不能用于推算单家机构的出资额。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
+  const listing = rows.length
+    ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
+    : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
+  return plate(tablist(opts, 'projects', 'track') + card + controls + listing, side + coverageBox());
+}
 async function tracksPage() {
   const reading = serial;
   const all = await monthly();
   if (reading !== serial) return '';
   const map = new Map();
   for (const e of all) {
+    if ((state.scope === 'oversight' && isRegulatory(e)) || (state.scope === 'legal' && isLegal(e))) {
+      const key = e.story || e.id;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(e);
+      continue;
+    }
     if (
       !e.story ||
       !(
@@ -907,9 +1262,11 @@ async function tracksPage() {
     portfolio: '持股与获配',
     report: '业绩分红',
     legal: '司法与重整',
+    oversight: '监管进展',
     closed: '已终止',
   };
   if (state.scope === 'calendar') return calendarView(all, opts);
+  if (state.scope === 'projects') return projectView(all, opts);
   const selected = groups.filter((g) => {
     if (state.text && !g.some((e) => has(searchable(e), state.text))) return false;
     switch (state.scope) {
@@ -921,12 +1278,12 @@ async function tracksPage() {
         return g.some((e) => e.tags.includes('tender') || e.kind === '产权交易');
       case 'pe':
         return g.some((e) => e.tags.includes('sec') || e.tags.includes('pe'));
-      case 'projects':
-        return g.some((e) => e.participants || (e.product && !e.shares));
       case 'portfolio':
         return g.some((e) => e.shares);
       case 'legal':
         return g.some(isLegal);
+      case 'oversight':
+        return g.some(isRegulatory);
       case 'report':
         return g.some((e) =>
           ['定期报告', '业绩公告', '业绩预告', '业绩快报', '分红方案', '权益分派'].includes(e.kind),
@@ -945,9 +1302,11 @@ async function tracksPage() {
   return plate(
     tablist(opts, state.scope || 'any', 'track') +
       `<div class="filter trackfilter"><b>${selected.length} 项业务</b><span class="muted">按最近披露排序</span><span class="ml">${exportButton()}</span></div>` +
-      (state.scope === 'legal'
-        ? '<div class="notice">按当事主体、案件和具体标的核对，包含解除、撤回和结案。股东的司法事项与公司自身的案件分列。<a href="#feed?ch=listed&range=all&kind=诉讼仲裁">全部诉讼仲裁公告</a>　<a href="#feed?ch=listed&range=all&kind=司法处置与冻结">司法处置与冻结</a></div>'
-        : '') +
+      (state.scope === 'oversight'
+        ? '<div class="notice">立案、监管措施、事先告知、正式决定与整改分列。公司公告与同一监管文书合并保留两处来源。<a href="#feed?ch=risk&range=all">全部司法与监管记录</a></div>'
+        : state.scope === 'legal'
+          ? '<div class="notice">按当事主体、案件和具体标的核对，包含解除、撤回和结案。股东的司法事项与公司自身的案件分列。<a href="#feed?ch=listed&range=all&kind=诉讼仲裁">全部诉讼仲裁公告</a>　<a href="#feed?ch=listed&range=all&kind=司法处置与冻结">司法处置与冻结</a></div>'
+          : '') +
       list,
     schedule(all) +
       '<section class="card sidecard"><h2>归并口径</h2><p class="muted" style="margin-top:12px">同一标的、同一笔交易或同一申请按时间串联。业绩和分红按证券代码及报告期分别串联。单次披露的重点项目也在这里保留。阶段只反映所列来源的披露时点。</p></section>' +
@@ -958,17 +1317,44 @@ function sourcePage() {
   const all = info.reports,
     failed = all.filter((x) => x.done < x.total);
   const runtime = info.runs?.[0];
-  const log = runtime ? `<div class="memo card runlog"><h2>更新与补查</h2>
-  <p>最近一次采集于 ${esc(runtime.at.slice(0,16).replace('T',' '))}，用时 ${Math.floor(runtime.seconds/60)} 分 ${Math.round(runtime.seconds%60)} 秒。云端采集进程峰值 RSS 约 ${runtime.rssMiB} MiB。网页浏览占用另计。</p>
+  const reading = info.reading?.listed;
+  const pending = reading?.['公告标题'] || 0;
+  const ledger = reading
+    ? `<div class="memo card"><h2>公告正文覆盖</h2>
+  <p>原文目录共 ${fmt(info.stats.docs)} 份。上市公司名下收录 ${fmt(Object.values(reading).reduce((x, y) => x + y, 0))} 条业务动态，同一项业务可能引用多份文件。</p>
+  <p>${Object.entries(reading)
+    .map(([name, n]) => esc(name) + ' ' + fmt(n) + ' 条')
+    .join('　')}</p>
+  <p>${
+    pending
+      ? '有 ' +
+        fmt(pending) +
+        ' 条仅有标题。' +
+        Object.entries(info.reading.unresolved)
+          .map(([label, n]) => esc(label) + ' ' + fmt(n) + ' 条')
+          .join('，') +
+        '。<a href="#feed?ch=listed&range=all&level=公告标题">查询待核</a>'
+      : '当前已收录的动态没有仅凭公告标题展示的条目。'
+  } 全部附件和例行会议文件仍可在<a href="#docs?range=all">公告原文</a>检索。</p>
+  <p>正文摘录来自程序对段落、表格、日期栏的提取，详情可点到 PDF 对应页。人工核读稿、公开报道和公示字段分别标注。</p></div>`
+    : '';
+  const log = runtime
+    ? `<div class="memo card runlog"><h2>更新与补查</h2>
+  <p>最近一次采集于 ${esc(runtime.at.slice(0, 16).replace('T', ' '))}，用时 ${Math.floor(Math.round(runtime.seconds) / 60)} 分 ${Math.round(runtime.seconds) % 60} 秒。云端采集进程峰值 RSS 约 ${runtime.rssMiB} MiB。网页浏览占用另计。</p>
   <p>新增公告 ${runtime.newDocs} 条，动态净变动 ${runtime.netEvents} 条。补查 ${runtime.retried} 项，补回 ${runtime.recovered} 项，仍有 ${failed.length} 个来源待补查。</p>
-  <details><summary>最近 ${info.runs.length} 次采集记录</summary>${info.runs.map(r=>`<p>${esc(r.at.slice(0,16).replace('T',' '))}　${r.mode==='history'?'历史复查':'增量更新'}　${r.seconds} 秒　${r.rssMiB} MiB　${r.run?external('https://github.com/refrain97/shaanxi-institutions/actions/runs/'+r.run,'运行记录'+icon('up'),'smalllink'):''}</p>`).join('')}</details></div>` : '';
-  const intro = log + `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
+  <details><summary>最近 ${info.runs.length} 次采集记录</summary>${info.runs.map((r) => `<p>${esc(r.at.slice(0, 16).replace('T', ' '))}　${r.mode === 'history' ? '历史复查' : '增量更新'}　${r.seconds} 秒　${r.rssMiB} MiB　${r.run ? external('https://github.com/refrain97/shaanxi-institutions/actions/runs/' + r.run, '运行记录' + icon('up'), 'smalllink') : ''}</p>`).join('')}</details></div>`
+    : '';
+  const intro =
+    log +
+    ledger +
+    `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”“官方目录”和“历史目录”仅表示查到相关标题。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
- <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
+ <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名或披露陕西机构出资的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
  <p><a href="#tracks?scope=portfolio">持股与获配</a>为单独核读的公开样本，含陕西关联管理人对省外上市公司的投资。产品名、管理人及编号核对协会公示。每只产品在同一家公司同一时点只记一次，股东名册不用于推算交易日。“定增获配”按发行结果列示，剔除仅参与报价的产品。这部分随原文复核补充。</p>
- <p><a href="#tracks?scope=projects">基金与项目</a>按协会公示与公告中的产品全称逐项核对。融资协议、增资前股东、交割后股权分开标记。一则交割公告即使对应多只基金也只计一条下投。股权比例取自所注明时点，不据此折算基金投入金额。</p>
- <p>“正文摘录”按证券代码核对公告原文，包含原句和按公告表头整理的分派日期。页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
+ <p><a href="#tracks?scope=projects">基金与项目</a>对照协会公示、公司公告和公开报道。按简称匹配时保留原称。融资协议、增资前股东、交割后股权分别标记，股权比例只反映所注明时点。仅有数据库记录的项目单列为融资线索。</p>
+ <p><a href="#custody">证券私募托管</a>按备案日和产品编号汇总，托管关系取自产品公示。数量不代表受托资产规模，也不反映交易席位和开户情况。</p>
+ <p>页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
  <div class="row" style="gap:16px;flex-wrap:wrap">${external(repo + '/actions/workflows/publish.yml', '维护者更新入口' + icon('up'), 'smalllink')}${external(repo, '项目说明' + icon('up'), 'smalllink')}</div></div>`;
   return (
     intro +
@@ -996,7 +1382,7 @@ function sourcePage() {
               ? '已读取'
               : '待补查'
             : x.done + ' / ' + x.total + (partial ? ' · 需补查' : '');
-        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}${partial ? esc(fallback[x.name] || '') : ''}</p>${x.retried ? `<p class="quiet">本轮补查 ${x.retried} 项，恢复 ${x.recovered} 项。${partial && x.misses ? '连续 '+x.misses+' 轮未读全。':''}</p>` : ''}${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
+        return `<section class="report card"><div class="head"><h3>${esc(x.name)}</h3>${label(status, partial ? 'deal' : 'listed')}</div><p>${esc(reason)}${partial ? esc(fallback[x.name] || '') : ''}</p>${x.retried ? `<p class="quiet">本轮补查 ${x.retried} 项，恢复 ${x.recovered} 项。${partial && x.misses ? '连续 ' + x.misses + ' 轮未读全。' : ''}</p>` : ''}${last ? '<p class="quiet">' + last + '</p>' : ''}${x.missing?.length ? '<details><summary>查看待核档案</summary>' + x.missing.map((k) => (orgs[k] ? `<button data-org="${esc(k)}">${esc(orgs[k].name)} · ${esc(k)}</button>` : esc(k))).join('<br>') + '</details>' : ''}<div class="foot"><span class="quiet">${x.time.slice(0, 16).replace('T', ' ')} 北京时间</span>${external(x.url, '来源入口' + icon('up'), 'smalllink')}</div></section>`;
       })
       .join('') +
     '</div>'
@@ -1025,8 +1411,10 @@ function line(rows, active = '') {
   );
 }
 function citation(url, title, more) {
+  const page = more?.match(/第\s*([1-9]\d*)(?:\s*[–—、,，-]\s*\d+)?\s*页/);
+  const anchor = page && /\.pdf$/i.test(url) ? '#page=' + page[1] : '';
   return external(
-    url,
+    url + anchor,
     icon('article') +
       '<div class="eventmain">' +
       esc(title) +
@@ -1047,12 +1435,12 @@ function relationship(e, events) {
      .map((f) => {
        const filing = events.find((r) => r.number === f.number);
        return `<div><b>${esc(f.name)}</b>
-       <span>${esc(f.role)}　<strong>${esc(f.pct)}</strong> · 第 ${f.page} 页</span>
+       <span>${esc(f.role)}　${f.applicationShares ? `申请 <strong>${fmt(f.applicationShares)} 股</strong> · 附件第 ${f.sequence} 项` : f.pct ? `<strong>${esc(f.pct)}</strong> · 第 ${f.page} 页` : f.name === f.citedName ? '原文列出全称' : '原文简称　' + esc(f.citedName)}</span>
        <button class="rel-org" data-org="${esc(f.manager)}">${esc(orgs[f.manager].name)} ${icon('right')}</button>
        ${filing ? `<button class="smalllink to-filing" data-item="${esc(filing.id)}">${esc(f.number)}　${f.filed} 备案 ${icon('right')}</button>` : external(f.url, esc(f.number) + '　' + f.filed + ' 备案 ' + icon('up'), 'smalllink to-filing')}</div>`;
      })
      .join('')}
-   <p class="quiet">仅列已核对的陕西关联产品。比例取自所标明的股权表，不代表当前持股或实缴出资。</p></section>`;
+   <p class="quiet">${e.kind === '境外上市全流通' ? '股数取自备案通知书附件，按股东全称对应产品。不能据此推断投资日期、当前持仓或减持情况。' : e.participants.some((f) => f.pct) ? '比例取自所标明的股权表，不代表当前持股或实缴出资。' : e.kind === '被投企业融资' ? '公示用于核对原投资方。未据此认定原投资方追加出资。' : '按报道中的基金名称与协会产品公示对应。简称匹配供查证，协会公示仅证明产品和管理人身份。'}</p></section>`;
   }
   const ref = e.product || (e.number && events.flatMap(fundsOf).find((f) => f.number === e.number));
   if (!ref) return '';
@@ -1076,9 +1464,7 @@ function relationship(e, events) {
   ${peer.length ? '<p class="quiet">同一基金的其他公开记录</p>' + line(peer) : ''}</section>`;
 }
 function holdingTable(e, rows) {
-  const entries = rows
-    .filter((r) => r.recordDate)
-    .sort((a, b) => b.recordDate.localeCompare(a.recordDate));
+  const entries = rows.filter((r) => r.recordDate).sort((a, b) => b.recordDate.localeCompare(a.recordDate));
   if (entries.length < 2) return '';
   return `<section class="holding-panel"><h3>同一产品历次持股披露</h3>
    <div class="holding-line heading"><span>持股基准日</span><span>披露日</span><span>股数</span></div>
@@ -1100,7 +1486,7 @@ function itemPage(e, events) {
   );
   let levels = {
     公告标题: '仅按披露原题筛选，尚未核读正文。',
-    正文摘录: '自动摘取的公告原句或按原文日期栏整理的日程，需结合完整公告阅读。',
+    正文摘录: '自动提取自公告正文或表格。请对照所附原文页码核实金额、单位和适用期间。',
     历史目录: '历史目录，仅保留标题与来源。',
     官方目录: '官方栏目中可见的标题，详情以原文为准。',
   };
@@ -1138,11 +1524,7 @@ function profilePage(key, events) {
     }, {}),
   );
   const code = o.code || o.alias || '';
-  const title = key.startsWith('regional')
-    ? '产品管理人'
-    : o.kind === 'source'
-      ? '资料来源'
-      : '机构档案';
+  const title = key.startsWith('regional') ? '产品管理人' : o.kind === 'source' ? '资料来源' : '机构档案';
   return (
     modalTop(title) +
     `<div class="details"><div class="row">${label(pools[o.kind] || '专题', o.kind)}<span class="code">${esc(code)}</span></div><h2 id="dialog-title">${esc(o.name)}</h2>
@@ -1171,6 +1553,7 @@ function profilePage(key, events) {
        '<p class="quiet">以本次公示为准，不推断生效时间。</p>'
      : ''
  }
+ ${o.kind === 'sec' ? `<div class="orglinks"><a class="btn" href="#custody?level=products&manager=${encodeURIComponent(key)}">按托管人查备案 ${icon('right')}</a></div>` : ''}
  ${deals.length ? '<div class="label">所管产品的项目披露</div>' + line(deals) + '<p class="quiet">被投企业的后续融资单列，不代表该产品继续出资。</p>' : ''}
  ${fd.length ? '<div class="label">备案月历</div>' + fd.map(([k, rows]) => '<details><summary style="cursor:pointer;padding:5px 0">' + k + '　' + rows.length + ' 条</summary>' + line(rows) + '</details>').join('') : ''}
  <div class="label">${icon('circle')}全部动态</div>
@@ -1214,8 +1597,7 @@ function openEntry(key, id, back = false) {
   if (!back && !$('#drawer').open && $('#search').value.trim() !== state.text) {
     return submitSearch({ [key]: id });
   }
-  if ($('#drawer').open && !back)
-    savedFocus = state.detail ? ['detail', state.detail] : ['org', state.org];
+  if ($('#drawer').open && !back) savedFocus = state.detail ? ['detail', state.detail] : ['org', state.org];
   if (back) savedFocus = null;
   history.replaceState(null, '', target({ [key]: id, page: state.page }));
   state = route();
@@ -1224,13 +1606,17 @@ function openEntry(key, id, back = false) {
 function refreshPlaceholder() {
   const small = innerWidth <= 680 || (innerWidth >= 781 && innerWidth < 1100);
   $('#search').placeholder =
-    state?.view === 'docs'
+    state?.view === 'custody'
       ? small
-        ? '查公告、代码'
-        : '检索标题、代码、公告编号'
-      : small
-        ? '查机构、代码'
-        : '查机构、代码、事项';
+        ? '查产品、券商'
+        : '管理人、券商、产品编号'
+      : state?.view === 'docs'
+        ? small
+          ? '查公告、代码'
+          : '检索标题、代码、公告编号'
+        : small
+          ? '查机构、代码'
+          : '查机构、代码、事项';
 }
 window.addEventListener('resize', refreshPlaceholder);
 async function render(scroll = true) {
@@ -1264,6 +1650,10 @@ async function render(scroll = true) {
   refreshPlaceholder();
   const count = info.stats;
   const titles = {
+    custody: [
+      '证券私募 · 备案与托管',
+      '按管理人看新备案，按托管人看产品分布。点数量可查基金明细与协会公示。',
+    ],
     orgs: ['机构名录', '上市公司、私募管理人、国企平台和后备企业。点击机构可查历史动态及来源。'],
     docs: [
       '公告原文',
@@ -1273,9 +1663,7 @@ async function render(scroll = true) {
     history: ['历史回看', '从 2026 年 1 月 1 日起按月查阅，早期日报原件和旧版站点单独留存。'],
     sources: [
       '数据来源',
-      '本次发布于 ' +
-        info.at.slice(0, 16).replace('T', ' ') +
-        '（北京时间）。未成功读取的来源单独列出。',
+      '本次发布于 ' + info.at.slice(0, 16).replace('T', ' ') + '（北京时间）。未成功读取的来源单独列出。',
     ],
     saved: ['我的关注', '在此回看已标星的事项和所关注机构的动态。仅保存在当前浏览器。'],
   };
@@ -1298,6 +1686,7 @@ async function render(scroll = true) {
       tracks: tracksPage,
       history: historyPage,
       docs: documents,
+      custody: custodyPage,
       orgs: directory,
       saved: directory,
       sources: sourcePage,
@@ -1332,6 +1721,7 @@ async function render(scroll = true) {
 }
 function download() {
   let data;
+  if (viewType === 'custody') data = lastContent;
   if (viewType === 'calendar')
     data = [
       ['公告安排日期', '主体', '证券代码', '事项', '公告标题', '公告披露日', '原文', '页码或出处'],
@@ -1375,7 +1765,7 @@ function download() {
         '股数',
         '获配金额（元）',
         '原文页码或出处',
-        '关联基金角色、比例与页码',
+        '关联基金角色、比例、申请股数及出处',
       ],
       ...lastContent.map((r) => [
         r.date,
@@ -1415,7 +1805,17 @@ function download() {
         r.allocation,
         r.links[0][2],
         r.participants
-          ?.map((f) => f.number + ' ' + f.role + ' ' + f.pct + ' 第 ' + f.page + ' 页')
+          ?.map(
+            (f) =>
+              f.number +
+              ' ' +
+              f.role +
+              (f.applicationShares
+                ? ` 申请全流通 ${f.applicationShares} 股 附件第 ${f.sequence} 项`
+                : f.pct
+                  ? ' ' + f.pct + ' 第 ' + f.page + ' 页'
+                  : ' ' + f.citedName),
+          )
           .join(' / '),
       ]),
     ];
@@ -1445,7 +1845,19 @@ function download() {
   });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '机构业务动态_' + (sections[state.view] || '我的关注') + '_' + info.today + '.csv';
+  a.download =
+    (viewType === 'custody'
+      ? '证券私募_' +
+        ({ managers: '管理人', products: '产品明细', matrix: '交叉表' }[state.level] || '托管分布') +
+        '_' +
+        (state.year || info.today.slice(0, 4)) +
+        state.month +
+        '_'
+      : '机构业务动态_') +
+    (sections[state.view] || '我的关注') +
+    '_' +
+    info.today +
+    '.csv';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
@@ -1517,11 +1929,18 @@ document.addEventListener('click', async (ev) => {
     return goto({ view: b.go, range: b.go === 'docs' ? 'all' : '7' }, true);
   }
   if (b.pool) return goto({ view: 'orgs', ch: b.pool, scope: 'active' }, true);
+  if (b.custody) return goto({ level: b.custody === 'brokers' ? '' : b.custody }, false, false, false);
   if (b.metric) return jumpTo(b.metric, b.month);
-  if (b.track) return goto({ scope: b.track === 'any' ? '' : b.track, month: '' }, false, false, false);
+  if (b.track)
+    return goto(
+      { scope: b.track === 'any' ? '' : b.track, month: '', level: '', manager: '' },
+      false,
+      false,
+      false,
+    );
   if (b.ch) {
     const showLatest =
-      ['tender', 'ipo', 'state', 'deal'].includes(b.ch) &&
+      ['tender', 'ipo', 'state', 'deal', 'risk'].includes(b.ch) &&
       state.range === '7' &&
       !recent.some((x) => x.tags.includes(b.ch));
     return goto(
@@ -1555,6 +1974,8 @@ document.addEventListener('click', async (ev) => {
   if (b.findDocs) return goto({ view: 'docs', text: b.findDocs, range: 'all' }, true);
   if (b.star) return toggle(b.star);
   switch (b.action) {
+    case 'projects-reset':
+      return goto({ view: 'tracks', scope: 'projects' }, true);
     case 'back':
       if (savedFocus) openEntry(...savedFocus, true);
       else closeDrawer();
@@ -1599,6 +2020,9 @@ document.addEventListener('change', (ev) => {
   if (el.dataset.filter)
     goto(
       {
+        ...(state.view === 'custody' && ['scope', 'year'].includes(el.dataset.filter)
+          ? { manager: '', broker: '', month: el.dataset.filter === 'year' ? '' : state.month }
+          : {}),
         ...(el.dataset.filter === 'kind' ? { scope: '' } : {}),
         [el.dataset.filter]:
           el.dataset.filter === 'month' && !el.value && state.view === 'history' && state.level !== 'v1'
