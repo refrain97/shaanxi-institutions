@@ -3110,7 +3110,7 @@ button.holding-line[aria-pressed='true'] {
 }
 .project-filters {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 20px var(--pad) 0;
   background: var(--light);
   border-radius: 11px;
@@ -3235,5 +3235,14 @@ button.holding-line[aria-pressed='true'] {
     min-width: 0;
     font-size: 12px;
     letter-spacing: 0;
+  }
+}
+
+@media (min-width: 1210px) {
+  .project-filters {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+  .project-filters a {
+    font-size: 12px;
   }
 }

@@ -1172,27 +1172,51 @@ const isLegal = (e) =>
 const projectEvent = (e) =>
   !e.shares &&
   (fundsOf(e).length > 0 ||
-    ['基金下投', '被投企业融资', '融资线索', '基金认缴', '先投后股'].includes(e.kind));
+    [
+      '基金下投',
+      '被投企业融资',
+      '融资线索',
+      '基金认缴',
+      '先投后股',
+      '投后动态',
+      '基金设立',
+      '股权签约',
+    ].includes(e.kind));
 function projectLinks(group) {
   const refs = new Map(group.flatMap(fundsOf).map((f) => [f.number, f]));
   if (!refs.size) return '';
   return `<div class="project-links">${[...refs.values()].map((f) => `<button data-org="${esc(f.manager)}" title="${esc(f.name)}">${esc(f.number)}　${esc(orgs[f.manager].name)} ${icon('right')}</button>`).join('')}</div>`;
 }
 function projectView(all, opts) {
-  const data = all.filter(projectEvent);
+  const projectStories = new Set(
+    all
+      .filter(projectEvent)
+      .map((e) => e.story)
+      .filter(Boolean),
+  );
+  const data = all.filter(
+    (e) =>
+      projectEvent(e) || (['产品备案', '陕西关联备案'].includes(e.kind) && projectStories.has(e.story)),
+  );
   const choices = [
     ['', '全部关联', () => true],
     ['invest', '投资披露', (e) => e.kind === '基金下投'],
     ['matched', '其中关联产品', (e) => e.kind === '基金下投' && fundsOf(e).length],
     ['later', '投后融资', (e) => e.kind === '被投企业融资'],
+    ['after', '投后动态', (e) => e.kind === '投后动态'],
+    ['fund', '设立与认缴', (e) => ['基金设立', '基金认缴', '产品备案', '陕西关联备案'].includes(e.kind)],
     ['flow', '全流通申请', (e) => e.kind === '境外上市全流通'],
     ['leads', '融资线索', (e) => e.kind === '融资线索'],
   ];
+  const classified = choices.slice(1);
+  choices.push(['other', '其他关联', (e) => !classified.some(([, , test]) => test(e))]);
   const s = state;
   const selected = choices.find((x) => x[0] === s.level) || choices[0];
   const managers = [
     ...new Set(
-      data.flatMap((e) => actors(e).filter((k) => orgs[k].kind === 'pe' || k.startsWith('regional'))),
+      data.flatMap((e) =>
+        actors(e).filter((k) => orgs[k].kind === 'pe' || k.startsWith('regional') || k === 'casstar'),
+      ),
     ),
   ]
     .map((k) => [k, orgs[k].name])
@@ -1214,10 +1238,10 @@ function projectView(all, opts) {
   viewType = 'events';
   const card = `<div class="project-filters">${choices.map(([key, title, test]) => `<a href="${esc(target({ level: key }))}" ${selected[0] === key ? 'aria-current="true"' : ''}><span>${title}</span><b>${fmt(subset.filter(test).length)}</b></a>`).join('')}</div>`;
   const dates = Object.keys(info.months);
-  const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '关联管理人', s.manager)}${resultCount(rows.length)}</div>`;
+  const controls = `<div class="filter project-select">${selection('month', dates, '所有月份', s.month)}${selection('manager', managers, '机构', s.manager)}${resultCount(rows.length)}</div>`;
   const side = `<section class="card sidecard"><h2>如何看下投</h2><p class="muted">以机构、企业和公开报道的披露日归档。同轮有多家机构共同投资，仍记一条。</p>
     <p class="muted">“其中关联产品”是能用产品名称对应中基协公示的投资披露，详情中标出全称或简称。点基金编号可查看管理人档案。</p>
-    <p class="muted">投后融资、全流通申请、基金认缴和融资线索均不计作本轮下投。总融资额不能用于推算单家机构的出资额。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
+    <p class="muted">投后动态包括已投企业上市、股东变更等。设立与认缴包含已串联项目的备案节点。以上记录、投后融资、全流通申请及线索均不计入本轮下投。其他关联包括签约、发行后股东等。投资总额不代表单家机构出资。</p>${sublink('查看月度统计', 'history?level=year')}</section>`;
   const listing = rows.length
     ? chunks([...groups.values()], 12, (items) => items.map(trackCard).join(''))
     : empty('未找到符合条件的项目', '可以按被投企业、管理人或基金编号搜索。', 'projects-reset');
@@ -1336,7 +1360,7 @@ function sourcePage() {
         '。<a href="#feed?ch=listed&range=all&level=公告标题">查询待核</a>'
       : '当前已收录的动态没有仅凭公告标题展示的条目。'
   } 全部附件和例行会议文件仍可在<a href="#docs?range=all">公告原文</a>检索。</p>
-  <p>正文摘录来自程序对段落、表格、日期栏的提取，详情可点到 PDF 对应页。人工核读稿、公开报道和公示字段分别标注。</p></div>`
+  <p>正文摘录来自程序对段落、表格、日期栏的提取，详情可点到 PDF 对应页。逐页核读、公开报道和公示字段分别标注。</p></div>`
     : '';
   const log = runtime
     ? `<div class="memo card runlog"><h2>更新与补查</h2>
@@ -1352,7 +1376,7 @@ function sourcePage() {
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
  <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名或披露陕西机构出资的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
  <p><a href="#tracks?scope=portfolio">持股与获配</a>为单独核读的公开样本，含陕西关联管理人对省外上市公司的投资。产品名、管理人及编号核对协会公示。每只产品在同一家公司同一时点只记一次，股东名册不用于推算交易日。“定增获配”按发行结果列示，剔除仅参与报价的产品。这部分随原文复核补充。</p>
- <p><a href="#tracks?scope=projects">基金与项目</a>对照协会公示、公司公告和公开报道。按简称匹配时保留原称。融资协议、增资前股东、交割后股权分别标记，股权比例只反映所注明时点。仅有数据库记录的项目单列为融资线索。</p>
+ <p><a href="#tracks?scope=projects">基金与项目</a>对照协会公示、公司公告和公开报道。按简称匹配时保留原称。融资协议、增资前股东、交割后股权分别标记，股权比例只反映所注明时点。只有数据库或栏目线索、尚无法核实具体投资角色的项目单列为融资线索。</p>
  <p><a href="#custody">证券私募托管</a>按备案日和产品编号汇总，托管关系取自产品公示。数量不代表受托资产规模，也不反映交易席位和开户情况。</p>
  <p>页码指 PDF 文件页。旧文综合多份披露时，标注为“末次引用披露日”的条目按其中较晚的披露日期排列。更新由维护者在 GitHub 发起。</p>
  <div class="row" style="gap:16px;flex-wrap:wrap">${external(repo + '/actions/workflows/publish.yml', '维护者更新入口' + icon('up'), 'smalllink')}${external(repo, '项目说明' + icon('up'), 'smalllink')}</div></div>`;
@@ -1371,6 +1395,7 @@ function sourcePage() {
           陕西公共资源交易平台: '可同时查阅全国公共资源交易平台的陕西栏目。',
           市国资委: '部分市属企业另有官网动态。',
           省国资委: '部分省属企业另有官网动态。',
+          '中科创星 · 机构资讯': '协会会员资讯、企业公告等另有项目记录。',
         };
         const last =
           partial && x.lastSuccess
