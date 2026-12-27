@@ -17,6 +17,11 @@ on:
         type: boolean
         required: false
         default: false
+      placements:
+        description: 仅复核全国股转系统定向发行原文。勾选后不发布，优先于其他选项
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -43,12 +48,13 @@ jobs:
           cp -R previous/data site/
           python -m unittest discover -s tests
       - name: 历史正文复核
-        if: inputs.draft
+        if: inputs.draft || inputs.placements
         env:
+          BOARD_PLACEMENTS: ${{ inputs.placements && '1' || '0' }}
           FUND_REFERENCES: ${{ inputs.archive && '1' || '0' }}
         run: python -u -m collector.scan
       - uses: actions/upload-artifact@v4
-        if: inputs.draft
+        if: inputs.draft || inputs.placements
         with:
           name: public-readings
           path: .work/review/public-readings.json
@@ -56,7 +62,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: 增量刷新与失败补查
-        if: ${{ !inputs.draft && (inputs.refresh || inputs.archive) }}
+        if: ${{ !inputs.draft && !inputs.placements && (inputs.refresh || inputs.archive) }}
         env:
           ARCHIVE_SCAN: ${{ inputs.archive && '1' || '0' }}
           PYTHONUNBUFFERED: '1'
@@ -64,19 +70,19 @@ jobs:
       - run: |
           python -m collector.verify
       - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.draft }}
+        if: ${{ !inputs.draft && !inputs.placements }}
         with:
           name: public-files
           path: site
           retention-days: 1
       - uses: actions/upload-pages-artifact@v3
-        if: ${{ !inputs.draft }}
+        if: ${{ !inputs.draft && !inputs.placements }}
         with:
           path: site
           retention-days: 1
   publish:
     needs: prepare
-    if: github.ref == 'refs/heads/main' && !inputs.draft
+    if: github.ref == 'refs/heads/main' && !inputs.draft && !inputs.placements
     permissions:
       contents: write
       pages: write

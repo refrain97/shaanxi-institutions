@@ -188,23 +188,36 @@ def locate(texts, names):
     return dict(pages=seen, funds=dict(matched))
 
 
-def pdf_check(data, names):
+def pdf_check(data, names, *, board=False):
     import pymupdf
+
+    from .board import text_layers
 
     pymupdf.TOOLS.mupdf_display_errors(False)
     pymupdf.TOOLS.mupdf_display_warnings(False)
     with pymupdf.open(stream=data, filetype="pdf") as document:
         check(not document.needs_pass and 0 < document.page_count <= LIMIT, "加密或页数过多")
 
+        regional = []
+
         def pages():
-            for p in document:
+            for number, p in enumerate(document, 1):
                 edge = max(p.rect.width, p.rect.height)
                 check(0 < edge <= 6000 and not p.rect.is_empty, "页面尺寸异常")
+                if board and edge <= 4000:
+                    text, hit = text_layers(p)
+                    if hit:
+                        regional.append(number)
+                    yield text
+                    continue
                 # A large foldout or scan can have a small or empty text layer.
                 # Skip layout sorting for these pages. Never rasterise the sheet.
                 yield p.get_text("text", sort=edge <= 4000)[:26000]
 
-        return locate(pages(), names)
+        out = locate(pages(), names)
+        if board and regional:
+            out["regional"] = regional
+        return out
 
 
 def regular_catalog(manager):
@@ -270,9 +283,13 @@ def catalog():
     return names, by_number, status
 
 
-def inspect_doc(document, start):
+def inspect_doc(document, start, board=False):
     from .recovery import retryable
-    from .scan import trusted
+
+    if board:
+        from .board import trusted
+    else:
+        from .scan import trusted
 
     if time.monotonic() - start > 3000:
         return dict(error="下批复核")
@@ -282,7 +299,7 @@ def inspect_doc(document, start):
         if not data.startswith(b"%PDF-"):
             return dict(error="未取到原文")
         result = subprocess.run(
-            [sys.executable, "-m", "collector.references", "--read"],
+            [sys.executable, "-m", "collector.references", "--placement" if board else "--read"],
             cwd=ROOT,
             input=data,
             check=True,
@@ -294,13 +311,18 @@ def inspect_doc(document, start):
         return dict(error=type(exc).__name__, retry=retryable(exc))
 
 
-def review():
+def review(*, board=False):
     """Search long filings on the temporary cloud runner without saving any PDF."""
     start = time.monotonic()
     names, proofs, status = catalog()
     check(names, "暂无可供复核的基金公示")
     write(WORK / "names.json", names)
-    docs = [r + [kind] for r in month_rows("docs") if (kind := scan_kind(r[3]))]
+    if board:
+        from .board import queue
+
+        docs = queue()
+    else:
+        docs = [r + [kind] for r in month_rows("docs") if (kind := scan_kind(r[3]))]
     print("产品及文档", status["uniqueNames"], len(docs), flush=True)
     attempts = 0
     results = {}
@@ -311,7 +333,7 @@ def review():
         if turn:
             attempts = len(todo)
         with ThreadPoolExecutor(2) as pool:
-            jobs = {pool.submit(inspect_doc, r, start): r[0] for r in todo}
+            jobs = {pool.submit(inspect_doc, r, start, board): r[0] for r in todo}
             for i, f in enumerate(as_completed(jobs), 1):
                 results[jobs[f]] = f.result()
                 if i % 50 == 0:
@@ -341,11 +363,15 @@ def review():
         products=relevant,
         matches=matches,
     )
+    if board:
+        out["register"] = docs
+        out["regional"] = {k: v["regional"] for k, v in results.items() if v.get("regional")}
+        print("含陕西地名或机构简称的公告，仅供复核", len(out["regional"]), flush=True)
     write(WORK / "review/public-readings.json", out)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--read"]:
+    if sys.argv[1:] in (["--read"], ["--placement"]):
         if sys.platform.startswith("linux"):
             import resource
 
@@ -354,6 +380,8 @@ if __name__ == "__main__":
         data = sys.stdin.buffer.read(48_000_001)
         check(len(data) <= 48_000_000 and data.startswith(b"%PDF-"), "非公开公告PDF")
         try:
-            print(json.dumps(pdf_check(data, read(WORK / "names.json"))))
+            print(
+                json.dumps(pdf_check(data, read(WORK / "names.json"), board=sys.argv[1] == "--placement"))
+            )
         except ValueError:
             print(json.dumps(dict(error="需另核原件")))

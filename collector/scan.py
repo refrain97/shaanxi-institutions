@@ -244,6 +244,10 @@ def run():
 
 
 def draft():
+    if os.environ.get("BOARD_PLACEMENTS") == "1":
+        from .references import review
+
+        return review(board=True)
     if os.environ.get("FUND_REFERENCES") == "1":
         from .references import review
 
