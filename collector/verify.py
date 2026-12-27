@@ -5,24 +5,59 @@ import re
 from collections import Counter
 from urllib.parse import urlsplit
 
-from . import positions
+from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import AMAC, DATA, ROOT, check, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
-from .portfolio import DISCLOSURES, check_anchor
+from .portfolio import DEALS, DISCLOSURES, ROUNDS, check_anchor
 from .tracks import ALSO_COVERS, EVIDENCE
 
 
-def reviewed_coverage(events, docs):
+def reviewed_coverage(events, docs, version=6):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
-    for expected in reviewed(docs):
+    records = reviewed(docs)
+    if version >= 6:
+        records += reviewed(docs, "supplement.json")
+        check(all("ct" + key in by_id for key in dockets.KNOWN), "法院公示遗漏")
+        check(
+            all(
+                "rc" + key in by_id for key, entry in oversight.REGISTER.items() if not entry.get("company")
+            ),
+            "监管文书遗漏",
+        )
+        check(all("fc" + key in by_id for key in listing_flow.BOOK), "境外上市备案附件遗漏")
+        for item in DEALS["events"]:
+            entry = by_id.get(item["id"])
+            check(
+                entry
+                and all(
+                    entry.get(field) == item[field] for field in ("date", "org", "title", "kind", "body")
+                )
+                and all(link in entry["links"] for link in item["links"]),
+                "投融资出处或摘要不一致 " + item["id"],
+            )
+        for event_id, update in DEALS["updates"].items():
+            entry = by_id.get(event_id, {})
+            check(
+                all(
+                    entry.get(field) == value
+                    for field, value in update.items()
+                    if field not in {"links", "expected"}
+                ),
+                "历史融资关联不完整 " + event_id,
+            )
+            check(all(link in entry["links"] for link in update.get("links", [])), "融资关联缺少出处")
+    for expected in records:
         key = expected["id"]
         actual = by_id.get(key)
         check(actual and actual["links"][0] == expected["links"][0], "核读公告或原文页码缺失 " + key)
-        check(
-            all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key
-        )
+        if version >= 6:
+            check(all(link in actual["links"] for link in expected["links"]), "遗漏配套出处 " + key)
+        check(all(actual.get(k) == v for k, v in expected.items() if k != "links"), "核读字段被覆盖 " + key)
+    pending_additions = set(read(ROOT / "collector/supplement.json")) if version < 6 else set()
     for primary, extra in EVIDENCE.items():
+        if primary in pending_additions:
+            continue
         event = by_id[primary]
         for key in extra:
             _, org, date, _, url = docs[key]
@@ -51,6 +86,11 @@ def verify():
     docs = list(month_rows("docs"))
     date = idx["today"]
     files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    if idx.get("version", 1) >= 5:
+        files.add("custody.json")
+        custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)
+    if idx.get("version", 1) >= 6:
+        progress.verify(idx["reading"], events, orgs, date)
     files.update(f"{k}-{m}.json" for m in idx["months"] for k in ["events", "docs"])
     check(files == {p.name for p in DATA.iterdir()}, "月度文件缺失或包含额外文件")
     for p in site.rglob("*"):
@@ -113,9 +153,7 @@ def verify():
             and urlsplit(url).hostname in ("static.cninfo.com.cn", "www1.hkexnews.hk"),
             "非交易所公告",
         )
-        check(
-            (i[0] == "h" and k.endswith("HK")) or (i[0] == "c" and i[1:] in url), "公告代码和来源不一致"
-        )
+        check((i[0] == "h" and k.endswith("HK")) or (i[0] == "c" and i[1:] in url), "公告代码和来源不一致")
     check(len({x["id"] for x in events}) == len(events) == idx["stats"]["total"], "动态编号或总数异常")
     for r in events:
         check(
@@ -135,6 +173,7 @@ def verify():
                 "alsoCovers",
                 "tags",
                 "number",
+                "custodian",
                 "dateType",
                 "method",
                 "steps",
@@ -162,14 +201,11 @@ def verify():
             r["level"] in ORDER and r["title"] and r["tags"] and set(r["tags"]) <= set(CHANNELS),
             "事件或栏目错误",
         )
-        check(
-            r["links"] and all(valid_url(x[0]) and len(x) in (2, 3) for x in r["links"]), "来源字段错误"
-        )
+        check(r["links"] and all(valid_url(x[0]) and len(x) in (2, 3) for x in r["links"]), "来源字段错误")
     for m, counts in idx["months"].items():
         check(re.fullmatch(r"20\d\d-\d\d", m), "月份错误")
         check(
-            [sum(x["date"].startswith(m) for x in events), sum(x[2].startswith(m) for x in docs)]
-            == counts,
+            [sum(x["date"].startswith(m) for x in events), sum(x[2].startswith(m) for x in docs)] == counts,
             "月统计不符",
         )
     recent = read(DATA / "recent.json")
@@ -177,9 +213,9 @@ def verify():
     check(Counter(r["level"] for r in events) == idx["stats"]["levels"], "资料类型计数错误")
     check(Counter(t for r in events for t in r["tags"]) == idx["stats"]["topics"], "栏目计数错误")
     if idx.get("version", 1) >= 4:
-        reviewed_coverage(events, {row[0]: row for row in docs})
+        reviewed_coverage(events, {row[0]: row for row in docs}, idx["version"])
     if idx.get("version", 1) >= 3:
-        proof = {r["id"]: r for r in positions.reviewed(orgs, {d[0]: d for d in docs})}
+        proof = {r["id"]: r for r in positions.reviewed(orgs, {d[0]: d for d in docs}, idx["version"])}
         seen = {r["id"]: r for r in events if r["kind"] in positions.KINDS or r.get("shares")}
         check(seen.keys() == proof.keys(), "定增、持股来源数量变化")
         for key, r in seen.items():
@@ -205,7 +241,8 @@ def verify():
                 "上市公司原文和持股、获配数据不符",
             )
         check(
-            {r["id"] for r in events if r.get("participants")} == set(DISCLOSURES["rounds"]),
+            {r["id"] for r in events if r.get("participants") and r["kind"] != listing_flow.KIND}
+            == set(ROUNDS if idx["version"] >= 6 else DISCLOSURES["rounds"]),
             "项目与参与基金关联缺失",
         )
         products_by_no = {r["number"]: r for r in events if r["kind"] in ("产品备案", "陕西关联备案")}
@@ -243,9 +280,7 @@ def verify():
             all(e["org"].startswith("regional") and e["dateType"] == "备案日" for e in extra),
             "专题产品口径异常",
         )
-        check(
-            len({x["number"] for x in products + extra}) == len(products + extra), "协会各栏目产品重复"
-        )
+        check(len({x["number"] for x in products + extra}) == len(products + extra), "协会各栏目产品重复")
         check(len({e["number"] for e in products}) == len(products), "产品备案重复")
         check(
             all(orgs[e["org"]]["kind"] in ("sec", "pe") and e["dateType"] == "备案日" for e in products),

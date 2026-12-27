@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-from .base import ROOT, TODAY, WORK, grab, month_rows, read, shift, write
+from .base import ROOT, grab
 from .dividends import dividend_info
 from .topics import classify
 
@@ -57,9 +57,7 @@ def text_pick(pages, stock, topic):
                 r"\d|获批|尚需|已完成|已签署|已通过|[千百十]万元|尚未|终止|中止|无须|未获", sentence
             ):
                 continue
-            if sentence.count("（") != sentence.count("）") or sentence.count("《") != sentence.count(
-                "》"
-            ):
+            if sentence.count("（") != sentence.count("）") or sentence.count("《") != sentence.count("》"):
                 continue
             if not re.match(r"[\u4e00-\u9fff]", sentence) or len(re.findall("[一-龥]", sentence)) < 16:
                 continue
@@ -106,34 +104,9 @@ def probe(sid, org, date, title, url):
 
 
 def run():
-    docs = read(WORK / "listed.json")["docs"]
-    verified = set(read(ROOT / "collector/reviewed.json"))
-    used = {
-        link[0].lower() for x in month_rows("events") if x["level"] != "公告标题" for link in x["links"]
-    }
-    todo = sorted(
-        [
-            r
-            for r in docs
-            if r[0] not in verified
-            and r[2] >= shift(TODAY, -6)
-            and r[4].lower() not in used
-            and r[0].startswith("c")
-            and (classify(r[3]) in PATTERNS or classify(r[3]) == "权益分派")
-        ],
-        key=lambda r: r[2],
-        reverse=True,
-    )
-    excerpts = {}
-    for row in todo[:35]:
-        try:
-            data = probe(*row)
-            if data:
-                excerpts[row[0]] = data
-        except Exception as err:
-            print(row[0], "本次仅留标题", type(err).__name__)
-    write(WORK / "excerpts.json", excerpts)
-    print("本轮新增页码摘录", len(excerpts), "候选数量", len(todo))
+    from . import scan
+
+    scan.run()
 
 
 if __name__ == "__main__" and ("--read" in sys.argv or "--pages" in sys.argv):

@@ -3,6 +3,8 @@
 import re
 
 from .base import clean
+from .dividends import IMPLEMENTATION
+from .oversight import LEVELS
 
 SECONDARY = re.compile(
     "法律意[见見]|律师|核查意[见見]|专项说明|鉴证|评估报告|审计报告|补充意见|自查|独立财务顾问|独立董事|会[议議]资料|会议决议|[股董]东会通知|章程|管理制度|董事会声明|问询函回复|股东大会通告|股東大會通告|股東特別大會|中介机构|风险提示性公告|内幕知情|交易自查|对照表|验资报告|募集说明书|发行保荐|可行性分析|专项报告|承诺函|备查文件|摘要|摊薄|章程|特别说明|适当性|最近三年|股东会的通知|董事会的通知|董事會會議|股本證券變動月報表"
@@ -94,9 +96,7 @@ def operating(title):
         return "业绩公告" if re.search("業績(?:公告|公佈)?$", title) else "定期报告"
     if re.fullmatch(r"[\u4e00-\u9fff]{2,20}第[一三]季度报告", title):
         return "定期报告"
-    if re.search(
-        "权益分派实施|分红派息实施|派发.{0,12}股息|分派.{0,8}股息|派付.{0,14}股息|利润分配实施", title
-    ):
+    if re.search(IMPLEMENTATION + "|派发.{0,12}股息|分派.{0,8}股息|派付.{0,14}股息", title):
         return "权益分派"
     if re.search(
         "(?:不进行|不实施|调整)?.{0,10}利润分配(?:预案|方案|及公积金|及资本公积金|暨|的公告)|现金分红方案|中期分红安排|不进行现金分红",
@@ -107,9 +107,7 @@ def operating(title):
         "可转债|可转换公司债券|可交换公司债券|融资券|中期票据|公司债券|债务融资工具|资产支持证券|资产支持票据",
         title,
     ):
-        if re.search("可转债|可转换公司债券", title) and re.search(
-            "转股|赎回|回售|挂牌|停止交易", title
-        ):
+        if re.search("可转债|可转换公司债券", title) and re.search("转股|赎回|回售|挂牌|停止交易", title):
             return "可转债进展"
         if re.search("兑付|付息|兑息|偿还本金|摘牌|提前清偿", title):
             return "债券兑付与付息"
@@ -180,6 +178,21 @@ def capital_action(title):
 
 def classify(title):
     t = re.sub(r"\s+", "", clean(title))
+    if not re.search(
+        r"近[三五]|最近|未受|不存在|自查|历史|情况说明|申报|保荐|核查意见|解除|撤销|终止|不予处罚", t
+    ):
+        if re.search(r"(?:收到|关于).{0,68}(?:行政监管措施|责令改正).{0,18}整改报告$", t):
+            return "监管整改"
+        if re.search(r"收到.{0,55}(?:立案告知书|立案调查通知书).{0,8}公告$", t):
+            return "监管立案"
+        if re.search(r"收到.{0,55}行政处罚事先告知书.{0,8}公告$", t):
+            return "行政处罚告知"
+        if re.search(r"收到.{0,55}行政处罚决定书.{0,8}公告$", t):
+            return "行政处罚决定"
+        if re.search(r"收到.{0,60}(?:警示函|行政监管措施决定书|责令改正监管措施决定).{0,8}公告$", t):
+            return "监管措施"
+    if re.search("可转换公司债券|转债", t) and "评级" in t and not re.search("机构选聘|招标|议案|概况", t):
+        return "可转债评级"
     if SUPPORT.search(t) or re.search(r"减值测试报告的审核报告|业绩承诺.*审核报告$", t):
         return ""
     if SECONDARY.search(t) or re.search(
@@ -228,6 +241,10 @@ def categories(row, org):
     tags = set(row.get("tags") or [])
     if org["kind"] != "source":
         tags.add(org["kind"])
+    if row["kind"] in LEVELS or re.search(
+        "司法处置|司法冻结|诉讼|仲裁|破产|重整|重整与清算招募|资产预处置", row["kind"]
+    ):
+        tags.add("risk")
     if re.search(
         "并购|重组|重整|股权转让|股权回购|资产出售|资产交易|收购|控制权|经营者集中|资产处置|股权与资产划转",
         row["kind"],

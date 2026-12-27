@@ -1,9 +1,11 @@
 """Tie a manager to a product only when the filing and project evidence agree."""
 
 import re
+from copy import deepcopy
 
 from .base import ROOT, START, TODAY, check, clean, digest, grab, read, soup
-from .funds import FUND, filing, paged
+from .funds import FUND, MANAGER, filing, paged
+from .local_funds import MEMBER, SUB
 
 JK = "https://www.xajkfh.com/c/node_13/index.shtml"
 JK_COMPANY = "西安经发资产管理有限公司"
@@ -38,14 +40,20 @@ for _number, _fund in read(ROOT / "collector/positions.json")["funds"].items():
     check(_number not in ANCHORS or tuple(_fund) == ANCHORS[_number], "产品公示记录冲突")
     ANCHORS[_number] = tuple(_fund)
 DISCLOSURES = read(ROOT / "collector/disclosures.json")
-for _number, _fund in DISCLOSURES["funds"].items():
-    check(_number not in ANCHORS, "同一产品只保存一份身份")
-    ANCHORS[_number] = tuple(_fund)
+DEALS = read(ROOT / "collector/deployments.json")
+for _bank in (DISCLOSURES, DEALS):
+    for _number, _fund in _bank["funds"].items():
+        check(_number not in ANCHORS, "同一产品只保存一份身份")
+        ANCHORS[_number] = tuple(_fund)
+check(not set(DEALS["rounds"]).intersection(DISCLOSURES["rounds"]), "重复登记项目")
+ROUNDS = {**DISCLOSURES["rounds"], **DEALS["rounds"]}
 
 
 def checked_disclosures(orgs, docs):
     """Cross-check archival exchange documents against the unfiltered title register."""
     orgs.update(DISCLOSURES["orgs"])
+    orgs.update(DEALS["orgs"])
+    yield from deepcopy(DEALS["events"])
     lookup = {row[4].lower(): row for row in docs.values()}
     for record in DISCLOSURES["events"]:
         if record["source"] == "披露易":
@@ -54,12 +62,13 @@ def checked_disclosures(orgs, docs):
                     continue
                 doc = lookup[link[0].lower()]
                 check(doc[1:4] == [record["org"], record["date"], link[1]], "港股项目资料不一致")
-        yield dict(record)
+        yield deepcopy(record)
 
 
 def product(number):
     name, manager, mid, date, ident = ANCHORS[number]
-    return dict(name=name, number=number, manager=manager, filed=date, url=FUND + ident + ".html")
+    path = SUB if number in DEALS["subfunds"] else FUND
+    return dict(name=name, number=number, manager=manager, filed=date, url=path + ident + ".html")
 
 
 def same_manager(ref, orgs, allowed):
@@ -67,29 +76,55 @@ def same_manager(ref, orgs, allowed):
     mid = ANCHORS[ref["number"]][2]
     org = orgs[key]
     if org["kind"] == "source" and "pe" in allowed:
-        return key == "regional" + mid and org["src"].endswith("/" + mid + ".html")
+        directory = MEMBER if ref["number"] in DEALS["subfunds"] else MANAGER
+        return key == "regional" + mid and org["src"] == directory + mid + ".html"
     return org["kind"] in allowed and org.get("mid") == mid
 
 
+def participant(record):
+    """Financial tables have a percentage and page. News has only an attributed role."""
+    number, role, *detail = record
+    ref = product(number)
+    if len(detail) == 2:
+        pct, page = detail
+        check(
+            0 < float(pct.rstrip("%")) <= 100 and type(page) is int and page > 0,
+            "持股比例或页码异常",
+        )
+        return dict(ref, role=role, pct=pct, page=page)
+    check(len(detail) == 1 and role in ("领投", "跟投", "联合投资", "投资", "原投资方"), "投资角色不明确")
+    # Keep the name as printed, even when the notice abbreviates the legal form.
+    name = detail[0]
+    stem = name.removesuffix("基金")
+    check(len(stem) >= 4 and ref["name"].startswith(stem), "披露名称与产品不一致")
+    return dict(ref, role=role, citedName=name)
+
+
 def check_anchor(row, orgs):
+    from . import listing_flow
+
+    if row.get("kind") == listing_flow.KIND:
+        return listing_flow.validate(row, orgs)
     parts = row.get("participants", [])
     if parts:
-        expected = DISCLOSURES["rounds"].get(row["id"])
+        expected = ROUNDS.get(row["id"])
         check(
             expected and expected[0] == row["target"] and len(parts) == len(expected[1]),
             "融资轮次与来源不一致",
         )
         check(len({x["number"] for x in parts}) == len(parts), "同轮同一产品被重复登记")
-        for info, (number, role, pct, page) in zip(parts, expected[1]):
-            check(info == dict(product(number), role=role, pct=pct, page=page), "基金及股东表位置不一致")
+        for info, record in zip(parts, expected[1]):
+            check(info == participant(record), "基金名称、角色或股东表位置不一致")
+            if "citedName" in info:
+                check(
+                    (info["role"] == "原投资方") == (row["kind"] == "被投企业融资"),
+                    "历史投资方与本轮投资方混淆",
+                )
+                check(info["citedName"] in row["body"], "缺少原文所列产品名称")
             check(same_manager(info, orgs, ("pe",)), "参与产品的管理人不一致")
             check(
                 row["date"] >= info["filed"] and info["url"] in [x[0] for x in row["links"]],
                 "本轮备案日或公示不符",
-            )
-            check(
-                0 < float(pct.rstrip("%")) <= 100 and type(page) is int and page > 0,
-                "持股比例或页码异常",
             )
     ref = row.get("product")
     if ref is None:
@@ -104,9 +139,7 @@ def check_anchor(row, orgs):
         "缺少基金公示或披露日期早于备案",
     )
     if row["kind"] == "基金下投":
-        check(
-            row["org"] == key and ref["name"] in row["body"] and row.get("target"), "下投主体或项目缺失"
-        )
+        check(row["org"] == key and ref["name"] in row["body"] and row.get("target"), "下投主体或项目缺失")
 
 
 def assign(row, number):
@@ -119,6 +152,41 @@ def assign(row, number):
 
 
 def join(row):
+    # A ceremony, a fund-unit sale and a receivable sale have distinct meanings.
+    links = {
+        "gp510249f41efae70b": ("SBJD47", "君盈启睿生物经济"),
+        "gpdd0abc987fa9b2fd": ("SATB15", "苏州力拓信新"),
+        "g0061cf8c3960d6ba403faadf4900f8e5fb3f": ("SNN909", ANCHORS["SNN909"][0]),
+        "g00610e68c39c75e1461ea41d72050b98a853": ("SL7638", ANCHORS["SL7638"][0]),
+    }
+    if row["id"] in links:
+        number, phrase = links[row["id"]]
+        check(phrase in row["title"], "公示基金名称有变化")
+        assign(row, number)
+        row["tags"] = sorted(set(row["tags"]) | {"pe"})
+        if number == "SNN909":
+            row["related"] = ["000563.SZ"]
+    if row["id"] == "g0061afd3192e65274200bbf268282854f437":
+        check(row["title"].startswith("陕西金控天使投资管理合伙企业（有限合伙）"), "公示管理人有变化")
+        row["related"] = ["P1062449"]
+        row["tags"] = sorted(set(row["tags"]) | {"pe"})
+    if row["kind"] == "基金下投":
+        if row["org"] == "casstar":
+            target = re.search("「([^」]+)」", row["title"])
+            if target:
+                row.setdefault("target", target[1])
+        if row["source"] == "陕西科技控股集团":
+            target = re.search("完成(.+?)(?:[数百千万元]+|天使|投资)", row["title"])
+            if target:
+                row.setdefault("target", target[1])
+        row.setdefault("story", row.get("target", row["title"]) + " · 股权融资")
+    if row["id"] in DEALS["updates"]:
+        fields = deepcopy(DEALS["updates"][row["id"]])
+        check(fields.pop("expected") in row["links"][0][0], "历史融资原始出处变化")
+        for link in fields.pop("links", []):
+            if not any(x[0] == link[0] for x in row["links"]):
+                row["links"].append(link)
+        row.update(fields)
     if row["id"] == "f2603261747104014":
         check(row["number"] == "SBST37" and row["org"] == "P1066106", "西安创星未来公示有变化")
         row.update(story="西安创星未来 · 产品备案及新增入伙", stage="产品备案")
@@ -134,8 +202,8 @@ def join(row):
         if not any(item[0] == proof for item in row["links"]):
             row["links"].append([proof, "西安财金集团 · 首批转股企业及受托管理关系"])
     # One row per financing announcement, even when several verified funds participate.
-    if row["id"] in DISCLOSURES["rounds"]:
-        target, records = DISCLOSURES["rounds"][row["id"]]
+    if row["id"] in ROUNDS:
+        target, records = ROUNDS[row["id"]]
         row["target"] = target
         if row["id"] == "c1225401842" and target == "龙腾半导体股份有限公司":
             row["related"] = ["o" + digest(target)]
@@ -143,7 +211,7 @@ def join(row):
         if row["id"] == "o1ee498a9fa865aaa":
             check("1225649257" in row["links"][0][0], "武汉项目协议原文变化")
             row.update(story="西安奕材 · 武汉奕材增资", stage="签约并开始交割")
-        if row["id"] == "c1225563342":
+        if row["id"] == "c1225563342" and not any("1225383043" in x[0] for x in row["links"]):
             row["links"].append(
                 [
                     "https://static.cninfo.com.cn/finalpage/2026-06-24/1225383043.PDF",
@@ -152,9 +220,10 @@ def join(row):
                 ]
             )
         row["participants"] = []
-        for number, role, pct, page in records:
-            ref = product(number)
-            row["participants"].append(dict(ref, role=role, pct=pct, page=page))
+        for record in records:
+            ref = participant(record)
+            number = ref["number"]
+            row["participants"].append(ref)
             if not any(link[0] == ref["url"] for link in row["links"]):
                 row["links"].append(
                     [ref["url"], "中基协 · " + ref["name"], number + " · " + ref["filed"] + " 备案"]
@@ -164,6 +233,7 @@ def join(row):
     # the talent fund as the new investor.
     if row["id"] == "r233ede8cd6efa6d5" and row["kind"] == "被投企业融资" and "秦氢元" in row["title"]:
         assign(row, "SZP128")
+        row["stage"] = "新一轮融资"
         row["target"] = "秦氢元"
         if not any(x[0] == TALENT for x in row["links"]):
             row["links"].append([TALENT, "西安财金集团 · 基金管理", "市人才发展基金受托管理关系"])
@@ -175,9 +245,7 @@ def jk_document(raw, url, date, title, funds):
     text = dom.select_one(".ar_article")
     stamp = dom.select_one(".ll span")
     check(text and stamp and date.replace("-", "/") in stamp.get_text(), "经开金信披露日期待核")
-    check(
-        dom.title and title in clean(dom.title.get_text()).replace("\u200b", ""), "文章标题与目录不匹配"
-    )
+    check(dom.title and title in clean(dom.title.get_text()).replace("\u200b", ""), "文章标题与目录不匹配")
     article = re.sub(r"\s+", "", text.get_text())
     opening = article.split("。")[0]
     if JK_COMPANY not in opening:

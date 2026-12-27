@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit
 
-from . import positions
+from . import custody, dockets, listing_flow, oversight, positions, progress
 from .base import (
     DATA,
     ROOT,
@@ -24,7 +24,7 @@ from .portfolio import checked_disclosures, join
 from .topics import categories, classify
 from .tracks import connect, prepare
 
-CHANNELS = ["listed", "sec", "pe", "state", "ipo", "deal", "tender"]
+CHANNELS = ["listed", "sec", "pe", "state", "ipo", "deal", "tender", "risk"]
 SITE = ROOT / "site"
 BLOCK = re.compile(
     r"(/Users/|file://|localPath|工作底稿|开户优先级|客户分层|机会线索|原始对话|商业机密|[a-z0-9._+-]+@[a-z\d.-]+\.[a-z]{2,}|(?<!\w)1[3-9]\d{9}(?!\w)|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_|[?&](?:token|signature|password|key|access_token)=)",
@@ -95,8 +95,8 @@ def dedup(events, people):
     return sorted(unique.values(), key=urgency, reverse=True)
 
 
-def reviewed(docs):
-    selected = read(ROOT / "collector/reviewed.json")
+def reviewed(docs, filename="reviewed.json"):
+    selected = read(ROOT / "collector" / filename)
     out = []
     for k, (code, d, kind, title, body, stage, page, story, *calendar) in selected.items():
         check(k in docs and docs[k][1:3] == [code, d], "核读来源错误 " + k)
@@ -112,7 +112,7 @@ def reviewed(docs):
                 date=d,
                 level="原文核读",
                 source="披露易" if k.startswith("h") else "巨潮资讯",
-                links=[[docs[k][4], docs[k][3], page]],
+                links=[[docs[k][4], docs[k][3], page], *oversight.references(k)],
                 story=story,
                 dateType="披露日",
                 **({"dates": calendar[0]} if calendar else {}),
@@ -223,6 +223,8 @@ def source_history(reports, previous_reports):
     before = {r["name"]: r for r in previous_reports}
     for r in reports:
         old = before.get(r["name"], {})
+        if old and old.get("time") == r.get("time") and old == r:
+            continue
         if r.get("done") != r.get("total"):
             r["since"] = old.get("since", r["time"]) if old.get("done") != old.get("total") else r["time"]
             r["misses"] = old.get("misses", 0) + 1
@@ -260,8 +262,18 @@ def build():
             check(row[0] not in docs or docs[row[0]][1:3] == row[1:3], "公告身份变化，待核 " + str(row[:3]))
             docs[row[0]] = row
     # Preserve previously verified facts across title-index refreshes.
+    courts = dockets.reviewed()
+    orgs.update(dockets.parties(courts))
+    events.extend(courts)
+    decisions, parties = oversight.decisions(oversight.REGISTER, orgs)
+    orgs.update(parties)
+    events.extend(decisions)
     events.extend(checked_disclosures(orgs, docs))
+    flows, issuers = listing_flow.events(listing_flow.BOOK)
+    orgs.update(issuers)
+    events.extend(flows)
     events.extend(reviewed(docs))
+    events.extend(reviewed(docs, "supplement.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -336,6 +348,7 @@ def build():
     rows = dedup(events, orgs)
     for row in rows:
         connect(join(row), orgs[row["org"]])
+        row["tags"] = categories(row, orgs[row["org"]])
     volumes = metrics(rows, orgs)
     check(len(rows) >= 700 and len(docs) >= 9000 and len(orgs) >= 400, "异常收缩，保留上一次发布")
     bymonth = defaultdict(list)
@@ -363,8 +376,11 @@ def build():
         monthcounts[k] = [len(bymonth[k]), len(raw[k])]
     stamp = now()
     source_history(reports, base.get("reports", []))
+    reading = read(WORK / "reading-log.json", base.get("reading", {}))
+    ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     idx = dict(
-        version=4,
+        version=6,
+        reading=ledger,
         at=stamp,
         today=TODAY,
         stats=stats,
@@ -373,8 +389,12 @@ def build():
         lastGood=good,
         reports=reports,
     )
+    for key in ("runs", "maintenance"):
+        if key in base:
+            idx[key] = base[key]
     bundle = {
         "index.json": idx,
+        "custody.json": custody.generate(rows, orgs),
         "orgs.json": orgs,
         "recent.json": recent,
         "editions.json": read(DATA / "editions.json"),

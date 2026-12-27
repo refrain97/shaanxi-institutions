@@ -17,6 +17,19 @@ METHOD = {
     "陕西华达 · 华经微电子": "发行股份",
 }
 MANUAL = {
+    "o93cdafbab496c0b3": "盘龙药业 · 2026 年 8 月回购方案",
+    "o53d1990d5061928c": "盘龙药业 · 2026 年 8 月回购方案",
+    "se4540353eb2dad9a": "达刚控股 · 2026 年 1 月回购报告书",
+    "s12d59615d3b6f152": "陕西旅游 · 2026 年 11 月回购提议",
+    "od284f918c1c4d96d": "华秦科技 · 2026 年 10 月回购方案",
+    "s66e806b5fb6df91a": "华秦科技 · 2026 年 10 月回购方案",
+    "s1bf86afdb0348f66": "爱科赛博 · 2026 年第二期回购",
+    "sf42a79d9fed25f86": "爱科赛博 · 2026 年第二期回购",
+    "s8931511ecb7b19fb": "爱科赛博 · 2026 年第二期回购",
+    "s41221703bf0f4c76": "爱科赛博 · 2026 年第二期回购",
+    "s89f08396539bbf7c": "西安奕材 · 2026 年 11 月回购方案",
+    "sfa725f390091f380": "同力股份 · 2026 年第二次回购",
+    "sda66dd753212ddf4": "同力股份 · 2026 年第二次回购",
     "sfc860fa5f4375443": MERGER,
     "s8540a6e59fbdc06c": MERGER,
     "sca94de4ddff21aae": MERGER,
@@ -89,6 +102,8 @@ DATES = {
 # Same-transaction supporting material. Each document remains searchable in the
 # unfiltered register. Never consolidate solely on matching dates and issuers.
 EVIDENCE = {
+    "c1225395202": ["c1225395188"],
+    "c1225441052": ["c1225441062"],
     "c1225001004": ("c1225001008",),
     "c1225092432": ("c1225092439",),
     "c1225458450": ("c1225458454",),
@@ -173,11 +188,7 @@ PERIOD_TYPES = {
 def period_story(row, org):
     # Never merge by disclosure year alone. Dividends and earnings often refer
     # to a prior fiscal year and can be released on the same meeting date.
-    if (
-        row.get("level") not in ("公告标题", "正文摘录")
-        or row.get("story")
-        or org.get("kind") != "listed"
-    ):
+    if row.get("level") not in ("公告标题", "正文摘录") or row.get("story") or org.get("kind") != "listed":
         return
     family = PERIOD_TYPES.get(row.get("kind"))
     if not family:

@@ -1,17 +1,32 @@
 """Scan unprocessed issuer disclosures in a bounded, read-only draft or at refresh."""
 
 import json
+import os
 import re
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlsplit
 
-from .base import ROOT, WORK, check, previous, month_rows, grab, write, now, brief
+from . import progress
+from .base import (
+    ROOT,
+    TODAY,
+    WORK,
+    brief,
+    check,
+    grab,
+    month_rows,
+    now,
+    previous,
+    read,
+    write,
+)
 from .build import BLOCK
-from .reading import RULES, VERSION, UNSAFE
+from .reading import RULES, UNSAFE, VERSION
+from .topics import classify
 
 
 def trusted(r):
@@ -80,10 +95,11 @@ def queue():
     return sorted(entries, key=lambda r: (r[2], r[0]), reverse=True)
 
 
-def harvest(entries, *, jobs=3, pause=8, checkpoint=False, limit_seconds=None):
+def harvest(entries, *, jobs=3, pause=8, checkpoint=False, limit_seconds=None, stats=None):
     """Retry unavailable files once. A valid PDF with ambiguous text needs review."""
     st = time.monotonic()
     answers = {}
+    second = set()
     missing = []
     transient = {
         "ConnectionError",
@@ -114,6 +130,8 @@ def harvest(entries, *, jobs=3, pause=8, checkpoint=False, limit_seconds=None):
                     result = fut.result()
                     if turn == 0 and result.get("error") in transient:
                         missing.append(row)
+                    if turn:
+                        second.add(row[0])
                     answers[row[0]] = result
                 errors = Counter(r["error"] for r in answers.values() if "error" in r)
                 print(
@@ -129,7 +147,97 @@ def harvest(entries, *, jobs=3, pause=8, checkpoint=False, limit_seconds=None):
                     write(WORK / "scan-progress.json", answers)
                 if len(answers) >= 30 and sum(errors.get(k, 0) for k in transient) >= len(answers) * 0.88:
                     break
+    if stats is not None:
+        stats.update(retried=len(second), recovered=sum("reading" in answers[k] for k in second))
     return answers
+
+
+def incremental(old_events, old_docs, current, checked, ledger, today, full=False):
+    """All new classified files and unresolved historical titles are eligible."""
+    previous_docs = {r[0]: r for r in old_docs}
+    old = {e["id"]: e for e in old_events}
+    used = {
+        l[0].lower()
+        for e in old.values()
+        if e["level"] != "公告标题" and e["kind"] not in ("持股披露", "定增获配")
+        for l in e["links"]
+    }
+    todo = {}
+    for key, e in old.items():
+        if e["level"] == "公告标题" and key in previous_docs and e["kind"] in RULES:
+            todo[key] = previous_docs[key] + [e["kind"]]
+    for row in current:
+        key, code, posted, title, url = row
+        # Prior issuer & day are checked again by build() before publication.
+        prior = previous_docs.get(key)
+        if row == prior:
+            continue
+        todo.pop(key, None)
+        kind = classify(title)
+        if kind not in RULES or (url.lower() in used and not prior):
+            continue
+        todo[key] = row + [kind]
+    ready = [
+        r
+        for key, r in todo.items()
+        if key not in checked and progress.due(ledger.get(key), today, VERSION, full)
+    ]
+    # Fresh disclosures cannot be starved by a backlog, and a portion is
+    # reserved for failed downloads, ordered by the last attempt.
+    fresh = sorted(
+        (r for r in ready if r[0] not in ledger or ledger[r[0]][0] == progress.UNREAD),
+        key=lambda r: (r[2], r[0]),
+        reverse=True,
+    )
+    recheck = sorted(
+        (r for r in ready if r[0] in ledger and ledger[r[0]][0] != progress.UNREAD),
+        key=lambda r: (ledger[r[0]][0] != progress.UNAVAILABLE, ledger[r[0]][2], r[2]),
+    )
+    budget = 1600 if full else 100
+    prefix = min(len(fresh), budget - min(len(recheck), budget // 4))
+    return (fresh[:prefix] + recheck + fresh[prefix:])[:budget]
+
+
+def persist(results, attempts, prior, candidates, today):
+    excerpts = {}
+    for key, answer in results.items():
+        if "reading" in answer:
+            excerpts[key] = validate(answer, candidates[key])["reading"]
+    ledger = progress.update(prior, results, today, VERSION)
+    write(WORK / "excerpts.json", excerpts)
+    retries = sum(1 for sid in results if prior.get(sid, [None, 0])[1] > 0)
+    fixed = sum(1 for sid in excerpts if prior.get(sid, [None, 0])[1] > 0)
+    write(
+        WORK / "reading-log.json",
+        dict(
+            queue=ledger,
+            scanned=len(results),
+            found=len(excerpts),
+            retried=retries,
+            recovered=fixed,
+            second=attempts,
+        ),
+    )
+    print("公告正文已读", len(results), "已定位", len(excerpts), "历史补回", fixed, flush=True)
+
+
+def run():
+    full = os.environ.get("ARCHIVE_SCAN") == "1"
+    prior = previous().get("reading", {}).get("queue", {})
+    checked = set(read(ROOT / "collector/reviewed.json"))
+    checked.update(read(ROOT / "collector/supplement.json"))
+    rows = incremental(
+        list(month_rows("events")),
+        month_rows("docs"),
+        read(WORK / "listed.json")["docs"],
+        checked,
+        prior,
+        TODAY,
+        full,
+    )
+    attempts = {}
+    results = harvest(rows, jobs=2, limit_seconds=2250 if full else 280, stats=attempts)
+    persist(results, attempts, prior, {r[0]: r for r in rows}, TODAY)
 
 
 def draft():

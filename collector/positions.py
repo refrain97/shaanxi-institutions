@@ -42,7 +42,10 @@ def describe(entry, issuers, orgs, docs):
         )
         if key in docs:
             check(docs[key] == doc[:5], "股东表来源与巨潮披露不一致")
-        links.append([url, title, "第 " + str(page) + " 页"])
+        end = entry.get("nextPage")
+        check(not end or end == page + 1, "股东表续页非相邻页")
+        span = f"{page}–{end}" if end else str(page)
+        links.append([url, title, "第 " + span + " 页"])
     posted = entry["sources"][0][2]
     check(links and dt.date.fromisoformat(stamp) and filed <= stamp <= posted, "日期早于备案或晚于披露")
     check(all(x[2] >= posted for x in entry["sources"]), "首份来源应为最早的确认披露")
@@ -101,10 +104,12 @@ def describe(entry, issuers, orgs, docs):
     return row
 
 
-def reviewed(orgs, docs):
+def reviewed(orgs, docs, version=6):
     info = read(FILE)
     seen = set()
     for s in info["observations"]:
+        if s.get("revision", 3) > version:
+            continue
         row = describe(s, info["issuers"], orgs, docs)
         check(row["id"] not in seen, "同一产品、公司和时点只保留一次")
         seen.add(row["id"])

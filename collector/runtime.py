@@ -1,14 +1,14 @@
 """Measure one existing Actions run and keep only small, public audit fields."""
 
 import os
-import sys
 import resource
+import sys
 import threading
 import time
 from pathlib import Path
 
 from . import refresh, verify
-from .base import DATA, check, month_rows, previous, write
+from .base import DATA, WORK, check, month_rows, previous, read, write
 
 
 def resident_tree(pid, seen=None):
@@ -85,6 +85,15 @@ def measure(run, mode="refresh"):
         recovered=sum(r.get("recovered", 0) for r in after["reports"]),
         at=after["at"],
     )
+    if mode in ("refresh", "history"):
+        report = read(WORK / "reading-log.json", {})
+        metrics.update(
+            scanned=report.get("scanned", 0),
+            extracted=report.get("found", 0),
+            pending=len(after.get("reading", {}).get("queue", {})),
+        )
+        for key in ("retried", "recovered"):
+            metrics[key] += report.get(key, 0) + report.get("second", {}).get(key, 0)
     rid = os.environ.get("GITHUB_RUN_ID", "")
     if rid.isdigit():
         metrics["run"] = rid
@@ -111,6 +120,11 @@ def measure(run, mode="refresh"):
             )
             print(f"公告新增 {metrics['newDocs']}，动态净变动 {metrics['netEvents']:+d}。", file=out)
             print(f"执行补查 {metrics['retried']} 项，补回 {metrics['recovered']} 项。", file=out)
+            if "scanned" in metrics:
+                print(
+                    f"核查公告 {metrics['scanned']} 份，提取 {metrics['extracted']} 份，待核正文 {metrics['pending']} 份。",
+                    file=out,
+                )
             print(f"未读全的来源 {len(missed)} 项。", file=out)
             for x in missed:
                 print(

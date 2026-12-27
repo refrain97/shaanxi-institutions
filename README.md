@@ -8,8 +8,11 @@
 
 | 想查什么 | 从哪里看 |
 | --- | --- |
+| 每家证券私募新备案多少只、由谁托管 | 在[管理人榜](https://refrain97.github.io/shaanxi-institutions/#custody?level=managers&year=2026)看产品数和托管分布。在[托管机构榜](https://refrain97.github.io/shaanxi-institutions/#custody?year=2026)和[交叉表](https://refrain97.github.io/shaanxi-institutions/#custody?level=matrix&year=2026)点数字查产品、公示和核对日。各表都可按年、季、月和属地筛选并导出 CSV。 |
 | 证券私募和股权创投有哪些新产品 | 在[月度统计](https://refrain97.github.io/shaanxi-institutions/#history?level=year)点当月备案数量。可按托管人筛选，再按基金编号打开公示。 |
 | 哪些基金参与了一笔融资 | [基金与项目](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects)列出已核对的关系。例如[武汉奕材增资](https://refrain97.github.io/shaanxi-institutions/#tracks?item=c1225719981)可以回到方案、股东会、签约及交割公告。 |
+| 有哪些已披露投资和其他投后进展 | [投资披露](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=invest)、[可对应产品的投资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched)、[后续融资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=later)和[境外上市全流通申请](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=flow)各有入口。 |
+| 监管文书如何与公告关联 | [监管进展](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=oversight)分别展示立案、事先告知、措施、决定和整改。已核对同一事项的交易所公告及监管文书保留两个出处。 |
 | 哪些产品进入股东表或获配定增 | [持股与获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio)按产品和证券代码查公开样本。点日期切换披露时点。 |
 | 并购进展到哪一步 | [涉及股份支付的交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=shares)可按交易标的查询。时间线保留变更、终止和交割记录。 |
 | 司法拍卖、诉讼或重整到了哪一步 | 在[司法与重整](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal)查公司或标的。曲江文旅的[上海浦东 800 万股](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal&item=scb38bdf5d85e6b73)及[西安雁塔 800 万股](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=legal&item=s26975469e75e19b0)按法院和股份批次分开。多案汇总另见[诉讼仲裁公告](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&range=all&kind=诉讼仲裁)。 |
@@ -21,11 +24,19 @@
 ## 如何理解数字
 
 - [中基协管理人公示](https://gs.amac.org.cn/amac-infodisc/res/pof/manager/index.html)分别查注册地和办公地，用登记编号去重。另保留独立核实的陕西关联和历史记录。券商私募子公司按[独立名录](https://gs.amac.org.cn/amac-infodisc/res/pof/member/index.html)查询，另行核验其在陕主体。
-- [普通产品](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/index.html)和[券商私募产品](https://gs.amac.org.cn/amac-infodisc/res/pof/subfund/index.html)按备案日和产品编号归档。名称中含陕西地名的其他股权创投合伙企业列在“陕西关联备案”，与本地管理人产品分开。登记、备案、申请提交、状态观察各用各自的日期。
+- [普通产品](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/index.html)和[券商私募产品](https://gs.amac.org.cn/amac-infodisc/res/pof/subfund/index.html)按备案日和产品编号归档。名称含陕西地名或有陕西机构参与设立披露的其他股权创投合伙企业列在“陕西关联备案”，与本地管理人产品分开。登记、备案、申请提交、状态观察各用各自的日期。
+- 证券私募按基金编号去重。总表含历史名录，可切换至当前名录、陕西注册或办公、仅陕西注册等范围。托管人取自公示，未列明和核对不一致时单列。证券产品向中基协备案，公示的托管机构不能用来推算交易券商、开户数、托管资产或佣金。零值表示筛选范围内未收录。
 - 基金下投按明确披露的投资或交割记录统计。同一公告的同一轮融资即使出现多只基金也只计一条。整轮融资额不分摊给单家机构。未披露产品全称时保留机构或品牌。增资前股东、被投企业再融资和投后走访单列。2026 年以前的基金公示只作为关系证据。
+- [证监会境外上市公示](https://www.csrc.gov.cn/csrc/c105984/zfxxgk_zdgk.shtml)用已核产品全称比对全流通附件，保留申请数量与表格行号。申请股数不代表本年投资或实际转换。股权投资、公示股东和后续融资三种口径不能相加。
 - [巨潮资讯](https://www.cninfo.com.cn/)及[披露易](https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh)按披露日归档。定期报告和分红按证券代码、报告期、业务类型归并。股东表只反映所列时点，获配以发行结果为准。司法和质押公告可能涉及子公司或股东，也包括解除、撤回等阶段。
 - 同一交易的同日配套文件经核读后附在主记录下。公告同时涉及多笔交易或案件时，可以在详情里切换查看。诉请金额、裁判金额、实际执行或回款各有不同含义。日程沿用原公告的日期，后续变动需要结合最新披露核对。
 - 公开资料无法覆盖全部非公开投资和持仓。“公告标题”仅按标题筛选，“正文摘录”附原文页码。原文核读、往期核读、机构目录、公示字段各自标识。一个事件可以进入多个栏目，总览只计一次。资料以原始文件为准，仅供查阅。
+
+## 查询边界
+
+- [陕西证监局](https://www.csrc.gov.cn/shaanxi/c104628/zfxxgk_zdgk.shtml)文书按编号去重。仅针对自然人的措施不推定为机构受到处罚。[全国企业破产重整案件信息网](https://pccz.court.gov.cn/pcajxxw/pcgg/ggdh?lx=6)按陕西案号和地名查公开招募，时间线保留补充公告及已核报名节点。
+- [全国公共资源交易平台](https://www.ggzy.gov.cn/deal/dealList.html)限定陕西来源与业务类型，区分挂牌、结果和服务采购。成交额缺失时保留空缺。省市国资栏目、企业官网、[陕投集团](https://www.sxigc.com/list/gongzuodongtai)、[陕投资本](https://www.sxstzb.com/news/list_11.html)和[西财金服](https://www.xiancjf.com/)的检索跨度见来源页。
+- 公告目录用于回查原件。正文覆盖只统计筛入动态的记录。提取会检查证券代码、单位、修正列、阶段和原文页码。无把握的记录保留标题并记下原因。扫描件、非公开持仓和未公开的投资关系不能保证检全。
 
 ## 云端更新
 
@@ -34,6 +45,12 @@
 3. 等待准备、发布两项通过，再看[采集状态](https://refrain97.github.io/shaanxi-institutions/#sources)。部分来源未返回时沿用上次资料并标记待补查。上市公告和私募两个核心来源同时失效，或数据校验失败时，停止本次更新。
 
 更新由维护者按需发起，未设置定时任务。读取公开来源、提取、校验及发布均可在 GitHub 上完成，电脑无需常开。核读项目、股东表和部分历史披露需另行核对原件后补充。列表更新成功只表示该次查询通过了完整性检查。
+
+### 补查与发布保护
+
+- 公开来源按上次成功日期回看。单个证券、管理人或栏目读取失败时，优先在本次运行内补查。遇到访问限制保留上次数据及状态。公告正文另记失败原因和上次尝试时间，给新增公告和历史缺口分别保留处理名额。
+- 勾选“从 2026 年起重新核对公告目录和基金备案”可重扫主要目录及可用的历史栏目。勾选“仅复核历史公告正文”只生成保留一天的中间结果，不发布。不会把原始 PDF、网页整页或抓取缓存存到站点。
+- 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
 
 ## 维护
 

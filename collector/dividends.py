@@ -24,6 +24,7 @@ SZ_TEXT = re.compile(
 LABELS = ["股权登记日", "除权除息日", "现金红利发放日"]
 
 NEW_SHARES = "新增无限售条件流通股份上市日"
+IMPLEMENTATION = r"权益分派实施|分红派息实施|利润分配(?:及|暨)?(?:资本公积金?转增股本)?实施"
 
 
 def transfer_table(cash):
@@ -58,7 +59,7 @@ def dividend_info(pages, code, posted, title, url):
     if not re.search(issuer, normalized[0]):
         return
     text = [re.sub(r"\s+", "", v) for v in normalized]
-    if not re.search(r"权益分派实施|分红派息实施|利润分配实施", text[0][:220]):
+    if not re.search(IMPLEMENTATION, text[0][:220]):
         return
     if re.search("取消|终止|暂缓|延期|更正|修订", title):
         return

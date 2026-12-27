@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import build, excerpts, funds, listed, regional, verify
+from . import build, funds, listed, regional, scan, verify
 from .base import DATA, TODAY, WORK, brief, check, now, previous, read, status, write
 
 
@@ -66,7 +66,7 @@ def run():
         len(listed_data.get("good", {})) > 0 or len(fund_data.get("good", {})) > 0,
         "核心来源均不可用，停止发布",
     )
-    excerpts.run()
+    scan.run()
     build.build()
     verify.verify()
 

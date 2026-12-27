@@ -2,10 +2,20 @@
 
 import re
 import unicodedata
+
 from .dividends import dividend_info
 
-VERSION = 1
+VERSION = 3
 RULES = {
+    "监管立案": r"立案告知书|决定对.{0,12}立案|立案调查",
+    "监管措施": r"出具警示函|采取责令改正|行政监管措施决定书|采取监管谈话",
+    "行政处罚告知": r"行政处罚事先告知书|拟对.{0,32}(?:警告|罚款|处罚)",
+    "行政处罚决定": r"行政处罚决定书|处以.{0,20}罚款|没收违法所得",
+    "监管整改": r"整改期限|整改措施|落实整改|整改进展",
+    "可转债评级": r"主体信用等级|主体长期信用等级|评级展望|评级结果|终止评级|信用评级等级|评级结论",
+    "清算注销": r"清算|注销|登记",
+    "股权回购": r"回购|协议|支付|回购款",
+    "持股变动": r"持股|股权比例|权益变动",
     "现金管理": r"额度|现金管理|委托理财|赎回|理财产品|存款|到期收回|预期收益|产品本金|投资金额|购买金额",
     "分红方案": r"每(?:[一十\d.]+)?股|拟派发|分配利润|不.{0,6}(?:分配|派发|分红)|现金红利|分红总额|股利",
     "股份质押": r"办理.{0,8}质押|解除质押|解除股份质押|解除股份质押登记|股票质押|质押股份|股份质押|质押登记|股份.{0,5}质押|解质|补充质押|已质押|质权人|所持.{1,20}股份",
@@ -165,6 +175,14 @@ def quote(pages, kind, title="", posted=""):
         for ix, t in enumerate(paragraphs(ls)):
             if not re.search(pat, t) or len(t) < 14 or len(t) > 900:
                 continue
+            if re.search(
+                "是否提前终止|实施减持□|实施减持√|前次最高|供参考|以质权人|以登记日|自律监管|回购其持有股份的议案|锁定期承诺|"
+                "股票质押式回购交易.*(?:委托单|申请表|协议)[。;]|(?:登记通知|解除质押股份告知函|质押登记证明)[》)]?[;。]$|"
+                "(?:未|不)在下列期间回购|(?:若|如)通过大宗交易减持",
+                t,
+            ):
+                continue
+            t = re.sub(r"^[0-9]{1,2}\\.(?!\\d)", "", t)
             if JUNK.search(t) or UNSAFE.search(t):
                 continue
             text = segment(t, pat)
@@ -176,7 +194,9 @@ def quote(pages, kind, title="", posted=""):
             a = ACTION.search(text)
             if not (n or a):
                 continue
-            if kind in FIN and not n:
+            if kind in FIN and (
+                not n or re.search(r"[a-zA-Z]{12,}|[A-Za-z]{2,}(?:[0-9.]+%?)?[A-Za-z]{3,}", text)
+            ):
                 continue
             if (
                 re.search(r"(?:股份质押|增持|减持|权益变动|限售)", kind)
@@ -193,6 +213,16 @@ def quote(pages, kind, title="", posted=""):
                 + min(len(re.findall(pat, text)), 3) * 1.2
             )
             val += min(110, len(text)) / 70 - 0.65 * (p - 1) - ix / 22
+            if kind == "业绩预告":
+                if re.search(r"净利润|净亏损|应占溢利|淨利潤|淨虧損|應佔溢利", text):
+                    val += 8
+                if not n or re.search("主要由于|主要由於|同比承压|主要原因", text):
+                    val -= 12
+            if kind == "股份质押":
+                if re.search("未来一年|未来半年|内到期|未来6个月|未来12个月|期限截止", text):
+                    continue
+                if re.search("本次质押|本次解|本次新增|本次.*办理|本次.*质押后", text):
+                    val += 9
             if kind == "上市公司人事" and re.search(r"辞去|聘任.{0,22}为|辞任|委任", text):
                 val += 8
             if kind == "分红方案" and re.search(r"每(?:10|1|一|十)?股|不.{0,8}利润分配", text):
@@ -223,8 +253,15 @@ def quote(pages, kind, title="", posted=""):
                 if re.search("累计|转为|已转|未转|转股数|转成", text):
                     val += 12
             if kind in ("增持", "减持", "股份回购", "股份转让") and re.search(
-                "进展|终止|结果|完成|过户|实施情况", title
+                "进展|终止|结果|完成|过户|实施情况|届满", title
             ):
+                if re.search("不超过|计划自|资金总额|已披露|计划期间|价格区间|资金来源", text):
+                    val -= 8
+                if re.search(
+                    r"(?:合计|累计|通过|实际|截至).{0,45}(?:[增减]持|回购).{0,18}[\d,]+(?:万)?股|尚未(?:开始|实施|进行)|实施完毕",
+                    text,
+                ):
+                    val += 13
                 if re.search(r"拟.{0,28}股|计划.{0,20}不超过|预披露", text) and not re.search(
                     r"终止|过户|尚未|已完成|未实施", text
                 ):
@@ -263,8 +300,8 @@ TAB_MONEY = re.compile(
 )
 
 
-def fin_data(pages, kind):
-    """Tables have several years. Only consume a separated first numeric cell."""
+def fin_data(pages, kind, corrected=False):
+    """Read the current column only. A correction requires explicit paired headers."""
     for p, ls in enumerate(pages, 1):
         fields = {}
         unit = ""
@@ -290,6 +327,14 @@ def fin_data(pages, kind):
             if not m or len(m[1]) < 4:
                 continue
             amount = m[1]
+            correction = re.search(r"(?:修正|更正)前(?:数据)?(?:修正|更正)后", context[-120:])
+            if corrected or correction:
+                if not correction:
+                    continue
+                second = re.match(r"\s+(" + NUM + r")(?=\s|$)", raw[m.end() :])
+                if not second or len(second[1]) < 4:
+                    continue
+                amount = second[1]
             label = flat(raw[: m.start()])
             if not TAB_MONEY.fullmatch(label):
                 for tail in ls[i + 1 : i + 3]:
@@ -314,13 +359,19 @@ def fin_data(pages, kind):
             if "本报告期" in labels and labels.find("本报告期") > labels.find("年初至报告期末") >= 0:
                 continue
             lead = "业绩快报" if kind == "业绩快报" else "主要财务数据"
-            lead += "（本报告期）" if "本报告期" in labels else "（首列）"
+            if re.search(r"(?:修正|更正)前(?:数据)?(?:修正|更正)后", labels):
+                lead += "（修正后）"
+            else:
+                lead += "（本报告期）" if "本报告期" in labels else "（首列）"
             return p, lead + "，" + "，".join(k + " " + v + " " + unit for k, v in fields.items()) + "。"
 
 
 def hk_data(pages):
     for p, ls in enumerate(pages, 1):
         for i, line in enumerate(ls):
+            # Some bilingual pages repeat the same label in the opposite column.
+            line = re.sub(r"^Revenue\s+(收入|收益)\s+", r"\1 ", line)
+            line = re.sub(r"^Revenue\s+([\d,.\s]+)\s+(收入|收益)$", r"\2 \1", line)
             rec = re.fullmatch(
                 r"(收入|收益|總收入|營業額|營業收入|總收益|毛利|本期溢利|本期虧損)\s+(.+)", line
             )
@@ -334,12 +385,240 @@ def hk_data(pages):
             if not all(re.fullmatch(NUM, v) and len(v) >= 4 for v in raw[:2]):
                 continue
             meta = flat("".join(ls[max(0, i - 8) : i]))
-            units = re.findall(r"人民幣(?:百萬|千|萬)?元|(?:百萬|千|萬)?港元|(?:百萬|千|萬)美元", meta)
+            units = re.findall(
+                r"(?:人民幣|港幣)(?:百萬|千|萬)?元|(?:百萬|千|萬)?港元|(?:百萬|千|萬)美元", meta
+            )
             if not units or len(set(units)) > 1:
                 continue
             if not re.search(r"20[12]\d|二零二[五六七]|財務摘要|截至", meta):
                 continue
             return p, f"财务报表首列，{rec[1]} {raw[0]} {units[0]}。"
+
+
+def outlook(pages):
+    """Read first-period ranges, retaining the explicit profit/loss direction."""
+    for p, ls in enumerate(pages[:2], 1):
+        for n, header in enumerate(ls):
+            if not re.search("本报告期|本期预计", flat(header)) or "上年同期" not in flat(header):
+                continue
+            front = flat("".join(ls[max(0, n - 3) : n]))
+            block = ls[n + 1 : n + 10]
+            snippet = re.split(r"扣除非经常|扣除非经|扣非|基本每股收益|二、", flat("".join(block)))[0]
+            if not re.search("归属于(?:上市公司|母公司|挂牌公司)", snippet) or "净利润" not in snippet:
+                continue
+            units = re.findall(r"单位[:：]?(?:人民币)?(万元|亿元|元)(?![/元])", front)
+            for j, item in enumerate(block[:6]):
+                if re.search("扣除非经|扣非|基本每股收益", item):
+                    break
+                m = re.search(
+                    r"(?:(盈利|亏损)[:]?)?\s*(?<![\d,.])("
+                    + NUM
+                    + r")\s*(万元|亿元|元)?\s*(?:[~至到—–]|-(?!-))\s*("
+                    + NUM
+                    + r")\s*(万元|亿元|元)?(?![\d,.%])",
+                    item,
+                )
+                if (
+                    not m
+                    or "%" in item[: m.start()]
+                    or not (m[1] or (j <= 3 and "营业收入" not in snippet))
+                ):
+                    continue
+                if "归属于" not in flat("".join(block[max(j - 3, 0) : j + 4])):
+                    continue
+                unit = m[5] or m[3] or (units[-1] if units else None)
+                if not unit or m[3] and m[5] and m[3] != m[5]:
+                    continue
+                if m[1] and "-" in (m[2] + m[4]):
+                    continue
+                if not m[1] and not units and not m[5]:
+                    continue
+                if not m[1] and re.search(r"上年同期|增长|下降|变化|同比", item[: m.start()]):
+                    continue
+                if not m[1] and re.search("盈利|亏损", item[: m.start()]):
+                    continue
+                if m[2] == m[4]:
+                    continue
+                label = "预计归母净亏损" if m[1] == "亏损" else "预计归母净利润为"
+                lo, hi = sorted((m[2], m[4]), key=lambda n: float(n.replace(",", "")))
+                return p, f"{label} {lo} {unit} 至 {hi} {unit}。"
+
+
+def appointments(pages):
+    """Only an explicit appointment. Exclude profiles, nominations and proposals."""
+    roles = r"(?:副?董事长|副?总经理|董事会秘书|总会计师|财务总监|财务负责人|总法律顾问|总工程师|副?总裁|总经济师|证券事务代表|首席财务官|内部审计负责人)"
+    name = r"[\u4e00-\u9fa5·]{2,5}(?:先生|女士)"
+    profile = r"(?:\((?:(?:个人)?简历|简介)[^)]{0,15}\))?"
+    pattern = re.compile(
+        r"(?:同意|(?:公司)?董事会)(聘任|选举)("
+        + name
+        + "(?:、"
+        + name
+        + "){0,3})"
+        + profile
+        + r"(?:担任|为|任)(?:本?公司)?(?:第[一二三四五六七八九十\d]+届董事会)?("
+        + roles
+        + "(?:[兼、]"
+        + roles
+        + "){0,3})(?=。|[,;(]|一职|职务|$)"
+    )
+    for p, ls in enumerate(pages[:3], 1):
+        text = flat("".join(ls))
+        found = []
+        for m in pattern.finditer(text):
+            if re.search(
+                r"关于|拟|不同意|未同意|反对|提请|建议|推荐|是否|尚需",
+                text[max(0, m.start() - 9) : m.start() + 2],
+            ):
+                continue
+            if re.search(r"简历如下|工作经历|任职情况|曾任", text[max(0, m.start() - 45) : m.start()]):
+                continue
+            if "的议案" in text[m.end() : m.end() + 6]:
+                continue
+            found.append(m[1] + m[2] + "为" + m[3])
+        if found:
+            return p, "公告列示，" + "，".join(dict.fromkeys(found[:3])) + "。"
+
+
+def pledge(pages, title):
+    """Use the first dedicated current-action table, never a cumulative holdings table."""
+    if re.search(
+        r"展期|购回|回购|补充|延期|质押及解除|解除.{0,9}质押.{0,12}(?:质押|再质|融资)|违约", title
+    ):
+        return
+    verb = "解除质押" if re.search("解押|解除|解质", title) else "质押"
+    for p, ls in enumerate(pages[:3], 1):
+        for ix, line in enumerate(ls):
+            if not re.match(r"^合计\s", line):
+                continue
+            header = flat("".join(ls[max(0, ix - 23) : ix]))
+            if re.search(
+                "本次质押前|本次质押后|累计质押情况|已质押股份情况|累计质押股份|质押前累计|持股数量|持股数及|未来半年",
+                header[-155:],
+            ):
+                continue
+            if not re.search(r"本次(?:股份|部分股份)?(?:质押|解除|解质)|解除质押股数", header):
+                continue
+            if "解除" in verb and not re.search(r"(?:解除|解质|解押)", header):
+                continue
+            if "解除" not in verb and re.search("本次解除|解除质押情况|解除质押股数", header):
+                continue
+            if "万股" in header[-170:]:
+                continue
+            match = re.fullmatch(
+                r"合计\s+[-—/–\s]*((?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{4,10}))\s+((?:-+|—+|[0-9.]+%?)\s+)([0-9.]+%?)(?:\s+.*)?",
+                line,
+            )
+            if not match:
+                continue
+            return p, "公告表格列示，本次" + verb + "合计 " + match[1] + " 股。"
+
+
+def distribution(pages, title):
+    """Quote a current payout or an explicit non-distribution, never the title."""
+    if re.search(r"子公司|调整|更正|修改|修订|取消|补充|终止", title):
+        return
+    amount = re.compile(
+        r"(?:[ABH]股)?每(?:10|1|一|十)?股(?:派发|派送|派|分派|分配)(?:人民币)?(?:现金红利|现金股利|现金股息|股息|现金)?(?:人民币)?\d+(?:\.\d+)?元(?:\((?:含税|税前)\))?"
+    )
+    none = re.compile(
+        r"不(?:再|再另行)?(?:向(?:全体)?股东)?(?:派发现金[红股]利|(?:进行|实施)(?:现金分红|利润分配|现金股利的分配))"
+        r"(?:\(包括现金分红和股票股利分配\))?"
+        r"(?:[,、](?:也|亦)?不(?:送红股|进行股票股利的分配|(?:进行|以)(?:资本)?公积金?转增股本)){1,3}"
+    )
+    options = []
+    for n, ls in enumerate(pages[:3], 1):
+        text = flat("".join(ls))
+        for pattern in (amount, none):
+            for m in pattern.finditer(text):
+                prefix = re.split(r"[。；;]", text[max(0, m.start() - 66) : m.start()])[-1]
+                if re.search(
+                    "已按|已向|已于|已派|此前|已实施|累计|上年|去年|前次|截至.*已|实际派发|若本次|假设|例如|过去|报告期内已",
+                    prefix,
+                ):
+                    continue
+                if "的公告" in text[m.end() : m.end() + 4]:
+                    continue
+                score = 5 - n
+                if re.search(
+                    r"拟(?:向全体股东|按)?$|分配比例:|向全体股东$|预案为:?|方案为:?|公司拟|重要内容提示",
+                    prefix,
+                ):
+                    score += 5
+                if re.search("本次|拟", prefix[-20:]):
+                    score += 3
+                if pattern == none and "不再" in m[0]:
+                    score += 6
+                phrase = m[0]
+                near = re.split(r"[。;]", text[max(0, m.start() - 30) : m.end() + 90])
+                segment = next((x for x in near if phrase in x), "")
+                bonus = re.search(r"每(?:10|1|一|十)?股(?:以?资本公积金?)?转增\d+(?:\.\d+)?股", segment)
+                if bonus:
+                    phrase += "，" + bonus[0]
+                    score += 4
+                options.append((score, -n, -m.start(), phrase))
+    if options:
+        _, page, _, phrase = max(options)
+        return -page, "利润分配方案列示，" + phrase.replace(",", "，").replace("(", "（").replace(
+            ")", "）"
+        ) + "。"
+
+
+def repurchase(pages, title):
+    if re.search("限制性|注销|出售|处置|股权激励|减持|处理完成|回购义务|回购款", title):
+        return
+    settled = re.search("实施完毕|完成|结果|期限届满", title)
+    progress = re.search("进展|实施情况|首次回购", title)
+    if not (settled or progress):
+        for i, ls in enumerate(pages[:5], 1):
+            text = flat("".join(ls))
+            amount = re.search(
+                r"预计回购金额(" + NUM + r"(?:万元|亿元|元))[~—至-](" + NUM + r"(?:万元|亿元|元))", text
+            )
+            cap = re.search(r"回购价格上限(?:为|人民币)?(" + NUM + r"元/股)", text)
+            if amount and cap:
+                return i, f"方案预计回购金额为 {amount[1]} 至 {amount[2]}，价格上限为 {cap[1]}。"
+        return
+    candidates = []
+    for p, ls in enumerate(pages[:4], 1):
+        text = flat("".join(ls))
+        summary = re.search(
+            r"(实际|累计已)回购股数("
+            + NUM
+            + r"(?:万股|股))\1回购股数占总股本比例("
+            + NUM
+            + r"%)\1回购金额("
+            + NUM
+            + r"(?:亿元|万元|元))",
+            text,
+        )
+        if summary:
+            return p, f"{summary[1]}回购 {summary[2]}，占总股本的 {summary[3]}，金额为 {summary[4]}。"
+        for m in re.finditer(r"截至(?:到)?(20\d{2}年\d{1,2}月\d{1,2}日)([^。;]{4,145})", text):
+            line = m[2]
+            if re.search(
+                r"预计|拟|不超过|如有|计划|上限|股权激励|最高回购数量|(?:控股)?股东通过|未能", line[:40]
+            ):
+                continue
+            if re.search(r"尚未(?:开始|实施|进行|通过|使用|以).{0,27}回购|尚未回购(?:公司)?股份", line):
+                body = "公司尚未实施本次股份回购"
+            else:
+                hit = re.search(
+                    r"(?:累计|合计|共计|实际)(?:已|通过集中竞价交易方式)?回购(?:公司|本公司)?(?:股份|股票|股数|股份数量|数量)?(?:为|达|合计|共计)?("
+                    + NUM
+                    + r")(万股|股)",
+                    line,
+                )
+                if not hit:
+                    continue
+                body = f"累计回购 {hit[1]} {hit[2]}"
+            if settled and not re.search("已完成|已实施完毕|回购方案实施完毕|回购期限届满", line):
+                continue
+            date = tuple(map(int, re.findall(r"\d+", m[1])))
+            candidates.append((date, p, "截至" + m[1] + "，" + body + "。"))
+    if candidates:
+        _, p, body = max(candidates)
+        return p, body
 
 
 def structured(pages, kind):
@@ -348,7 +627,6 @@ def structured(pages, kind):
         "债券兑付与付息": r"本期债券票面利率|本期债券付息金额|本次兑付本息金额|本次付息金额|票面利率",
         "现金管理": r"投资金额|认购金额|委托理财金额|本次购买金额",
         "股权激励": r"限制行权期(?:间)?|限制行权起止时间|授予价格|股票期权授予数量",
-        "股份回购": r"回购股份数量|累计回购股份|回购价格上限|回购资金总额|拟回购金额",
     }.get(kind)
     if fields:
         for n, ls in enumerate(pages[:4], 1):
@@ -396,9 +674,26 @@ def match(pages, code, title, kind, posted, url):
         info = dividend_info(pages[:4], code, posted, title, url)
         if info:
             return info
-    hit = fin_data(ls, kind) if kind in FIN and not code.endswith(".HK") else None
+    correction = kind == "业绩快报" and bool(re.search(r"修正公告|更正公告", title))
+    hit = fin_data(ls, kind, correction) if kind in FIN and not code.endswith(".HK") else None
+    if not hit and correction:
+        return
     if not hit and kind in FIN and code.endswith(".HK"):
         hit = hk_data(ls)
+    if (
+        not hit
+        and kind == "上市公司人事"
+        and not re.search("辞职|辞去|提名(?:非?独立)?董事|离任|拟聘", title)
+    ):
+        hit = appointments(ls)
+    if not hit and kind == "业绩预告":
+        hit = outlook(ls)
+    if not hit and kind == "股份质押":
+        hit = pledge(ls, title)
+    if not hit and kind == "分红方案":
+        hit = distribution(ls, title)
+    if not hit and kind == "股份回购":
+        hit = repurchase(ls, title)
     if not hit:
         hit = structured(ls, kind)
     if not hit:

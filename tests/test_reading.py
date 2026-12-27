@@ -1,5 +1,6 @@
 import unittest
-from collector.reading import match, fin_data, hk_data, quote
+
+from collector.reading import fin_data, hk_data, lines, match, quote
 from collector.scan import trusted, validate
 
 
@@ -64,3 +65,98 @@ class Reading(unittest.TestCase):
         items = ["財務摘要", "2026年 2025年", "人民幣百萬元人民幣百萬元", "收入 2,917.7 3,112.7 -6.3%"]
         self.assertEqual(hk_data([items]), (1, "财务报表首列，收入 2,917.7 人民幣百萬元。"))
         self.assertIsNone(hk_data([items[-1:]]))
+
+
+class BodyRules(unittest.TestCase):
+    def test_current_and_corrected_financial_column(self):
+        rows = [
+            "主要会计数据",
+            "单位：元",
+            "本期 修正前 修正后",
+            "营业收入 16,819.33 17,500.01 18,695.89",
+            "归属于上市公司股东的净利润 1,885.68 -1,123.60 3,200.00",
+        ]
+        hit = fin_data([rows], "业绩快报", corrected=True)
+        self.assertIn("修正后", hit[1])
+        self.assertIn("17,500.01 元", hit[1])
+        self.assertIn("-1,123.60 元", hit[1])
+        self.assertNotIn("16,819", hit[1])
+        self.assertIsNone(fin_data([rows[:2] + rows[3:]], "业绩快报", corrected=True))
+        self.assertIsNone(fin_data([["主要会计数据", "单位：美元", *rows[2:]]], "业绩快报", corrected=True))
+
+    def test_distribution_excludes_last_cycle(self):
+        from collector.reading import distribution
+
+        text = (
+            "上年每10股派发现金红利3.1元。公司拟向全体股东每10股派发现金红利1.80元（含税），每10股转增2股。"
+        )
+        title = "年度利润分配预案"
+        n, body = distribution([["目录"], lines(text)], title)
+        self.assertEqual(n, 2)
+        self.assertIn("每10股派发现金红利1.80元（含税）", body)
+        self.assertIn("转增2股", body)
+        self.assertNotIn("3.1", body)
+        self.assertIsNone(distribution([[text]], "关于调整分配方案的公告"))
+        self.assertIsNone(distribution([["上年每股派0.7元。"]], title))
+
+    def test_conservative_actual_repurchase(self):
+        from collector.reading import repurchase
+
+        title = "关于回购股份的进展公告"
+        text = "累计已回购股数69,595股累计已回购股数占总股本比例0.0529%累计已回购金额9,998,372.19元"
+        self.assertIn("9,998,372.19元", repurchase([[text]], title)[1])
+        self.assertIsNone(repurchase([[text]], "关于股权激励限制性股票回购注销公告"))
+        self.assertIsNone(repurchase([["截至2026年5月20日，公司计划累计回购358,000股。"]], title))
+        current = "截至2026年5月31日，公司累计已回购股份1,990,000股。"
+        self.assertIn("1,990,000 股", repurchase([[current]], title)[1])
+        self.assertIsNone(repurchase([[current]], "关于股份回购实施完毕公告"))
+
+    def test_pledge_does_not_copy_cumulative_or_wrong_units(self):
+        from collector.reading import pledge
+
+        line = "合计 3,570,000 9.90% 0.65%"
+        title = "股东股份质押"
+        self.assertIn("3,570,000 股", pledge([["本次质押 数量(股)", line]], title)[1])
+        for header in ["本次质押 数量(万股)", "本次质押后累计质押股份", "本次解除质押股数"]:
+            self.assertIsNone(pledge([[header, line]], title))
+        self.assertIsNone(pledge([["本次质押", line]], "股份质押及解除"))
+
+    def test_forecast_direction_and_units(self):
+        from collector.reading import outlook
+
+        header = ["项目 本报告期 上年同期", "归属于上市公司股东的净利润"]
+        fields = outlook([[*header, *lines("亏损：1,200万元至1,000万元")]])
+        self.assertEqual(fields[1], "预计归母净亏损 1,000 万元 至 1,200 万元。")
+        for unit in [
+            "1,000至1,200",
+            "盈利1,000万元至1,200元",
+            "盈利-1000万元至-800万元",
+            "同比上升50%至55%",
+        ]:
+            self.assertIsNone(outlook([[*header, unit]]), unit)
+
+    def test_no_conflation_of_nominations_and_appointments(self):
+        from collector.reading import appointments
+
+        action = "同意聘任李明先生为公司总经理"
+        self.assertIn("总经理", appointments([[action + "。"]])[1])
+        for text in [
+            "不" + action + "。",
+            "拟" + action + "。",
+            "关于" + action + "的议案",
+            "曾任董事。" + action + "。",
+        ]:
+            self.assertIsNone(appointments([[text]]))
+
+    def test_agency_decision_stage(self):
+        from collector.topics import classify
+
+        for doc, stage in [
+            ("立案告知书", "监管立案"),
+            ("行政处罚事先告知书", "行政处罚告知"),
+            ("行政处罚决定书", "行政处罚决定"),
+            ("警示函", "监管措施"),
+        ]:
+            self.assertEqual(classify("关于收到《" + doc + "》的公告"), stage)
+            for prefix in ("最近五年", "终止", "近三年", "不存在", "核查意见"):
+                self.assertNotEqual(classify(prefix + "收到《" + doc + "》的公告"), stage)

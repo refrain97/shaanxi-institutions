@@ -8,9 +8,19 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from urllib.parse import urlencode, urljoin, urlsplit
 
-from . import associated, investments, local_funds, portfolio, procurement, university
+from . import (
+    associated,
+    capital,
+    dockets,
+    investments,
+    listing_flow,
+    local_funds,
+    oversight,
+    portfolio,
+    procurement,
+    university,
+)
 from .base import (
-    CN,
     CNINFO,
     ROOT,
     START,
@@ -29,13 +39,13 @@ from .base import (
     write,
 )
 from .funds import FUND
-from .recovery import retry, BUGS
+from .recovery import BUGS, retry
+from .ventures import FIN, financing
 
 SEEDS = read(ROOT / "collector/baseline.json")
 SSE = "https://www.sse.com.cn/listing/renewal/ipo/"
 SZSE = "https://www.szse.cn/listing/projectdynamic/ipo/"
 AMR = "https://snamr.shaanxi.gov.cn/sy/ztzl/cjscgpjz/jyzjz/ajgs/jyzjzjyajgs/"
-FIN = "https://www.xiancjf.com/"
 XF = "https://www.xfimc.com/news?menuId=505d16971dd84b2cb515519f51595514&tab=2"
 RES = "https://www.sxggzyjy.cn/"
 NEWS = {
@@ -214,39 +224,6 @@ def cases():
         {},
         f"回溯 2026 年以来 {n + 1} 页，共检查 {count} 条简易案件公示。仅取标题明确含陕西地名的项目，审批结果另查。",
     )
-
-
-def financing():
-    j = get_json(
-        FIN + "dev-api/api/exam/v1/homepageNews/list",
-        params=dict(pageNum=1, pageSize=20, statu=1, newsType="1"),
-    )
-    check(j["code"] == 200 and j["data"]["list"], "西财金服目录异常")
-    events = []
-    for r in j["data"]["list"]:
-        if not r.get("publishDate"):
-            continue
-        d = datetime.fromisoformat(r["publishDate"]).astimezone(CN).date().isoformat()
-        t = clean(r["title"])
-        if not (START <= d <= TODAY and re.search(r"完成.{0,24}融资|获投|完成.{0,12}转股", t)):
-            continue
-        raw = get_json(FIN + "dev-api/api/exam/v1/news/" + str(r["id"]))["data"]
-        check(str(raw["id"]) == str(r["id"]) and clean(raw["title"]) == t, "西财金服详情不一致")
-        if not LOCAL.search(clean(raw["content"])):
-            continue
-        events.append(
-            release(
-                "xfin",
-                d,
-                t,
-                "股权融资",
-                "西财金服",
-                FIN + "#/newsDetail?id=" + str(r["id"]),
-                level="公开报道",
-                dateType="发布日",
-            )
-        )
-    return events, {}, "西安市科技金融公共服务平台最近 20 条，核对标题、详情 ID 和陕西地名。"
 
 
 def state_rows(name, url, idx):
@@ -460,6 +437,11 @@ def public_sections():
         ("西财金服", FIN, financing),
         ("陕西公共资源交易平台", RES, tender),
         ("全国交易平台 · 陕西", procurement.SOURCE, procurement.national),
+        ("法院公示 · 陕西投资人招募", dockets.INDEX, dockets.collect),
+        ("陕西证监局 · 机构监管", oversight.INDEX, oversight.collect),
+        (listing_flow.SOURCE, listing_flow.PUBLIC, listing_flow.collect),
+        (capital.CAPITAL, capital.PROJECTS, capital.projects),
+        (capital.GROUP, capital.ARCHIVE + "gongzuodongtai", capital.group),
         ("中科创星 · 机构资讯", investments.STARS, investments.stars),
         ("省政府投资引导基金", investments.GUIDE, investments.guide),
         ("陕西科控 · 投资动态", investments.KE, investments.tech),
@@ -484,21 +466,15 @@ def run():
         jobs = [pool.submit(retry, f, record=rechecks[k], delay=9) for k, u, f in tasks]
         for job, (k, u, fn) in zip(jobs, tasks):
             try:
-                items, other, note = job.result()
+                items, other, note, *extra = job.result()
+                detail = extra[0] if extra else {}
                 for x, m in other.items():
                     orgs.setdefault(x, m)
                 for e in items:
                     if e["org"] == "amr":
                         e["tags"] = ["deal"]
-                    if e["org"] == "xfin" or e["kind"] == "企业融资":
+                    if e["kind"] == "企业融资":
                         e["tags"] = ["ipo"]
-                    if e["org"] == "xfin" and "秦氢元" in e["title"] and e["date"] == "2026-10-10":
-                        e.update(
-                            kind="被投企业融资",
-                            tags=["ipo", "pe"],
-                            story="秦氢元 · 企业融资与投后进展",
-                            body="西安市人才发展基金的被投企业秦氢元完成数千万元新一轮融资。此次为上海宝合实业股份独家投资。",
-                        )
                     if e["org"] == "tender":
                         e["tags"] = ["tender"]
                     if e["kind"] == "资产交易":
@@ -506,7 +482,12 @@ def run():
                     if k in NEWS:
                         e.setdefault("tags", []).append("state")
                 events += items
-                reports.append(status(k, u, 1, 1, note, count=len(items)))
+                for key in ("retried", "recovered"):
+                    if detail.get(key):
+                        rechecks[k][key] = rechecks[k].get(key, 0) + detail[key]
+                reports.append(
+                    status(k, u, detail.get("done", 1), detail.get("total", 1), note, count=len(items))
+                )
             except BUGS:
                 raise
             except Exception as e:

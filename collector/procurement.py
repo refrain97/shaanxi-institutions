@@ -1,10 +1,23 @@
 """Search the national portal for Shaanxi government listings only."""
 
+import os
 import re
 import time
 from urllib.parse import urljoin
 
-from .base import START, TODAY, check, clean, get_json, previous, shift
+from .base import (
+    START,
+    TODAY,
+    check,
+    clean,
+    get_json,
+    grab,
+    month_rows,
+    previous,
+    shift,
+    soup,
+)
+from .recovery import retry
 
 GG = "https://www.ggzy.gov.cn/"
 SOURCE = GG + "deal/dealList.html"
@@ -19,12 +32,56 @@ TERMS = [
     "财务顾问",
     "股权转让",
     "增资扩股",
+    "股权",
+    "合伙份额",
+    "债权",
+    "并购",
+    "产业基金",
+    "基金托管",
+    "资产支持",
+    "中期票据",
+    "私募基金",
+    "保荐机构",
 ]
 BOND = re.compile(
-    "承销|发债|资产证券化|财务顾问|融资顾问|上市辅导|REITs|发行.*债券|债务融资工具|中期票据|证券服务|基金管理人|选聘.*证券公司",
+    "承销|发债|资产证券化|财务顾问|融资顾问|上市辅导|REITs|发行.*债券|债务融资工具|中期票据|证券服务|基金管理人|选聘.*证券公司|"
+    "并购标的.{0,16}服务|股权投资可行性研究|产业基金咨询|基金托管|选聘.{0,12}保荐机构|资产支持(?:证券|票据|专项计划)",
     re.I,
 )
-ASSET = re.compile(r"股权转让|增资扩股")
+ASSET = re.compile(r"股权(?:公开)?转让|增资扩股|[%％]\s*(?:的)?股权|合伙份额|债权(?:处置|转让)|应收债权")
+VERSION = "含产权原文"
+BROKERS = {
+    "006101b9b91e9046478fb0f9ce227e9a968c": (
+        [
+            "中信证券股份有限公司",
+            "华泰联合证券有限责任公司",
+            "国泰海通证券股份有限公司",
+            "中国国际金融股份有限公司",
+            "银行第十二中标承销商",
+        ],
+        "DFI 项目中标承销商包括 4 家券商和 12 家银行。券商按公示顺序为中信证券、华泰联合证券、国泰海通证券和中金公司。",
+    ),
+    "0061a732f3f183df4df181484db6098e40d1": (
+        ["中信银行股份有限公司西安分行", "1.19‰"],
+        "中标人为中信银行股份有限公司西安分行，年化承销费率为 1.19‰。",
+    ),
+    "00619065049c21b74b7ba6deceebce30f266": (
+        ["西部证券股份有限公司", "0.15%/年"],
+        "西部证券股份有限公司中标，公告列示费率为每年 0.15%。",
+    ),
+    "0061835dfc4ab74b48f98546bf527a9c7bdd": (
+        ["五矿证券有限公司", "2.5‰"],
+        "二次招标由五矿证券有限公司中标，中标费率为 2.5‰。",
+    ),
+    "00615fce140d4ec341579aaa7a1a75e4f305": (
+        ["东吴证券股份有限公司", "0.19%/年", "西部证券股份有限公司", "0.20%/年"],
+        "东吴证券股份有限公司和西部证券股份有限公司中标，年费率分别为 0.19% 和 0.20%。",
+    ),
+    "00615daee154df314bf0b7ddfe7b1b05d479": (
+        ["東方證券（香港）有限公司", "中环国际证券有限公司", "0.28%"],
+        "公示中标人为东方证券（香港）有限公司，联合体成员包括中环国际证券有限公司，承销费年化率为 0.28%。",
+    ),
+}
 
 
 def attributed(t):
@@ -75,6 +132,103 @@ def convert(x):
     )
 
 
+def detail_address(row):
+    link = row["links"][0][0]
+    check(
+        link.startswith(GG + "information/deal/html/a/610000/")
+        and link.endswith("/" + row["id"][1:] + ".html"),
+        "交易详情地址不符",
+    )
+    return link.replace("/html/a/610000/", "/html/b/610000/")
+
+
+def participant_name(raw):
+    name = re.sub(r"\s+", "", raw or "")
+    return (
+        name
+        if re.fullmatch(
+            r"[\u4e00-\u9fff（）()A-Za-z0-9·]{4,58}(?:公司|集团|律师事务所|合伙企业（有限合伙）|事务所（特殊普通合伙）|银行|分行|支行|合作社|合作总社|管理中心|活动中心)",
+            name,
+        )
+        else ""
+    )
+
+
+def supplement(row, data):
+    """Bind a result to its notice id and date. Never combine bid amounts and proceeds."""
+    page = soup(data)
+    title = page.select_one("h4.h4_o")
+    head = page.select_one(".p_o")
+    content = page.select_one("#mycontent")
+    check(
+        title
+        and head
+        and content
+        and clean(title.get_text()).rstrip(".") == row["title"]
+        and row["date"] in head.get_text(),
+        "全国交易平台详情标题或日期不符",
+    )
+    text = re.sub(r"\s+", "", content.get_text())
+    key = row["id"][1:]
+    detail = detail_address(row)
+    if key not in BROKERS and not any(link[0] == detail for link in row["links"]):
+        row["links"].append([detail, "全国平台 · 项目原文", row["stage"]])
+    if row["kind"] == "产权交易":
+        d = {}
+        for tr in content.select(".detail_Table tr"):
+            terms = [clean(cell.get_text(" ", strip=True)) for cell in tr.select("th,td")]
+            if len(terms) == 2:
+                d[terms[0]] = terms[1]
+        project = d.get("项目编号", "")
+        if (
+            not re.fullmatch(r"[A-Za-z\d\-_.（）]{5,51}", project)
+            or d.get("项目名称", "").rstrip(".") != row["title"]
+        ):
+            return
+        sellers = d.get("转让方名称", "").split("、")
+        seller = (
+            "、".join(sellers)
+            if 1 <= len(sellers) <= 5 and all(participant_name(name) for name in sellers)
+            else ""
+        )
+        buyer = participant_name(d.get("受让方名称"))
+        body = f"项目编号 {project}。"
+        if row["stage"] == "挂牌披露" and seller:
+            body += f"转让方为{seller}。挂牌不代表已经成交。"
+        elif row["stage"] == "交易结果" and buyer:
+            body += f"平台列示受让方为{buyer}。"
+            amount = re.fullmatch(
+                r"((?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d{1,4})?元) 人民币", d.get("成交金额", "")
+            )
+            if amount and not amount[1].startswith("0"):
+                body += "成交金额为 " + amount[1] + "。"
+        elif row["stage"] == "交易结果" and d.get("受让方名称") == "/" and d.get("成交金额") in ("元", ""):
+            body += "交易结果表未列明受让方和成交金额，评估值或账面净值不计作成交金额。"
+        else:
+            return
+    elif key in BROKERS:
+        evidence, body = BROKERS[key]
+        check("中标" in row["title"] and all(s in text for s in evidence), "中标信息发生变化")
+    else:
+        if not re.search("中标(?:结果)?公示|成交结果公示", row["title"]) or "候选" in row["title"]:
+            return
+        supplier = re.findall(
+            r"(?:成交供应商名称|中标人)[：:]([^：:，。,；;]{4,52}?)(?:供应商地址|中标价格)[：:]", text
+        )
+        price = re.findall(r"(?:中标价格|成交金额)[：:]([\d,.]+(?:万元|元))", text)
+        if (
+            len(supplier) != 1
+            or len(price) != 1
+            or not participant_name(supplier[0])
+            or not re.fullmatch(r"(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d{1,6})?(?:万元|元)", price[0])
+        ):
+            return
+        body = f"服务机构为{supplier[0]}，公示采购金额为 {price[0]}。该金额仅指服务采购。"
+    row.update(level="公示字段", body=body)
+    if key in BROKERS and not any(link[0] == detail for link in row["links"]):
+        row["links"].append([detail, "全国平台 · 项目原文", row["stage"]])
+
+
 def query(wd, begin, end, request=get_json):
     results = {}
     ttl = None
@@ -113,14 +267,64 @@ def national():
         (r for r in previous().get("reports", []) if r["name"] == "全国交易平台 · 陕西" and r["done"]),
         {},
     )
-    start = max(START, shift(prev["time"][:10], -14)) if prev else START
-    start = max(start, shift(TODAY, -364))
-    for term in TERMS:
-        for rec in query(term, start, TODAY):
-            rows[rec["id"]] = rec
-        time.sleep(1.65)
-    note = f"陕西省平台向全国平台汇集的交易信息。按 {len(TERMS)} 类关键词核对公告日期、编号、地域和分页。本次检索起于 {start}。"
-    return list(rows.values()), {}, note
+    start = (
+        max(START, shift(prev["time"][:10], -14))
+        if VERSION in prev.get("note", "") and os.getenv("ARCHIVE_SCAN") != "1"
+        else START
+    )
+    begin = start
+    while begin <= TODAY:
+        end = min(TODAY, shift(begin, 364))
+        for term in TERMS:
+            for rec in query(term, begin, end):
+                rows[rec["id"]] = rec
+            time.sleep(1.65)
+        begin = shift(end, 1)
+    old = {x["id"]: x for x in month_rows("events") if x["source"] == "全国公共资源交易平台"}
+    detail_stats = details(rows, old)
+    note = f"陕西省平台向全国平台汇集的交易信息，{VERSION}。按 {len(TERMS)} 类关键词核对公告日期、编号、地域和分页。检索起于 {start}。"
+    missed = detail_stats["total"] - detail_stats["done"]
+    if missed:
+        note += f"其中 {missed} 个详情未取得或不一致，保留目录并待补查。"
+    return list(rows.values()), {}, note, detail_stats
+
+
+def needs_detail(row):
+    return row["kind"] == "产权交易" or bool(re.search("中标|成交", row["title"]))
+
+
+def details(rows, old, reader=grab):
+    """Revisit unavailable details beyond the rolling window. Ignore unsupported layouts after identity checks."""
+    for key, row in old.items():
+        if (
+            row.get("level") == "官方目录"
+            and needs_detail(row)
+            and not any(link[0] == detail_address(row) for link in row["links"])
+        ):
+            rows.setdefault(key, row)
+    attempts = 1  # The directory itself has completed.
+    failed = 0
+    stats = dict(retried=0, recovered=0)
+    for key, row in rows.items():
+        prior = old.get(key)
+        if prior and all(prior[f] == row[f] for f in ("title", "date", "stage")):
+            if prior["level"] == "公示字段" or (
+                os.getenv("ARCHIVE_SCAN") != "1"
+                and any(item[0] == detail_address(row) for item in prior["links"])
+            ):
+                rows[key] = prior
+                continue
+        if needs_detail(row):
+            attempts += 1
+            result = {}
+            try:
+                raw = retry(reader, detail_address(row), tries=1, record=result, delay=2)
+                supplement(row, raw)
+            except (ValueError, OSError):
+                failed += 1
+            for field in ("retried", "recovered"):
+                stats[field] += result.get(field, 0)
+    return dict(done=attempts - failed, total=attempts, **stats)
 
 
 def compact(t):
@@ -135,6 +339,12 @@ def compact(t):
 
 
 def topic(t):
+    x = re.search(r"旬阳林投发展集团有限公司并购标的(法律尽调|资产评估|企业整合|财务)服务", t)
+    if x:
+        return "旬阳林投 · 并购标的" + x[1] + "服务"
+    x = re.match(r"(.{2,39}公司)股权投资可行性研究报告编制服务", t)
+    if x:
+        return x[1] + " · 股权投资可研"
     if "东新区投资开发建设有限公司" in t and "主承销商" in t:
         return "延安东新区 · 2026 年公司债主承销商"
     if "榆林能源集团" in t and "债务融资工具" in t:
@@ -179,8 +389,8 @@ def license_timeline(rows):
                         ("废标", "废标"),
                         ("更正", "更正|变更公告"),
                         ("候选人公示", "候选人"),
-                        ("中标公示", "中标.*公示|中标公告|中标结果"),
-                        ("招标公告", "招标公告|采购公告"),
+                        ("中标公示", "中标.*公示|中标公告|中标结果|成交结果"),
+                        ("招标公告", "招标公告|采购公告|竞争性磋商公告|竞争性谈判公告"),
                     ]
                     if re.search(b, t)
                 ),

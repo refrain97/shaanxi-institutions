@@ -2,7 +2,6 @@
 
 import re
 from collections import Counter
-from .recovery import failed_then_retry, priority, retry, summary, BUGS
 
 from .base import (
     AMAC,
@@ -23,6 +22,7 @@ from .base import (
     status,
     write,
 )
+from .recovery import BUGS, failed_then_retry, priority, retry, summary
 
 MANAGER = AMAC + "res/pof/manager/"
 FUND = AMAC + "res/pof/fund/"
@@ -232,6 +232,7 @@ def filing(item, m, start):
         title=title,
         body=body,
         number=number,
+        custodian=custody,
         links=[[FUND + mid + ".html", "基金公示 · " + number]],
         source="中基协",
         level="公示字段",
@@ -240,7 +241,7 @@ def filing(item, m, start):
 
 
 def filings(m):
-    start = cutoff(m["code"], 14)
+    start = min(cutoff(m["code"], 14), TODAY[:4] + "-01-01")
     items = paged("fund", {"keywordCode": m["code"], "putOnRecordDate": {"from": start, "to": TODAY}})
     return [filing(x, m, start) for x in items]
 
@@ -295,7 +296,7 @@ def run():
     write(WORK / "directory.json", people)
     for task in (filings, change):
 
-        def lookup(m):
+        def lookup(m, task=task):
             result = task(m)
             if task == change:
                 return safe_application(previous.get(m["code"], {}).get("application"), result)
