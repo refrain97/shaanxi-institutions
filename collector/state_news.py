@@ -94,7 +94,7 @@ def next_page(name, first, current, doc, n):
     return None
 
 
-def archive(name, origin, parser, *, begin=None, fetch=grab):
+def archive(name, origin, parser, *, begin=None, fetch=grab, checked=None):
     """Incremental reads reach the last good date. Full reviews go back to 2026."""
     cutoff = begin or target_day(name)
     result = {}
@@ -103,12 +103,17 @@ def archive(name, origin, parser, *, begin=None, fetch=grab):
         first = current = urljoin(origin, path)
         old = set()
         for n in range(1, 91):
-            doc = soup(fetch(current, tries=1, timeout=(7, 16)))
-            links = {
-                href: (title, date)
-                for title, date, href in parser(name, current, doc)
-                if date and date <= TODAY
-            }
+            key = (name, cutoff, first, current)
+            cached = checked.get(key) if checked is not None else None
+            if cached is None:
+                doc = soup(fetch(current, tries=1, timeout=(7, 16)))
+                links = {
+                    href: (title, date)
+                    for title, date, href in parser(name, current, doc)
+                    if date and date <= TODAY
+                }
+            else:
+                links, nxt = cached
             check(links, "未识别带日期的新闻目录")
             fresh = {k: v for k, v in links.items() if k not in old}
             check(fresh, "国企目录未前进")
@@ -121,12 +126,19 @@ def archive(name, origin, parser, *, begin=None, fetch=grab):
             old.update(links)
             pages += 1
             # Ignore an old pinned article. At least half a page must predate the cutoff.
-            if days[(len(days) - 1) // 2] < cutoff:
-                break
-            nxt = next_page(name, first, current, doc, n + 1)
+            if cached is None:
+                nxt = (
+                    None
+                    if days[(len(days) - 1) // 2] < cutoff
+                    else next_page(name, first, current, doc, n + 1)
+                )
+                if checked is not None:
+                    checked[key] = (links, nxt)
             if not nxt:
                 break
             current = nxt
         else:
             raise ValueError("国企栏目需分批复核")
+    if checked is not None:
+        checked.clear()
     return result, pages

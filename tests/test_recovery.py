@@ -2,12 +2,36 @@ import unittest
 from collections import Counter
 from unittest.mock import Mock, patch
 
-from collector import recovery, runtime, build, base
+from collector import base, build, recovery, runtime
 from collector.base import START
 from collector.funds import safe_application
 
 
 class Recovery(unittest.TestCase):
+    def test_same_public_url_fallback_strips_status_and_respects_denial(self):
+        url = "https://www.shccig.com/index/Lists/index.html?id=14"
+        http = Mock()
+        http.request.side_effect = base.requests.ConnectionError()
+        with (
+            patch.object(base.thread, "http", http, create=True),
+            patch.object(base.subprocess, "run") as other,
+            patch.object(base.time, "sleep"),
+        ):
+            other.return_value = Mock(returncode=0, stdout=b"public HTML200")
+            self.assertEqual(base.grab(url, tries=1), b"public HTML")
+            self.assertEqual(other.call_args.args[0][-1], url)
+            self.assertNotIn("--insecure", other.call_args.args[0])
+            for code in [b"403", b"405", b"429", b"401"]:
+                other.reset_mock()
+                other.return_value = Mock(returncode=22, stdout=code)
+                with self.assertRaisesRegex(ValueError, "限制访问"):
+                    recovery.retry(lambda: base.grab(url, tries=1), delay=0)
+                self.assertEqual(other.call_count, 1)
+            for data in (b"redirect302", b"error500", b"200", b"oversized200"):
+                other.return_value = Mock(returncode=0, stdout=data)
+                with self.assertRaises(base.requests.ConnectionError):
+                    base.grab(url, tries=1, limit=5)
+
     def test_independent_managers(self):
         seen = Counter()
 

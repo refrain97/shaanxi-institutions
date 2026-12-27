@@ -112,7 +112,7 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
             with thread.http.request(
                 method, url, headers=headers, timeout=timeout, stream=True, **kw
             ) as res:
-                if res.status_code in (429, 403, 405):
+                if res.status_code in (401, 403, 405, 429):
                     raise ValueError("来源限制访问 HTTP " + str(res.status_code))
                 res.raise_for_status()
                 check(res.url.startswith("https://"), "拒绝降级连接")
@@ -132,6 +132,7 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
                 and u.hostname
                 in {
                     "www.casstar.com.cn",
+                    "www.shccig.com",
                     "www.csrc.gov.cn",
                     "sxgz.shaanxi.gov.cn",
                     "gzw.xa.gov.cn",
@@ -154,14 +155,19 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
                         "17",
                         "--header",
                         "Accept-Encoding: identity",
+                        "--write-out",
+                        "%{http_code}",
                         "--",
                         url,
                     ],
                     timeout=20,
                     capture_output=True,
                 )
-                if out.returncode == 0 and 0 < len(out.stdout) <= limit:
-                    return out.stdout
+                code = out.stdout[-3:]
+                if code in (b"401", b"403", b"405", b"429"):
+                    raise ValueError("来源限制访问 HTTP " + code.decode("ascii")) from e
+                if out.returncode == 0 and code == b"200" and 0 < len(out.stdout) - 3 <= limit:
+                    return out.stdout[:-3]
             if attempt + 1 == tries or (e.response is not None and e.response.status_code < 500):
                 raise
             time.sleep(1.5 * (attempt + 1))

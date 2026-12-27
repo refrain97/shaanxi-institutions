@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from collector import regional
+from collector import recovery, regional
 from collector import state_news as news
 from collector.base import START, month_rows, previous, soup
 from collector.portfolio import REGISTERS
@@ -21,6 +21,63 @@ def more(n):
 
 
 class StateSources(unittest.TestCase):
+    def test_retry_uses_validated_pages_in_memory_only_for_this_run(self):
+        urls = []
+        saved = {}
+
+        def fetch(url, **_):
+            urls.append(url)
+            if url == ORIGIN:
+                return markup("2026-05-25", 1, more(2))
+            if len(urls) == 2:
+                raise ConnectionError("interrupted")
+            return markup("2026-02-05", 2)
+
+        def attempt():
+            return news.archive(
+                "长安汇通", ORIGIN, regional.state_rows, begin=START, fetch=fetch, checked=saved
+            )
+
+        status = {}
+        rows, n = recovery.retry(attempt, delay=0, record=status)
+        self.assertEqual((len(rows), n), (2, 2))
+        self.assertEqual(status, {"retried": 1, "recovered": 1})
+        self.assertEqual(urls, [ORIGIN, ORIGIN + "?page=2", ORIGIN + "?page=2"])
+        self.assertFalse(saved)
+        attempt()
+        self.assertEqual(urls[-2:], [ORIGIN, ORIGIN + "?page=2"])
+
+    def test_page_with_invalid_navigation_is_not_cached(self):
+        saved = {}
+        with self.assertRaises(ValueError):
+            news.archive(
+                "长安汇通",
+                ORIGIN,
+                regional.state_rows,
+                begin=START,
+                fetch=lambda *a, **kw: markup("2026-09-08", 1, more(3).replace(">3<", ">2<")),
+                checked=saved,
+            )
+        self.assertFalse(saved)
+
+    def test_coal_group_both_columns_and_no_foreign_links(self):
+        host = "https://www.shccig.com"
+        urls = []
+
+        def fetch(url, **_):
+            urls.append(url)
+            return f"""<div class="xinwen-list2"><ul>
+                <li><a href="/Article/view?id={len(urls)}">子企业项目正式投产</a>2026-02-26</li>
+                <li><a href="https://example.org/Article/view?id=30">某企业签约</a>2026-02-25</li>
+                </ul></div>"""
+
+        rows, n = news.archive("陕煤集团", host, regional.state_rows, begin=START, fetch=fetch)
+        self.assertEqual((len(rows), n), (2, 2))
+        self.assertTrue(all(h.startswith(host + "/Article/") for h in rows))
+        self.assertEqual(
+            urls, [host + "/index/Lists/index.html?id=14", host + "/index/Lists/index.html?id=15"]
+        )
+
     def test_title_alone_cannot_turn_a_product_launch_into_an_ipo(self):
         for title in (
             "秦岭号华风专列西安首发",

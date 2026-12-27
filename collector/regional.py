@@ -6,6 +6,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import partial
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from . import (
@@ -269,7 +270,9 @@ def state_rows(name, url, idx):
         return
     if name == "陕煤集团":
         for tag in idx.select('.xinwen-list2 li a[href*="/Article/"]'):
-            yield clean(tag.get_text()), parse_day(tag.parent.get_text()), urljoin(url, tag["href"])
+            href = urljoin(url, tag["href"])
+            if urlsplit(href).netloc == urlsplit(url).netloc and href.startswith("https://"):
+                yield clean(tag.get_text()), parse_day(tag.parent.get_text()), href
         return
     for a in idx.select("a[href]"):
         href = urljoin(url, a["href"])
@@ -343,9 +346,9 @@ def state_kind(title):
     return None
 
 
-def state(name, url):
+def state(name, url, *, checked=None):
     if name in state_news.PAGES:
-        rows, pages = state_news.archive(name, url, state_rows)
+        rows, pages = state_news.archive(name, url, state_rows, checked=checked)
         intro = f"核对 {len(state_news.PAGES[name])} 栏、{pages} 页，共 {len(rows)} 条可定位日期的原文"
     else:
         rows = single_index(name, url)
@@ -483,7 +486,8 @@ def public_sections():
         ("中基协 · 陕西关联备案", FUND + "index.html", local_funds.regional),
     ]
     for k, (name, u) in NEWS.items():
-        tasks.append((k, u, lambda k=k, u=u: state(k, u)))
+        # A job and its one retry share only parsed, validated directory entries.
+        tasks.append((k, u, partial(state, k, u, checked={})))
     return tasks
 
 
