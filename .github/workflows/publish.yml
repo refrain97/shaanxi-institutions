@@ -12,6 +12,11 @@ on:
         type: boolean
         required: false
         default: false
+      draft:
+        description: 仅复核历史公告正文，输出待核提取结果，不发布
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -37,8 +42,19 @@ jobs:
           python -m pip install -q -r requirements.txt
           cp -R previous/data site/
           python -m unittest discover -s tests
+      - name: 历史正文复核
+        if: inputs.draft
+        run: python -u -m collector.scan
+      - uses: actions/upload-artifact@v4
+        if: inputs.draft
+        with:
+          name: public-readings
+          path: .work/review/public-readings.json
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
       - name: 增量刷新与失败补查
-        if: inputs.refresh || inputs.archive
+        if: ${{ !inputs.draft && (inputs.refresh || inputs.archive) }}
         env:
           ARCHIVE_SCAN: ${{ inputs.archive && '1' || '0' }}
           PYTHONUNBUFFERED: '1'
@@ -46,17 +62,19 @@ jobs:
       - run: |
           python -m collector.verify
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.draft }}
         with:
           name: public-files
           path: site
           retention-days: 1
       - uses: actions/upload-pages-artifact@v3
+        if: ${{ !inputs.draft }}
         with:
           path: site
           retention-days: 1
   publish:
     needs: prepare
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.draft
     permissions:
       contents: write
       pages: write
