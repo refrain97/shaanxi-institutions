@@ -9,6 +9,7 @@ from . import (
     briefs,
     custody,
     dockets,
+    issuer_bids,
     listing_flow,
     mandates,
     oversight,
@@ -257,6 +258,14 @@ def verify():
     if idx.get("version", 1) >= 17:
         files.add("bids.json")
         verify_bid_index(read(DATA / "bids.json"), events)
+    if idx.get("version", 1) >= 18 and idx.get("briefRevision") == briefs.revision():
+        by_id = {e["id"]: e for e in events}
+        for row in issuer_bids.reviewed():
+            check(
+                all(by_id.get(row["id"], {}).get(k) == v for k, v in row.items() if k != "links")
+                and all(link in by_id[row["id"]]["links"] for link in row["links"]),
+                "招标核读与来源不符 " + row["id"],
+            )
     if idx.get("version", 1) >= 5:
         files.add("custody.json")
         custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)

@@ -15,7 +15,7 @@ EDITS = read(ROOT / "collector/brief_notes.json", {})
 def revision():
     # The workflow first tests the last published snapshot. A change to the
     # editorial notes must allow that snapshot as input, then regenerate it.
-    files = ("briefs.py", "brief_notes.json", "custody.py", "mandates.py")
+    files = ("briefs.py", "brief_notes.json", "custody.py", "mandates.py", "tender_reports.json", "issuer_bids.py")
     return digest(*((ROOT / "collector" / name).read_text("utf-8") for name in files))
 
 
@@ -137,6 +137,8 @@ def bid(e):
         (
             label
             for pattern, label in (
+                ("TDFI", "TDFI 承销"),
+                ("合格承销商库", "债券承销商入库"),
                 ("DFI|统一注册发行", "DFI 承销"),
                 ("PPN|非公开定向", "PPN 承销"),
                 ("可续期公司债", "可续期公司债承销"),
@@ -149,11 +151,16 @@ def bid(e):
         ),
         e["service"],
     )
+    if e["service"] == "资产证券化":
+        if "ABN" in title:
+            subject = "ABN 主承销"
+        elif "类REITs" in title and "销售机构" in title:
+            subject = "类 REITs 计划管理与销售"
     if re.search("二次|第二次", title):
         subject += "（二次）"
     heading = f"{actor} · {subject}" if actor else title
     if e["level"] not in ("历史目录", "官方目录") and e.get("body"):
-        return heading, e["body"]
+        return heading, e["body"].split("\n", 1)[0]
     # Avoid invented amounts, providers or a claim that registration is open.
     scope = next(
         (

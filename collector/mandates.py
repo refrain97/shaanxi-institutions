@@ -25,7 +25,7 @@ DEBT = re.compile(
 )
 PICK = r"选(?:聘|取|择|定|用)|遴选|聘请|招募|招选|比选|征集|确定|采购|招标|入围|申请入库"
 STRUCTURED = re.compile(
-    r"资产证券化|资产支持(?:证券|票据|专项计划)|(?<![A-Z])(?:REITS?|ABS|ABN|CMBS)(?![A-Z])"
+    r"资产证券化|资产支持(?:证券|票据|专项计划)|房地产抵押贷款支持票据|(?<![A-Z])(?:REITS?|ABS|ABN|CMBS|CMBN)(?![A-Z])"
 )
 STATUS = (
     ("终止", "终止|取消招标|停止招标|撤销招标|取消采购"),
@@ -38,9 +38,28 @@ STATUS = (
 )
 
 
+def bank_only(text):
+    """An eligibility restriction is different from a bank winning an open mandate."""
+    t = re.sub(r"\s+", "", normalize("NFKC", text))
+    selected = re.search(r"本次招标(?:仅)?为(?:服务)?([IVX一二三四五六七八九十\d]+)标(?:项|段)[。；]", t)
+    if selected:
+        part = r"(?<![IVX一二三四五六七八九十\d])" + selected[1]
+        if re.search(part + r"标(?:项|段)为[^。；]{0,90}银行类金融机构[。；]", t):
+            return True
+    if re.search(r"(?:证券公司|券商)(?:类|标段|入围)|银行.{0,10}(?:证券公司|券商)", t):
+        return False
+    if re.search(
+        r"(?:本项目|本标段|本次招标|投标人|响应人|供应商)[^。；]{0,6}"
+        r"(?:仅限|只接受|须为|必须为)(?:境内|国内|国有|商业|政策性)*银行(?!或|及|和|、)",
+        t,
+    ):
+        return True
+    return bool(re.search(r"(?:承销商|承销服务)(?:选聘)?[-—(]银行类(?:金融机构)?(?:\)|标段|招标|采购|$)", t))
+
+
 def service(title):
     t = re.sub(r"\s+", "", normalize("NFKC", title)).upper()
-    if not t or AUXILIARY.search(t):
+    if not t or AUXILIARY.search(t) or bank_only(t):
         return ""
     role = re.search(
         r"承销|发行券商|受托管理人|计划管理人|管理人选聘|管理机构|财务顾问|融资顾问|主办券商|基金管理人|基金托管|承做机构|发行服务",

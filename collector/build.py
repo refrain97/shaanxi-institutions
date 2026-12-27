@@ -9,6 +9,7 @@ from . import (
     briefs,
     custody,
     dockets,
+    issuer_bids,
     listing_flow,
     members,
     oversight,
@@ -349,7 +350,7 @@ def build():
                 links=[[m["src"], "管理人公示 · 最近一次重大事项变更"]],
             )
         )
-    events = prepare(events, docs, orgs)
+    events = prepare(issuer_bids.merge(events), docs, orgs)
     excerpts = read(WORK / "excerpts.json", {})
     excerpts.update({x["id"]: x for x in old if x["level"] == "正文摘录" and x["id"] not in excerpts})
     cited = source_coverage(events, docs, excerpts)
@@ -417,7 +418,7 @@ def build():
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
     idx = dict(
-        version=17,
+        version=18,
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,

@@ -172,6 +172,9 @@ def supplement(row, data):
         "全国交易平台详情标题或日期不符",
     )
     text = re.sub(r"\s+", "", content.get_text())
+    if row["kind"] == "金融招采" and mandates.bank_only(text):
+        row["_bankOnly"] = True
+        return
     key = row["id"][1:]
     detail = detail_address(row)
     if (
@@ -386,7 +389,10 @@ def topic(t):
 def license_timeline(rows):
     out = []
     index = {}
+    excluded = {r["id"] for r in rows if r.get("_bankOnly")}
     for row in sorted(rows, key=lambda r: 0 if r["source"] == "全国公共资源交易平台" else 1):
+        if row.get("id") in excluded:
+            continue
         t = row["title"]
         if row["kind"] == "国企动态" and row["level"] == "历史目录" and "出版发行" in t:
             continue
@@ -417,7 +423,8 @@ def license_timeline(rows):
             group = topic(t) if row["date"].startswith("2026-") else ""
             if group:
                 row["story"] = group
-            row["stage"] = mandates.stage(t, row.get("stage") or "选聘信息")
+            if row.get("stage") != "结果待核":
+                row["stage"] = mandates.stage(t, row.get("stage") or "选聘信息")
         elif row["kind"] == "产权交易":
             base = re.sub("[（(]第.{1,3}次[)）]|[（(]延.{0,12}[)）]", "", t).rstrip(".。")
             if len(base) >= 12:
