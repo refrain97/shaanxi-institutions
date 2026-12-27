@@ -580,14 +580,21 @@ try {
   skim = localStorage.getItem(readKey) === 'titles';
 } catch {}
 const keepValue =
-  /((?:(?:不超过|不低于|约|上限|不超|至少|至多|拟发行|最多|预计|拟出资|累计)[ ]*)?[+-]?\d[\d,]*(?:\.\d+)?(?:[ ]*至[ ]*\d[\d,]*(?:\.\d+)?)?[ ]*(?:亿|万)?(?:美元|港元|欧元|日元|人民币|元(?:\/股)?|股(?!东|权|份公司)|%|％|‰|份(?!公)|只|亿元|万元)|尚未到账|待股东会审议|退回补正|已终止|已过截止日|未披露(?:是否)?到账|未确认到账)/g;
+  /((?:(?:不超过|不低于|约|上限|不超|至少|至多|拟发行|最多|预计|拟出资|累计)[ ]*)?[+-]?\d[\d,]*(?:\.\d+)?(?:[ ]*至[ ]*\d[\d,]*(?:\.\d+)?)?[ ]*(?:亿|万)?(?:美元|港元|欧元|日元|人民币|元(?:\/股)?|股(?!东|权|份公司)|%|％|‰|份(?!公)|只|家(?!庭|族)|亿元|万元)|尚未到账|待股东会审议|退回补正|已终止|已过截止日|未披露(?:是否)?到账|未确认到账)/g;
 function important(text, highlight = '') {
   let used = 0;
   const parts = highlight && text.includes(highlight) ? text.split(highlight) : [text];
   const amount = (s) =>
     String(s)
       .split(keepValue)
-      .map((x, i) => (i % 2 && used++ < 3 ? '<strong>' + esc(x) + '</strong>' : esc(x)))
+      .map((x, i, parts) => {
+        if (!(i % 2) || used++ >= 3) return esc(x);
+        const value = '<strong>' + esc(x) + '</strong>';
+        const mark = parts[i + 1]?.match(/^[，。、）！]/)?.[0];
+        if (!mark) return value;
+        parts[i + 1] = parts[i + 1].slice(1);
+        return '<span class="with-mark">' + value + mark + '</span>';
+      })
       .join('');
   return parts.map(amount).join('<strong>' + esc(highlight) + '</strong>');
 }
@@ -866,7 +873,11 @@ function bidStatus(e) {
   if (['终止', '暂停', '废标'].includes(e.bidNext?.[2])) return '后续' + e.bidNext[2];
   const closing = e.dates?.find(([, name]) => name.includes('投标截止'));
   if (!closing) return '招标公告';
-  return closing[0] < clock() ? '已过原截止日' : '公告截止 ' + cnDate(closing[0]);
+  const today = clock();
+  if (closing[0] < today) return '已过原截止日';
+  const obtain = e.dates.find(([, name]) => name.includes('获取文件截止'));
+  if (obtain && obtain[0] < today) return '原领标期已过';
+  return '公告截止 ' + cnDate(closing[0]);
 }
 function laterLink(e, detail = false) {
   const next = e.bidNext || e.storyNext;
@@ -880,7 +891,14 @@ function eventRow(e, inlineDate = false) {
     category = deskOf(e),
     isBid = !!e.service;
   const name = isBid ? bidStatus(e) : orgLabel(o);
-  const code = isBid ? (e.level.endsWith('目录') ? '目录信息' : '原文要点') : o.code || e.ticker || '';
+  const reprint = isBid && e.level === '公开报道';
+  const code = isBid
+    ? reprint
+      ? '公开转载'
+      : e.level.endsWith('目录')
+        ? '目录信息'
+        : '原文要点'
+    : o.code || e.ticker || '';
   const meta = isBid ? name + ' · ' + e.source : o.name + (code ? ' · ' + code : '');
   const title = headline(e);
   const date = inlineDate ? cnDate(e.date, e.date.slice(0, 4) !== info.today.slice(0, 4)) : '';
@@ -904,7 +922,7 @@ function eventRow(e, inlineDate = false) {
    </div>
    <div class="row-actions">
     <button class="entry-link" data-item="${esc(e.id)}" title="${esc(source)}" aria-label="${esc(foot + ' · ' + title)}">${foot}${icon('right')}</button>
-    ${external(evidenceURL(e), '<span title="' + esc(source) + '">原文</span>' + icon('up'), 'entry-source')}
+    ${external(evidenceURL(e), '<span title="' + esc(source) + '">' + (reprint ? '转载' : '原文') + '</span>' + icon('up'), 'entry-source')}
     ${star('e:' + e.id)}</div>
    <button class="peek" data-peek="${esc(e.id)}" aria-label="查看本条要点" aria-expanded="false">${icon('down')}</button>
   </article>`;
@@ -941,9 +959,10 @@ function readingNote(e) {
       : '';
   const page = evidencePage(e);
   const ref = page ? external(evidenceURL(e), '核对原文第 ' + page + ' 页' + icon('up'), 'smalllink') : '';
+  const extra = e.body?.startsWith(summary + '\n') ? e.body.slice(summary.length + 1) : e.body;
   const original =
-    e.body && e.body !== summary
-      ? `<div class="expanded-source"><h3>${e.level === '正文摘录' ? '公告摘录' : '披露细节'}</h3><p class="excerpt">${esc(e.body)}</p></div>`
+    extra && extra !== summary
+      ? `<div class="expanded-source"><h3>${e.level === '正文摘录' ? '公告摘录' : '披露细节'}</h3><p class="excerpt">${esc(extra)}</p></div>`
       : '';
   return `<div class="key-points tone-${cat}"><h3>业务要点<span>${desks[cat]}</span></h3>
     ${e.headline && e.headline !== e.title ? `<h4>${esc(e.headline)}</h4>` : ''}<p>${important(summary, custody(e))}${laterLink(e, true)}</p>${ref}${allProducts}</div>${original}`;
@@ -1760,11 +1779,11 @@ function calendarView(all, opts) {
       .map(
         ({ e, d, t }) => `<article class="calendar-row">
     <time datetime="${d}"><b>${d.slice(5)}</b><small>${d.slice(0, 4)} · ${weekday(d)}</small></time>
-    <div class="eventmain"><div class="meta"><button data-org="${esc(e.org)}">${esc(orgs[e.org].name)}</button>
+    <div class="eventmain"><div class="meta">${e.service ? esc(headline(e)) : `<button data-org="${esc(e.org)}">${esc(orgs[e.org].name)}</button>`}
     ${d >= info.today ? label(d === info.today ? '发布当日' : '后续安排', 'listed') : ''}</div>
     <button class="headline" data-item="${esc(e.id)}">${esc(t)}</button>
     <p class="quiet">${esc(e.title)}</p>
-    <div class="action"><span>披露于 ${e.date}</span>${external(evidenceURL(e), '原文' + icon('up'))}
+    <div class="action"><span>${e.dateType === '转载日' ? '转载于' : '披露于'} ${e.date}</span>${external(evidenceURL(e), (e.dateType === '转载日' ? '转载' : '原文') + icon('up'))}
     <button data-item="${esc(e.id)}" class="ml smalllink">查看详情${icon('right')}</button></div></div></article>`,
       )
       .join('');
@@ -2394,6 +2413,9 @@ function itemPage(e, events) {
   );
   let levels = {
     公告标题: '仅按披露原题筛选，尚未核读正文。',
+    公开报道: e.service
+      ? '本条按公开转载日期列示。部分链接可能要求验证，投标资格、时间与中标名单请以最新正式公告为准。'
+      : '',
     正文摘录: e.briefPage
       ? '业务要点结合公告整理。页码链接指向核对起始页，下方保留原始资料。'
       : '自动提取自公告正文或表格。请对照所附原文页码核实金额、单位和适用期间。',
@@ -2404,7 +2426,7 @@ function itemPage(e, events) {
   };
   return (
     modalTop('动态详情', star('e:' + e.id)) +
-    `<div class="details"><div class="meta"><button class="orgname" data-org="${esc(e.org)}">${esc(o.name)}</button><span class="code">${esc(o.code || '')}</span>${label(e.kind, e.tags.includes('deal') ? 'deal' : o.kind)}</div>
+    `<div class="details"><div class="meta">${e.service ? esc(e.source) : `<button class="orgname" data-org="${esc(e.org)}">${esc(o.name)}</button><span class="code">${esc(o.code || '')}</span>`}${label(e.service || e.kind, e.tags.includes('deal') ? 'deal' : o.kind)}</div>
  <h2 id="dialog-title">${esc(e.title)}</h2>
  <div class="row muted">${esc(e.dateType || '资料日期')} · ${e.date}　${esc(e.level)}</div>
  ${readingNote(e)}

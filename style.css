@@ -3717,6 +3717,14 @@ button.holding-line[aria-pressed='true'] {
   font-weight: 650;
   color: var(--tone);
 }
+.with-mark {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.with-mark strong {
+  display: inline;
+}
 .row-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24px;
