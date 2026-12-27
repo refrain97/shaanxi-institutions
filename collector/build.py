@@ -417,7 +417,7 @@ def build():
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
     idx = dict(
-        version=16,
+        version=17,
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,
@@ -438,6 +438,7 @@ def build():
         "custody.json": products,
         "orgs.json": orgs,
         "recent.json": recent,
+        "bids.json": [e for e in rows if "tender" in e["tags"]],
         "editions.json": read(DATA / "editions.json"),
     }
     for k in monthcounts:

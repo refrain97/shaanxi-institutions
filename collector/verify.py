@@ -236,6 +236,11 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
     )
 
 
+def verify_bid_index(records, events):
+    expected = sorted((e for e in events if "tender" in e["tags"]), key=urgency, reverse=True)
+    check(records == expected, "证券招标清单与月度公告不一致")
+
+
 def verify():
     site = ROOT / "site"
     check(
@@ -249,6 +254,9 @@ def verify():
     docs = list(month_rows("docs"))
     date = idx["today"]
     files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    if idx.get("version", 1) >= 17:
+        files.add("bids.json")
+        verify_bid_index(read(DATA / "bids.json"), events)
     if idx.get("version", 1) >= 5:
         files.add("custody.json")
         custody.validate(read(DATA / "custody.json"), events, orgs, idx["volumes"], date)

@@ -3,6 +3,7 @@
 import unittest
 
 from collector import mandates, procurement, regional
+from collector.verify import verify_bid_index
 
 
 def notice(key, day, title, stage=None):
@@ -20,6 +21,23 @@ def notice(key, day, title, stage=None):
 
 
 class SecuritiesMandates(unittest.TestCase):
+    def test_index_keeps_exact_disclosures_in_reverse_order(self):
+        first = dict(notice("a", "2026-06-01", "债券承销招标公告"), tags=["tender"])
+        second = dict(notice("b", "2026-06-02", "债券承销中标公告"), tags=["tender", "state"])
+        other = dict(notice("c", "2026-06-03", "上市公司中标工程"), tags=["listed"])
+        events = [first, other, second]
+        verify_bid_index([second, first], events)
+        verify_bid_index([], [other])
+        for invalid in (
+            [first],
+            [first, second],
+            [second, first, other],
+            [second, second, first],
+            [dict(second, title="另一项目"), first],
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                verify_bid_index(invalid, events)
+
     def test_role_required_regardless_of_the_purchaser(self):
         for title in [
             "某证券公司交易系统建设招标公告",
