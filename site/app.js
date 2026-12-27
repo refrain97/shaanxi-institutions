@@ -112,12 +112,14 @@ const compact = (s) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[\s·．、.，,()]/g, '');
-const has = (str, q) =>
-  !q ||
-  q
+const has = (str, q) => {
+  if (!q) return true;
+  const targetText = compact(str);
+  return q
     .trim()
     .split(/\s+/)
-    .every((piece) => compact(str).includes(compact(piece)));
+    .every((piece) => targetText.includes(compact(piece)));
+};
 const orgText = (o) => [o.name, o.alias, o.full, o.code, o.scope, o.mid].filter(Boolean).join(' ');
 const custody = (e) =>
   ['产品备案', '陕西关联备案'].includes(e.kind)
@@ -156,6 +158,7 @@ const searchable = (e) =>
     .filter(Boolean)
     .join(' ');
 const namedStory = (e) => (e.story && !/^[a-f0-9]{16}$/.test(e.story) ? e.story : '');
+const matchesEvent = (e, q) => !q || has(searchable(e), q);
 const titleOf = (e) => namedStory(e) || orgs[e.org].name + ' · ' + e.kind;
 const selectedYear = () =>
   state.view === 'history' &&
@@ -308,7 +311,8 @@ const label = (t, c = 'plain') => `<span class="tag ${esc(c)}">${esc(t)}</span>`
 const sublink = (txt, go) => `<a class="smalllink" href="#${go}">${txt}${icon('right')}</a>`;
 function load(file) {
   if (cache.has(file)) return cache.get(file);
-  let url = 'data/' + file + '.json' + (file === 'index' ? '' : '?v=' + encodeURIComponent(info.at));
+  const revision = info?.revisions?.[file] || info?.at;
+  const url = 'data/' + file + '.json' + (file === 'index' ? '' : '?v=' + encodeURIComponent(revision));
   const read = async (retry = false) => {
     const r = await fetch(url, { cache: retry || file === 'index' ? 'no-cache' : 'default' });
     if (!r.ok) throw Error('未读到 ' + file);
@@ -583,8 +587,7 @@ async function feed() {
   const options = [...new Set(matched.map((e) => e.kind))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   if (state !== s) return '';
   const picked = matched.filter(
-    (e) =>
-      (!s.kind || s.kind === e.kind) && (!s.level || s.level === e.level) && has(searchable(e), s.text),
+    (e) => (!s.kind || s.kind === e.kind) && (!s.level || s.level === e.level) && matchesEvent(e, s.text),
   );
   const filings = ['产品备案', '陕西关联备案'].includes(s.kind);
   const rows = filings && s.scope ? picked.filter((e) => custody(e) === s.scope) : picked;
@@ -681,7 +684,7 @@ async function directory() {
   );
   const selected = events
     .filter((e) => marks.includes('e:' + e.id) || actors(e).some((k) => marks.includes('o:' + k)))
-    .filter((e) => (state.ch === 'all' || e.tags.includes(state.ch)) && has(searchable(e), state.text));
+    .filter((e) => (state.ch === 'all' || e.tags.includes(state.ch)) && matchesEvent(e, state.text));
   const list = isSaved
     ? keys.map(([k, o]) => orgRow(k, o, count[k])).join('')
     : chunks(keys, 25, (items) => items.map(([k, o]) => orgRow(k, o, count[k])).join(''));
@@ -859,7 +862,7 @@ async function documents() {
       d >= from &&
       d <= to &&
       (!state.scope || k.endsWith('.' + state.scope)) &&
-      has([orgText(orgs[k]), t, i].join(' '), state.text),
+      (!state.text || has([orgText(orgs[k]), t, i].join(' '), state.text)),
   );
   lastContent = rows;
   viewType = 'docs';
@@ -1148,8 +1151,15 @@ async function custodyPage() {
     );
     const header = `<thead><tr><th>管理人</th><th>合计</th>${brokers.map((b) => `<th>${nav({ broker: b.key, level: 'managers' }, esc(shortBroker(b.key)))}</th>`).join('')}</tr>
         <tr><th>本期合计</th><th>${rows.length}</th>${brokers.map((b) => `<th>${go({ broker: b.key }, b.items.length)}</th>`).join('')}</tr></thead>`;
-    return `<div class="heat-help">横向滑动查看全部托管人，点击数字看对应产品。颜色越深，产品越多。</div><div class="custody-cross" tabindex="0">
-      <table>${header}<tbody>${managers
+    const pageSize = 32;
+    const tip = `<div class="heat-help">横向滑动查看托管人，点击数字查看产品。表头和导出统计全部 ${managers.length} 家管理人${managers.length > pageSize ? '，每页显示 ' + pageSize + ' 家' : ''}。</div>`;
+    return (
+      tip +
+      chunks(
+        managers,
+        pageSize,
+        (part) => `<div class="custody-cross" tabindex="0">
+      <table>${header}<tbody>${part
         .map(
           (
             m,
@@ -1163,7 +1173,9 @@ async function custodyPage() {
         })
         .join('')}</tr>`,
         )
-        .join('')}</tbody></table></div>`;
+        .join('')}</tbody></table></div>`,
+      )
+    );
   };
   const controls = filter + active + stats;
   const listing =
@@ -1209,7 +1221,7 @@ async function historyPage() {
         'events',
         m === 'all' ? Object.keys(info.months) : [m].filter((x) => Object.hasOwn(info.months, x)),
       )
-    ).filter((e) => has(searchable(e), state.text));
+    ).filter((e) => matchesEvent(e, state.text));
     rendered = timeline(rows);
   }
   if (reading !== serial) return '';
@@ -1225,7 +1237,7 @@ async function historyPage() {
   );
 }
 function calendarView(all, opts) {
-  const events = all.filter((e) => e.dates?.length && has(searchable(e), state.text));
+  const events = all.filter((e) => e.dates?.length && matchesEvent(e, state.text));
   const days = events.flatMap((e) => e.dates.map(([d, t]) => ({ d, t, e })));
   const months = [...new Set(days.map((x) => x.d.slice(0, 7)))].sort().reverse();
   const options = Object.fromEntries([
@@ -1345,12 +1357,16 @@ const equityOffering = (e) =>
   );
 const projectEvent = (e) =>
   equityOffering(e) ||
+  Boolean(e.reportId) ||
   (!e.shares &&
     (e.ticker?.endsWith('.NQ') ||
       fundsOf(e).length > 0 ||
       [
         '基金下投',
         '基金投资汇总',
+        '机构领投',
+        '指数调整',
+        '港股通调整',
         '被投企业融资',
         '融资线索',
         '基金认缴',
@@ -1426,7 +1442,7 @@ function projectView(all, opts) {
     (e) =>
       (!s.month || e.date.startsWith(s.month)) &&
       (!s.manager || actors(e).includes(s.manager)) &&
-      has(searchable(e), s.text),
+      matchesEvent(e, s.text),
   );
   const rows = subset.filter(selected[2]);
   const groups = new Map();
@@ -1495,7 +1511,7 @@ function portfolioView(all, opts) {
     (e) =>
       (!state.manager || state.manager === e.org) &&
       (!state.month || e.date.startsWith(state.month)) &&
-      has(searchable(e), state.text),
+      matchesEvent(e, state.text),
   );
   const rows = level ? subset.filter((e) => e.kind === types[level]) : subset;
   const groups = new Map();
@@ -1582,7 +1598,7 @@ async function tracksPage() {
   if (state.scope === 'projects') return projectView(all, opts);
   if (state.scope === 'portfolio') return portfolioView(all, opts);
   const selected = groups.filter((g) => {
-    if (state.text && !g.some((e) => has(searchable(e), state.text))) return false;
+    if (state.text && !g.some((e) => matchesEvent(e, state.text))) return false;
     switch (state.scope) {
       case 'deal':
         return g.some((e) => e.tags.includes('deal') && e.kind !== '产权交易');
@@ -1911,7 +1927,7 @@ function itemPage(e, events) {
  ${issueSource ? `<button class="btn" data-item="${esc(issueSource.id)}">查看发行结果与其他产品${icon('right')}</button>` : ''}
  ${allocations.length ? '<div class="label">' + icon('article') + '已核对的网下获配 · ' + allocations.length + ' 只产品 · ' + fmt(allocations.reduce((a, r) => a + r.shares, 0)) + ' 股</div>' + line(allocations) : ''}
  ${e.shares ? holdingTable(e, story) : ''}
- ${notes.length ? '<div class="label">' + icon('article') + (notes.some(projectEvent) ? '这份报告中的基金与项目' : '这份报告中的交易进展') + '</div>' + line(notes) : ''}
+ ${notes.length ? '<div class="label">' + icon('article') + (notes.some((n) => fundsOf(n).length) ? '这份报告中的基金与项目' : '这份报告中的交易进展') + '</div>' + line(notes) : ''}
  ${parentReport ? `<button class="btn" data-item="${esc(parentReport.id)}">查看${esc(orgs[parentReport.org].name)}公告摘要${icon('right')}</button>` : ''}
  ${relationship(e, events)}
  ${story.length > 1 && !story.every((r) => r.recordDate) ? '<div class="label">' + icon('circle') + '同一事项进展 · ' + story.length + ' 条</div>' + line(story, e.id) : ''}
@@ -1979,6 +1995,7 @@ async function details() {
     s = state;
   if (!s.detail && !s.org) {
     if (drawer.open) drawer.close();
+    drawer.replaceChildren();
     return;
   }
   drawer.innerHTML = modalTop('读取档案') + busy();
@@ -2042,6 +2059,21 @@ async function render(scroll = true) {
   const before = state;
   state = route();
   const v = state.view;
+  // Keep only the active section's parsed history. HTTP caching still works on a return visit.
+  if (before && (v !== before.view || state.range !== before.range || state.level !== before.level)) {
+    lastContent = [];
+    viewType = '';
+    for (const key of cache.keys()) {
+      if (key.startsWith('docs-') && (v !== 'docs' || state.level === 'mentions')) cache.delete(key);
+      if (
+        key.startsWith('events-') &&
+        (['docs', 'custody', 'sources'].includes(v) || (v === 'feed' && state.range === '7'))
+      )
+        cache.delete(key);
+      if (key === 'mentions' && (v !== 'docs' || state.level !== 'mentions')) cache.delete(key);
+      if (key === 'editions' && v !== 'history') cache.delete(key);
+    }
+  }
   const name = sections[v] || '我的关注';
   if (scroll) window.scrollTo(0, 0);
   if (!state.detail && !state.org) savedFocus = null;
@@ -2088,6 +2120,7 @@ async function render(scroll = true) {
     saved: ['我的关注', '在此回看已标星的事项和所关注机构的动态。仅保存在当前浏览器。'],
   };
   const banner = $('#banner');
+  if (v === 'feed') requestCover();
   banner.innerHTML = v === 'feed' ? hero() : heading(...titles[v]);
   const age = Math.round((Date.parse(clock()) - Date.parse(info.today)) / 86400000);
   if (age > 1 || info.reports.some((x) => x.done === 0 && /巨潮|披露易|中基协/.test(x.name))) {
@@ -2630,8 +2663,18 @@ window.addEventListener('storage', (e) => {
     } catch {}
   }
 });
+let coverRequested = false;
+function requestCover() {
+  if (coverRequested) return;
+  coverRequested = true;
+  const picture = new Image();
+  picture.onerror = () => document.documentElement.classList.add('cover-missing');
+  picture.fetchPriority = 'high';
+  picture.src = 'cover.webp';
+}
 async function init() {
   try {
+    if (route().view === 'feed') requestCover();
     info = await load('index');
     [orgs, recent] = await Promise.all([load('orgs'), load('recent')]);
     await render(false);

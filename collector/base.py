@@ -56,6 +56,15 @@ def digest(*parts):
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
 
+def data_revisions(folder):
+    """Change the public URL only for data files whose contents changed."""
+    return {
+        p.stem: hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+        for p in sorted(folder.glob("*.json"))
+        if p.name != "index.json"
+    }
+
+
 def day(ms):
     return dt.datetime.fromtimestamp(ms / 1000, CN).date().isoformat()
 

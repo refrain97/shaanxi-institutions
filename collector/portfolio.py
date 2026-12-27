@@ -48,7 +48,8 @@ PLACEMENTS = read(ROOT / "collector/placements.json")
 TRAILS = read(ROOT / "collector/fund_trails.json")
 REPORTS = read(ROOT / "collector/report_supplement.json")
 FUNDING = read(ROOT / "collector/funding_context.json")
-REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS, REPORTS, FUNDING)
+FOLLOWUPS = read(ROOT / "collector/project_followups.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS, REPORTS, FUNDING, FOLLOWUPS)
 ROUNDS = {}
 for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
@@ -75,12 +76,15 @@ for _key, _extras in REPORTS.get("additional", {}).items():
     ROUNDS[_key] = [_company, _original + _extras]
 
 
-def report_notes(docs, version=11):
+def report_notes(docs, version=13):
     """Retain original earnings cards. Require cited evidence. Distinguish direct issuer disclosures from named funds."""
     notes = ISSUERS.get("notes", {}).copy()
     if version >= 11:
         check(not notes.keys() & REPORTS["notes"].keys(), "重复的报告附注")
         notes.update(REPORTS["notes"])
+    if version >= 13:
+        check(not notes.keys() & FOLLOWUPS["notes"].keys(), "重复的投资进度披露")
+        notes.update(FOLLOWUPS["notes"])
     for ident, data in notes.items():
         doc, stock, date, number, pages, kind, title, body, stage, story, target, *calendar = data
         check(ident.startswith("fn") and doc in docs and doc.startswith(("c", "h")), "投资附注缺少公告目录")
@@ -96,7 +100,7 @@ def report_notes(docs, version=11):
         elif number:
             manager = ANCHORS[number][1]
         else:
-            check(kind in ("资产交易", "股权转让"), "基金类投资附注须有明确产品")
+            check(kind in ("资产交易", "股权转让", "对外投资"), "基金类投资附注须有明确产品")
             manager = issuer
         row = dict(
             id=ident,
@@ -224,7 +228,7 @@ def participant(record):
 def check_funding(row):
     """Preserve the distinction between whole rounds, named investments and earlier reports."""
     actual = row.get("funding")
-    update = FUNDING["updates"].get(row["id"], {})
+    update = FUNDING["updates"].get(row["id"], FOLLOWUPS["updates"].get(row["id"], {}))
     expected = update.get("funding")
     check(expected == actual, "融资报道、轮次、角色或总额发生变化")
     if actual is None:
@@ -255,7 +259,7 @@ def check_funding(row):
     )
 
 
-def check_anchor(row, orgs, version=12):
+def check_anchor(row, orgs, version=13):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:

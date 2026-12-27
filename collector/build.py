@@ -13,6 +13,7 @@ from .base import (
     TODAY,
     WORK,
     check,
+    data_revisions,
     month_rows,
     now,
     previous,
@@ -107,7 +108,9 @@ def dedup(events, people):
                 continue
             seen.add(r["number"])
         seen.add(identity)
-        urls[url] = r["id"]
+        # A separately cited note must not hide its issuer's financial results.
+        if not r.get("reportId"):
+            urls[url] = r["id"]
         unique[r["id"]] = r
     return sorted(unique.values(), key=urgency, reverse=True)
 
@@ -401,7 +404,7 @@ def build():
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     mentions = public_index(docs, rows, orgs, TODAY)
     idx = dict(
-        version=12,
+        version=13,
         mentions=mentions["summary"],
         reading=ledger,
         at=stamp,
@@ -430,7 +433,10 @@ def build():
         hit = BLOCK.search(json.dumps(obj, ensure_ascii=False))
         check(not hit, "请核对发布字段 " + name + " " + (hit.group()[:5] if hit else ""))
     for name, obj in bundle.items():
-        write(DATA / name, obj)
+        if name != "index.json":
+            write(DATA / name, obj)
+    idx["revisions"] = data_revisions(DATA)
+    write(DATA / "index.json", idx)
     print("发布数据", json.dumps(stats, ensure_ascii=False))
     print("目录索引", len(docs), "近七日", len(recent), "数据文件", len(bundle))
 

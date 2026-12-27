@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from collector import references, scan
 from collector.base import DATA, month_rows, previous, read
-from collector.portfolio import ISSUERS, REPORTS, check_anchor, participant
+from collector.portfolio import FOLLOWUPS, ISSUERS, REPORTS, check_anchor, participant
 from collector.topics import classify
 from collector.tracks import ACTION_FILES, EVIDENCE, FINANCING_FILES
 
@@ -178,6 +178,8 @@ class Dossiers(unittest.TestCase):
         expected = set(ISSUERS["notes"])
         if previous()["version"] >= 11:
             expected.update(REPORTS["notes"])
+        if previous()["version"] >= 13:
+            expected.update(FOLLOWUPS["notes"])
         self.assertEqual({r["id"] for r in notes}, expected)
         for one in notes:
             with self.subTest(ident=one["id"]):
@@ -189,6 +191,12 @@ class Dossiers(unittest.TestCase):
                     "product" in one
                     or "participants" in one
                     or (one["kind"] == "资产交易" and "pe" not in one["tags"])
+                    or (
+                        one["id"] in FOLLOWUPS["notes"]
+                        and one["kind"] == "对外投资"
+                        and one["org"] == parent["org"]
+                        and one["tags"] == ["listed"]
+                    )
                 )
         group = self.timeline("fnyh0126")
         self.assertEqual(sum(r["kind"] == "基金下投" for r in group), 1)

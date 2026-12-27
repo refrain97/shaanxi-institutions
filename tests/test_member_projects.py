@@ -23,18 +23,51 @@ def sample(i, day="2026-03-20"):
     )
 
 
-def feed(rows):
+def feed(rows, limit=8):
     return lambda n: dict(
         IsSuccess=True,
         PageIndex=n,
-        PageSize=8,
+        PageSize=limit,
         TotalCount=len(rows),
-        TotalPages=(len(rows) + 7) // 8,
-        Data=rows[n * 8 : (n + 1) * 8],
+        TotalPages=(len(rows) + limit - 1) // limit,
+        Data=rows[n * limit : (n + 1) * limit],
     )
 
 
 class MemberSources(unittest.TestCase):
+    def test_large_pages_return_same_register_and_reject_midstream_changes(self):
+        rows = [sample(11230 + i) for i in range(135)] + [
+            sample(12000 + i, "2025-11-11") for i in range(140)
+        ]
+        small, n = members.index_rows(feed(rows))
+        large, m = members.index_rows(feed(rows, 50))
+        self.assertEqual((len(small), n, m), (135, 18, 4))
+        self.assertEqual(large, small)
+        with self.assertRaises(ValueError):
+            members.index_rows(lambda n: feed(rows, 8 if n else 50)(n))
+        with self.assertRaises(ValueError):
+            members.index_rows(lambda n: dict(feed(rows, 50)(n), Data=rows[n * 50 : n * 50 + 49]))
+
+    def test_retry_failed_page_once_and_do_not_repeat_good_page(self):
+        rows = [sample(12400 + i) for i in range(53)]
+        source = feed(rows, 50)
+        with (
+            patch.object(members, "ARCHIVE", {}),
+            patch.object(members, "page", side_effect=[source(0), TimeoutError(), source(1)]) as getter,
+            patch("collector.recovery.time.sleep"),
+        ):
+            items, _, note, record = members.collect()
+        self.assertEqual(items, [])
+        self.assertEqual(record, {"retried": 1, "recovered": 1})
+        self.assertIn("53 条", note)
+        self.assertEqual([c.args[0] for c in getter.call_args_list], [0, 1, 1])
+
+    def test_retry_does_not_ignore_access_restriction(self):
+        with patch.object(members, "page", side_effect=ValueError("来源限制访问 HTTP 429")) as getter:
+            with self.assertRaisesRegex(ValueError, "限制访问"):
+                members.collect()
+        getter.assert_called_once_with(0)
+
     def test_cutoff_and_incomplete_or_repeated_pages(self):
         rows = [sample(12345 + i) for i in range(9)] + [sample(12355, "2025-12-20")]
         listing, n = members.index_rows(feed(rows))

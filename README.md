@@ -13,6 +13,9 @@
 | 哪只基金参与了天使轮 | [仿生智芯](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=matched&item=n23051)对照校方披露、[企业签约消息](https://bisilicon.com/company/77.html)与[协会公示](https://gs.amac.org.cn/amac-infodisc/res/pof/fund/2510101735102604.html)。产品于 2025 年备案，2026 年披露投资。 |
 | 母基金和子基金分别投向哪里 | [从签约到子基金下投](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxiat1216)串联五个节点。[机构投资汇总](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&range=all&kind=基金投资汇总)保留阶段数据，不能和具体项目相加。 |
 | 如何跟踪同一只基金 | [建兴湛卢](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=jxzlhk02)按披露顺序对照认缴、协会备案、上市公司公告和半年报实缴。[苏州力拓信新](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=peltsz26)列出备案、启动与伯镭科技首投。多家基金参与同轮融资时，可依基金编号展开其他公开记录。 |
+| 同一轮投资的比例为何有两个数字 | [美畅股份与龙腾](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=fnlt0826)分别展示协议拟持股 5.729% 和半年报披露的已完成持股 5.57%，不推断差异原因。|
+| 协会报道的投资是否另算一轮 | [智联脑机](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxzlnj0803)标出协会目录的基金简称。9 月的融资数据库记录仅作线索，未再计一笔下投。|
+| 港股上市后还能跟踪什么 | [麦科医药](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=h12295746)持续跟踪指数纳入和港股通调入，附交易所公告。|
 | 上市公司和基金谁持有谁 | [上市公司持有的基金](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=holders)按报告披露日查看投资成本和账面价值。[解禁与减持](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=releases)区分可流通数量、实际出售与尚未出售。 |
 | 哪些股权私募参与上市公司定增 | [发行与持股结构](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=listed)区分直接获配、发行前股东、间接持股和合伙人份额。 |
 | 证券私募打新结果在哪里 | [网下获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio&level=offline)按管理人、披露月份筛选。股数、金额和披露来源可导出，空白限售列表示未取得拆分数。 |
@@ -94,6 +97,10 @@
 ## 维护
 
 `main` 放静态页面、采集程序、测试和可追溯的核读记录。`gh-pages` 放网站和按月拆分的公开 JSON。Pages 从校验通过的站点文件发布。浏览器先读索引、机构和近七日动态，查历史时按需读月份。采集会回看上次成功读取前的一段日期，较晚补发的文件仍需定期抽核。站点不存公告 PDF、整页截图或本地底稿。
+
+每个数据文件按内容标记版本。未变的月份沿用原下载地址，浏览器可以重用缓存。查完公告、切换到托管等独立栏目时，页面释放不再使用的月度数据引用。托管交叉表每页最多显示 32 家管理人，导出包括全部筛选结果。非首页入口无需先下载封面。
+
+陕西省创投协会会员资讯每页请求 50 条，兼容来源默认的 8 条。逐页核对栏目、总数、页码、日期和已核对项目。单页超时先重读该页。分页不完整时保留旧记录并标明状态。
 
 ### 本地复核已发布快照
 

@@ -6,14 +6,16 @@ from urllib.parse import urljoin
 
 from .base import START, TODAY, check, clean, get_json, grab, shift, soup
 from .investments import investment_role
-from .portfolio import EXTENSIONS
+from .portfolio import EXTENSIONS, FOLLOWUPS
+from .recovery import retry
 
 ROOT = "https://sxvca.org.cn"
 INDEX = ROOT + "/NewsInfoCategory?categoryId=333727%2C333727"
 CHANNEL = "陕西省创投协会 · 会员资讯"
+PAGE_SIZE = 50
 AMC = "https://www.snfamc.com/subordinates/sxjzjjgl/2"
 MANAGER = "陕西金资 · 金资基金"
-ARCHIVE = EXTENSIONS["members"]
+ARCHIVE = {**EXTENSIONS["members"], **FOLLOWUPS["members"]}
 FUND_NEWS = {
     "2548": ("2026-04-17", "大普微"),
     "2586": ("2026-06-25", "麦科奥特"),
@@ -54,7 +56,7 @@ def page(number):
             dataType="news",
             key="",
             pageIndex=number,
-            pageSize=8,
+            pageSize=PAGE_SIZE,
             selectCategory="333727,333727",
             selectId="",
             dateFormater="yyyy-MM-dd",
@@ -66,30 +68,38 @@ def page(number):
             setTop="true",
         ),
         headers={"Referer": INDEX, "X-Requested-With": "XMLHttpRequest"},
+        timeout=(12, 25),
         tries=1,
     )
 
 
 def index_rows(fetch):
     out = {}
-    total = None
+    total = limit = None
     for n in range(100):
         rec = fetch(n)
         check(isinstance(rec, dict) and rec.get("IsSuccess") is True, "创投协会目录响应无效")
         size = rec.get("TotalCount")
         if total is None:
             total = size
+            # The standard public list uses 8. Accept it if the site caps the
+            # requested batch, but never mix page lengths within one crawl.
+            limit = rec.get("PageSize")
+            check(type(limit) is int and limit in (8, PAGE_SIZE), "创投协会分页大小变化")
         check(
-            isinstance(size, int)
+            type(size) is int
             and size > 0
             and size == total
             and n == rec.get("PageIndex")
-            and rec.get("PageSize") == 8
-            and rec.get("TotalPages") == (size + 7) // 8,
+            and rec.get("PageSize") == limit
+            and rec.get("TotalPages") == (size + limit - 1) // limit,
             "创投协会分页变化",
         )
         group = rec.get("Data")
-        check(isinstance(group, list) and len(group) == min(8, size - 8 * n) and group, "创投协会分页不全")
+        check(
+            isinstance(group, list) and len(group) == min(limit, size - limit * n) and group,
+            "创投协会分页不全",
+        )
         dates = []
         for entry in group:
             check(isinstance(entry, dict) and entry.get("CategoryName") == "会员资讯", "创投协会栏目变化")
@@ -104,7 +114,7 @@ def index_rows(fetch):
             check(title and len(title) <= 240 and key not in out, "创投协会目录缺项或重复")
             out[key] = (d, title, clean(entry.get("Short")).replace(r"\x26quot;", '"'))
         # Only stop on a complete older page, since a pinned post may have an earlier date.
-        if max(dates) < START or (n + 1) * 8 >= size:
+        if max(dates) < START or (n + 1) * limit >= size:
             return out, n + 1
     raise ValueError("会员资讯未抵达年初")
 
@@ -162,7 +172,16 @@ def match(key, day, title, short):
 
 
 def collect():
-    listing, n = index_rows(page)
+    recovery = {}
+
+    def fetch(n):
+        record = {}
+        result = retry(page, n, delay=3, record=record)
+        for k, v in record.items():
+            recovery[k] = recovery.get(k, 0) + v
+        return result
+
+    listing, n = index_rows(fetch)
     check(
         all(k in listing and list(listing[k][:2]) == v for k, v in ARCHIVE.items()),
         "协会历史条目或日期有变化，需复核",
@@ -175,6 +194,7 @@ def collect():
         items,
         {},
         f"核对 {n} 页、{len(listing)} 条 2026 年以来的会员资讯。其中 {len(ARCHIVE)} 个标题与日期已逐条对应到项目或补充出处。未列明投资方的融资不计入下投。",
+        recovery,
     )
 
 
