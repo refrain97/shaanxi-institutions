@@ -65,6 +65,51 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual([r["kind"] for r in points("SVV460")], ["资管计划持股"] * 4)
         self.assertTrue(all("plan" not in r for r in points("SJM339")))
 
+    def test_cross_market_placement_controls(self):
+        entries = [r for r in self.raw["observations"] if r.get("ipo") and r.get("revision", 0) <= 10]
+        records = [self.position(item) for item in entries]
+        self.assertEqual(len(records), 92)
+        self.assertEqual(len({r["ticker"] for r in records}), 48)
+        self.assertEqual(sum(r["shares"] for r in records), 136349)
+        self.assertEqual(sum(Decimal(r["allocation"]) for r in records), Decimal("2537111.76"))
+        self.assertEqual(len({(e["product"]["number"], e["ticker"]) for e in records}), len(records))
+        self.assertFalse(any(r["ticker"] == "301698.SZ" for r in records))
+        scanned = next(r for r in records if r["ticker"] == "001248.SZ")
+        self.assertEqual(scanned["ipo"]["row"], 9334)
+        self.assertEqual(scanned["links"][1][2], "第 224 页")
+        self.assertNotIn("限售", scanned["body"])
+        self.assertNotIn("restricted", scanned["ipo"])
+        for r in records:
+            self.assertNotRegex(str(r), r"\b[A-Z]\d{9}\b")
+            self.assertEqual(Decimal(r["allocation"]) * 100, r["shares"] * r["ipo"]["priceFen"])
+        partial = next(r for r in entries if r["stock"] == "301639.SZ")
+        row = self.position(partial)
+        self.assertIn("未见本产品", row["body"])
+        self.assertIn("第 3–4 页", row["links"][0][2])
+        for changes in (
+            dict(abandoned=0),
+            dict(abandoned=583),
+            dict(listPage=2),
+            dict(otherShares=[584, 2]),
+            dict(otherShares=[]),
+            dict(restricted=0),
+            dict(account="unknown"),
+        ):
+            bad = deepcopy(partial)
+            bad["ipo"].update(changes)
+            with self.assertRaises(ValueError):
+                self.position(bad)
+
+    def test_placement_not_counted_again_at_listing(self):
+        items = list(positions.reviewed(self.orgs, {}, 10))
+        found = [r for r in items if r.get("ticker") == "688321.SH" and r["kind"] == "定增获配"]
+        self.assertEqual({r["product"]["number"] for r in found}, {"SAPC70", "SVH665"})
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all(r["date"] == "2026-02-26" and len(r["links"]) >= 3 for r in found))
+        item = next(e for e in self.raw["observations"] if e.get("priceFen") and e["fund"] == "SAPC70")
+        with self.assertRaisesRegex(ValueError, "金额不符"):
+            self.position(dict(item, priceFen=item["priceFen"] + 1))
+
     def test_issuer_risk_does_not_record_a_proposal_as_default(self):
         self.assertEqual(classify("关于部分金融债务逾期进展的公告"), "金融债务逾期")
         self.assertEqual(classify("关于为控股子公司提供担保贷款逾期解除的公告"), "逾期解除")

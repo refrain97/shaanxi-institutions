@@ -20,7 +20,7 @@ from .base import (
     shift,
     write,
 )
-from .portfolio import checked_disclosures, join
+from .portfolio import REGISTERS, checked_disclosures, join
 from .references import public_index
 from .topics import categories, classify
 from .tracks import connect, prepare
@@ -68,7 +68,23 @@ def dedup(events, people):
     unique = {}
     urls = {}
     seen = set()
+    # One group release may already be quoted in a verified transaction or
+    # carry a preserved historical id. Suppress only the new directory stub.
+    reviewed_links = {
+        link[0]
+        for item in events
+        if item["level"] in ("原文核读", "公开报道", "往期核读")
+        for link in item["links"]
+    }
+    retained = {item["id"] for item in events if item["level"] != "官方目录"}
+    for register in REGISTERS:
+        for ident, update in register["updates"].items():
+            if ident in retained:
+                reviewed_links.add(update["expected"])
+                reviewed_links.update(x[0] for x in update.get("links", []))
     for r in sorted(events, key=lambda o: (ORDER.index(o["level"]), o["kind"] == "陕西关联备案")):
+        if r["level"] == "官方目录" and "state" in r.get("tags", []) and r["links"][0][0] in reviewed_links:
+            continue
         check(r["org"] in people, "未知主体 " + r["org"])
         r["tags"] = categories(r, people[r["org"]])
         check(r["tags"], "缺少栏目 " + r["title"])
@@ -384,7 +400,7 @@ def build():
     ledger = progress.ledger(rows, reading.get("queue", {}), orgs)
     mentions = public_index(docs, rows, orgs, TODAY)
     idx = dict(
-        version=9,
+        version=10,
         mentions=mentions["summary"],
         reading=ledger,
         at=stamp,

@@ -52,7 +52,7 @@ def verify_subscription(row):
         )
 
 
-def reviewed_coverage(events, docs, version=9):
+def reviewed_coverage(events, docs, version=10):
     """A selected docket, transaction or source must not silently vanish on refresh."""
     by_id = {r["id"]: r for r in events}
     records = reviewed(docs)
@@ -93,13 +93,22 @@ def reviewed_coverage(events, docs, version=9):
             "监管文书遗漏",
         )
         check(all("fc" + key in by_id for key in listing_flow.BOOK), "境外上市备案附件遗漏")
-    for register in registers:
+    for index, register in enumerate(registers):
         for item in register["events"]:
             entry = by_id.get(item["id"])
+            # A later cross-check can correct a summary without changing its
+            # sources or the validation rules for older snapshots.
+            expected = item.copy()
+            for later in registers[index + 1 :]:
+                review = later["updates"].get(item["id"], {})
+                if "body" in review:
+                    check(review["expected"] == item["links"][0][0], "更正与原始文件不符")
+                    expected["body"] = review["body"]
             check(
                 entry
                 and all(
-                    entry.get(field) == item[field] for field in ("date", "org", "title", "kind", "body")
+                    entry.get(field) == expected[field]
+                    for field in ("date", "org", "title", "kind", "body")
                 )
                 and all(link in entry["links"] for link in item["links"]),
                 "投融资出处或摘要不一致 " + item["id"],
@@ -302,6 +311,7 @@ def verify():
                 "related",
                 "shares",
                 "allocation",
+                "priceFen",
                 "ipo",
                 "plan",
                 "recordDate",
@@ -335,6 +345,8 @@ def verify():
                 check(re.fullmatch(r"\d{4,6}\.(SH|SZ|HK|BJ)", r["ticker"]), "项目证券代码错误")
         if "subscription" in r or "differenceFen" in r:
             verify_subscription(r)
+        if "priceFen" in r:
+            check(r["kind"] == "定增获配" and r.get("allocation"), "定增发行价分类错误")
         check(r["org"] in orgs and r["date"] <= date and dt.date.fromisoformat(r["date"]), "主体或日期")
         check(
             r["level"] in ORDER and r["title"] and r["tags"] and set(r["tags"]) <= set(CHANNELS),
@@ -364,6 +376,7 @@ def verify():
                     for field in (
                         "shares",
                         "allocation",
+                        "priceFen",
                         "ipo",
                         "plan",
                         "recordDate",

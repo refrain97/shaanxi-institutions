@@ -1,5 +1,5 @@
 """IPO updates, state groups, transfers, scientific financing, financial procurement.
-Local landing pages only represent the set of links visible in that section.
+Dated company archives and unpaginated landing pages have different coverage.
 """
 
 import json
@@ -19,6 +19,7 @@ from . import (
     oversight,
     portfolio,
     procurement,
+    state_news,
     university,
 )
 from .base import (
@@ -61,7 +62,10 @@ NEWS = {
     "陕汽集团": ("陕西汽车控股集团有限公司", "https://www.sxqc.com/news/news_center.htm"),
     "陕西地矿": ("陕西地矿集团有限公司", "https://www.sndk.cn/"),
     "陕西国际经贸": ("陕西国际经贸集团有限公司", "https://www.siet.com.cn/"),
-    "陕西有色": ("陕西有色金属控股集团有限责任公司", "https://www.yousergroup.com/"),
+    "陕西有色": (
+        "陕西有色金属控股集团有限责任公司",
+        "https://www.yousergroup.com/SubModule/List.aspx?ClassId=46&channel_id=2",
+    ),
     "省国资委": ("陕西省国资委", "https://sxgz.shaanxi.gov.cn/sy/gzyw/"),
     "市国资委": ("西安市国资委", "https://gzw.xa.gov.cn/xwzx/gzdt/1.html"),
 }
@@ -228,6 +232,10 @@ def cases():
 
 
 def state_rows(name, url, idx):
+    if name in ("长安汇通", "陕投集团", "陕财投", "西安工投") and urlsplit(url).path != "/":
+        for title, stamp, href in state_news.dated_links(name, url, idx):
+            yield title, parse_day(stamp), href
+        return
     if name == "陕汽集团":
         for tag in idx.select('a[href^="/news/news-detail-"]'):
             d, t = tag.select_one(".time"), tag.select_one(".t")
@@ -290,7 +298,7 @@ def state_rows(name, url, idx):
             yield t, date, href
 
 
-def state(name, url):
+def single_index(name, url):
     if name == "陕汽集团":
         index = soup(
             grab(
@@ -303,31 +311,50 @@ def state(name, url):
         index = soup(grab(url, tries=1, timeout=(6, 12)))
     rows = {u: (title, d) for title, d, u in state_rows(name, url, index) if d}
     check(rows, "未识别带日期和链接的栏目")
+    return rows
+
+
+def state_kind(title):
+    """Match a specific transaction or milestone. A product launch is not an IPO."""
+    if re.search(
+        "获奖|榜单|荣获|入编|先进|获评|典型案例|培训|宣传|动员|聚焦|表彰|年鉴|学习|党课|讲座|调研|评审公示|招聘|警示"
+        "|基金中心|纪律|成果展|解读|师带徒|师徒|赞助企业|投资管理工作|专题会|被投企业动态",
+        title,
+    ):
+        return None
+    for kind, pattern in (
+        ("持股变动", "增持|减持"),
+        ("资产交易", "股权转让|收购|并购|资产重组|重组上市|资产转让|资产盘活|破产重整"),
+        ("债务融资", "科创债|中期票据|可转债|短期融资券|发债|发行.{0,22}债"),
+        (
+            "企业融资",
+            "增资|完成.{0,16}融资|转股|首发上市|首发过会|公开发行|上市聆讯|敲钟上市|港交所.{0,9}上市|挂牌上市"
+            "|股权投资协议|REITs|资产证券化|基金.{0,8}(?:设立|成立|签约|备案|落地|增资)",
+        ),
+        ("融资路演", "债.{0,6}路演|融资路演"),
+        ("合作签约", "签署|签约|签订|达成战略合作|战略合作协议"),
+        (
+            "项目进展",
+            "正式开工|正式投产|项目投运|中标.{0,20}项目|项目.{0,10}(?:开工|并网|投产)|储能电站并网",
+        ),
+    ):
+        if re.search(pattern, title, re.I):
+            return kind
+    return None
+
+
+def state(name, url):
+    if name in state_news.PAGES:
+        rows, pages = state_news.archive(name, url, state_rows)
+        intro = f"核对 {len(state_news.PAGES[name])} 栏、{pages} 页，共 {len(rows)} 条可定位日期的原文"
+    else:
+        rows = single_index(name, url)
+        intro = f"当期栏目 {len(rows)} 条可识别日期的链接"
     items = []
     for href, (title, d) in rows.items():
         if not START <= d <= TODAY:
             continue
-        if re.search(
-            "获奖|榜单|荣获|入编|先进|获评|典型案例|培训|宣传|动员|聚焦|表彰|年鉴|学习|党课|讲座|调研|评审公示|招聘|警示|基金中心|纪律|成果展|解读",
-            title,
-        ):
-            continue
-        kind = next(
-            (
-                t
-                for t, p in [
-                    ("资产交易", "股权转让|收购|并购|重组|资产转让|资产盘活|破产重整"),
-                    (
-                        "企业融资",
-                        "增资|完成.{0,16}融资|转股|首发|上市|股权投资|发行.*债|发债|REITs|资产证券化|基金.{0,10}(设立|成立|签约|备案|落地|投资)",
-                    ),
-                    ("合作签约", "签署|签约|签订|达成战略合作|战略合作协议"),
-                    ("项目进展", "正式开工|正式投产|项目投运|中标.{0,20}项目"),
-                ]
-                if re.search(p, title, re.I)
-            ),
-            None,
-        )
+        kind = state_kind(title)
         if not kind:
             continue
         if name == "陕旅集团" and title.endswith(("...", "…")):
@@ -336,11 +363,12 @@ def state(name, url):
             if not full.startswith(title.rstrip(".…")):
                 continue
             title = re.sub(r"\s*-\s*陕旅集团$", "", full)
-        if "被投企业动态" in title:
-            continue
+            kind = state_kind(title)
+            if not kind:
+                continue
         subject = NEWS[name][0]
         items.append(release(eid(subject), d, title, kind, name, href, level="官方目录", dateType="发布日"))
-    return items, {}, f"读取当期栏目 {len(rows)} 条可识别日期的链接，仅取资本运作、签约及重点项目标题。"
+    return items, {}, intro + "。仅取资本运作、签约及重点项目标题。"
 
 
 def tender():

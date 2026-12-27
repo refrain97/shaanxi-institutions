@@ -21,7 +21,7 @@ CN = "https://static.cninfo.com.cn/finalpage/"
 PERIODS = {"03-31": "一季报", "06-30": "半年报", "09-30": "三季报", "12-31": "年报"}
 
 
-def describe(entry, issuers, orgs, docs, version=8):
+def describe(entry, issuers, orgs, docs, version=10):
     number, code = entry["fund"], entry["stock"]
     stamp = entry["asOf"]
     qty = entry["shares"]
@@ -72,7 +72,7 @@ def describe(entry, issuers, orgs, docs, version=8):
                 len(links) == 3
                 and "首次公开发行" in links[0][1]
                 and "发行结果" in links[0][1]
-                and "网下初步配售" in links[1][1]
+                and re.search("网下(?:发行)?初步配售", links[1][1])
                 and "发行公告" in links[2][1],
                 "缺少网下配售依据",
             )
@@ -80,29 +80,66 @@ def describe(entry, issuers, orgs, docs, version=8):
                 filed <= entry["sources"][2][2] < entry["sources"][1][2] < posted,
                 "发行公告、初配与发行结果顺序错误",
             )
+            expected = {"row", "priceFen", "abandoned"}
+            if version < 10 or "restricted" in ipo or "tradable" in ipo:
+                expected |= {"restricted", "tradable"}
+            if version >= 10 and ipo.get("abandoned"):
+                expected |= {"listPage", "otherShares"}
             check(
-                set(ipo) == {"row", "priceFen", "restricted", "tradable", "abandoned"}
-                and all(type(x) is int and x >= 0 for x in ipo.values()),
+                set(ipo) == expected
+                and all(type(ipo[k]) is int and ipo[k] >= 0 for k in expected - {"otherShares"}),
                 "配售字段错误",
             )
             check(
                 ipo["row"] > 0
-                and ipo["abandoned"] == 0
                 and ipo["priceFen"] * qty == Decimal(issue) * 100
-                and ipo["tradable"] + ipo["restricted"] == qty,
-                "获配数量或金额不符，或有网下弃购待核",
+                and ("restricted" not in expected or ipo["tradable"] + ipo["restricted"] == qty),
+                "获配数量或金额不符",
+            )
+            note = "发行结果公告确认网下弃购为零"
+            if ipo["abandoned"]:
+                # Reconcile every defaulting row against the offline total.
+                # Do not retain or publish third-party account numbers or names.
+                other = ipo.get("otherShares")
+                start_page = entry["sources"][0][-1]
+                check(
+                    isinstance(other, list)
+                    and other
+                    and all(type(n) is int and n > 0 for n in other)
+                    and sum(other) == ipo["abandoned"]
+                    and start_page <= ipo["listPage"] <= start_page + 2,
+                    "网下弃购明细未核清",
+                )
+                end_page = ipo["listPage"]
+                if end_page != start_page:
+                    links[0][2] = f"第 {start_page}–{end_page} 页"
+                note = f"发行结果列出网下弃购 {ipo['abandoned']:,} 股，逐项核对后未见本产品"
+            limits = (
+                f"其中限售 {ipo['restricted']:,} 股，无限售 {ipo['tradable']:,} 股。"
+                if "restricted" in ipo
+                else ""
             )
             kind = "新股网下获配"
             stage = "网下认购结果"
             title = f"{issuer}网下发行，{name}获配 {qty:,} 股"
             body = (
                 f"初配明细第 {ipo['row']} 行列示获配金额 {Decimal(issue):,.2f} 元，每股 {Decimal(ipo['priceFen']) / 100:.2f} 元。"
-                f"其中限售 {ipo['restricted']:,} 股，无限售 {ipo['tradable']:,} 股。发行结果公告确认网下弃购为零，按该公告披露日归档。报价表只作身份核对。"
+                f"{limits}{note}，按该公告披露日归档。报价表只作身份核对。"
             )
         else:
             kind = "定增获配"
             title = f"{issuer}披露定增结果，{name}获配 {qty:,} 股"
             body = f"发行结果列示获配金额 {Decimal(issue):,.2f} 元。按发行人披露日收录。"
+            if "priceFen" in entry:
+                price = entry["priceFen"]
+                check(
+                    type(price) is int and price > 0 and price * qty == Decimal(issue) * 100,
+                    "定增价格、数量和金额不符",
+                )
+                body = (
+                    f"发行价每股 {Decimal(price) / 100:.2f} 元，获配金额 {Decimal(issue):,.2f} 元。"
+                    "按发行人首次披露结果的日期收录，后续上市公告不重复计算。"
+                )
             check(
                 re.search("发行情况|发行结果|上市公告|新增股份", links[0][1])
                 and "首次公开发行" not in links[0][1],
@@ -161,6 +198,8 @@ def describe(entry, issuers, orgs, docs, version=8):
         row["allocation"] = issue
         if ipo:
             row["ipo"] = ipo
+        elif entry.get("priceFen"):
+            row["priceFen"] = entry["priceFen"]
     else:
         row["recordDate"] = stamp
         if plan:
@@ -174,7 +213,7 @@ def describe(entry, issuers, orgs, docs, version=8):
     return row
 
 
-def reviewed(orgs, docs, version=8):
+def reviewed(orgs, docs, version=10):
     info = read(FILE)
     seen = set()
     for s in info["observations"]:

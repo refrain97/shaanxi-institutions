@@ -8,6 +8,9 @@
 
 | 想查什么 | 从哪里看 |
 | --- | --- |
+| 母基金和子基金分别投向哪里 | [从签约到子基金下投](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&item=sxiat1216)串联五个节点。[机构投资汇总](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&range=all&kind=基金投资汇总)保留阶段数据，不能和具体项目相加。 |
+| 哪些股权私募参与上市公司定增 | [发行与持股结构](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=listed)区分直接获配、发行前股东、间接持股和合伙人份额。 |
+| 证券私募打新结果在哪里 | [网下获配](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=portfolio&level=offline)按管理人、披露月份筛选。股数、金额和披露来源可导出，空白限售列表示未取得拆分数。 |
 | 每家证券私募新备案多少只、由谁托管 | 在[管理人榜](https://refrain97.github.io/shaanxi-institutions/#custody?level=managers&year=2026)看产品数和托管分布。在[托管机构榜](https://refrain97.github.io/shaanxi-institutions/#custody?year=2026)和[交叉表](https://refrain97.github.io/shaanxi-institutions/#custody?level=matrix&year=2026)点数字查产品、公示和核对日。各表都可按年、季、月和属地筛选并导出 CSV。 |
 | 基金拟认购后有没有缴款 | 打开[发行认购](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement)，查看[两只基金共同认购](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqxj1210)、[认购终止](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqly1020)或[陕西挂牌企业融资](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=projects&level=placement&item=nqsl0605)。导出后按“挂牌认购口径”筛选，联名认购明细在最后一列。 |
 | 证券私募和股权创投有哪些新产品 | 在[月度统计](https://refrain97.github.io/shaanxi-institutions/#history?level=year)点当月备案数量。可按托管人筛选，再按基金编号打开公示。 |
@@ -66,6 +69,9 @@
 - 每次发布检查历史公告编号、备案编号、日期、来源、跨表关系、七日视图和月度合计。页面记录最近 14 次运行的采集秒数和进程树内存采样。完整耗时包含 GitHub 队列、依赖安装和部署，可以在运行记录中核对。
 
 ## 原文检索和业务核读
+
+- 定向发行、定增和新股网下配售分别核对。初步配售表须与报价表、结果公告匹配，按发行价乘获配股数复算。网下有弃购时，逐项核对名单、股数与合计，排除所查产品后再收录。仅有报价或初配的记录不计获配。没有公布的限售拆分保留空白。
+- 国企新闻在年度重查时回看 7 家集团共 11 个栏目。增量模式从上次成功日再回看 7 天。未能翻页、页码跳跃、页内日期异常等情况按来源提示，保留已核实的历史记录。签约、项目动工、并网投运和备案属于不同阶段。
 
 2026 年 12 月 27 日的[云端复核记录](https://github.com/refrain97/shaanxi-institutions/actions/runs/52059393094)以 2,413 个无重名结果的公示产品全称检索 996 份公告的文字层，覆盖 59,924 页。97 份公告出现 67 只基金。原文检索页将一份公告内同一产品的所有页码合并，计 207 条，支持筛选和导出。这里的数量不代表新增业务，亦不表示逐页人工核读。
 

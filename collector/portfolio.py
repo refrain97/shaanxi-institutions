@@ -44,7 +44,8 @@ DEALS = read(ROOT / "collector/deployments.json")
 EXTENSIONS = read(ROOT / "collector/evidence.json")
 ISSUERS = read(ROOT / "collector/issuers.json")
 PLACEMENTS = read(ROOT / "collector/placements.json")
-REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS)
+TRAILS = read(ROOT / "collector/fund_trails.json")
+REGISTERS = (DEALS, EXTENSIONS, ISSUERS, PLACEMENTS, TRAILS)
 ROUNDS = {}
 for _bank in (DISCLOSURES, *REGISTERS):
     for _number, _fund in _bank["funds"].items():
@@ -190,7 +191,7 @@ def participant(record):
     return dict(ref, role=role, citedName=name)
 
 
-def check_anchor(row, orgs, version=9):
+def check_anchor(row, orgs, version=10):
     from . import listing_flow
 
     if row.get("kind") == listing_flow.KIND:
