@@ -290,7 +290,29 @@ function load(file) {
   const read = async (retry = false) => {
     const r = await fetch(url, { cache: retry || file === 'index' ? 'no-cache' : 'default' });
     if (!r.ok) throw Error('未读到 ' + file);
-    return r.json();
+    const rows = await r.json();
+    // Retry incomplete catalogues before any reader can cache them.
+    if (file.startsWith('docs-') && info?.version >= 20) {
+      const month = file.slice(5);
+      if (
+        !Array.isArray(rows) ||
+        rows.length !== info.months[month][1] ||
+        !rows.every(
+          (d) =>
+            Array.isArray(d) &&
+            d.length === 5 &&
+            typeof d[2] === 'string' &&
+            d[2].startsWith(month + '-') &&
+            orgs[d[1]] &&
+            typeof d[3] === 'string' &&
+            typeof d[0] === 'string' &&
+            typeof d[4] === 'string',
+        )
+      ) {
+        throw new Error('公告目录不完整');
+      }
+    }
+    return rows;
   };
   const p = read()
     .catch(async () => {
