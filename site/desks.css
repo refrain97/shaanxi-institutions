@@ -820,6 +820,10 @@
 .board-bar > div:not(.board-tabs) {
   gap: 18px;
 }
+.filing-links {
+  display: inline-flex;
+  gap: 10px;
+}
 .muted-link,
 .board-clear,
 .roster-info a,
@@ -2005,6 +2009,21 @@
   .board-bar .board-tabs a {
     font-size: 13.5px;
     letter-spacing: 0;
+  }
+  .board-bar:has([data-filter='year']) .board-tabs {
+    gap: 6px;
+    margin-right: 4px;
+  }
+  .board-bar .select select {
+    width: 56px;
+    height: 29px;
+    padding: 0 15px 0 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .board-bar .select svg {
+    width: 12px;
+    right: 3px;
   }
   .board-filters {
     display: grid;

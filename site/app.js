@@ -176,8 +176,7 @@ function monthBounds(m) {
     last = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
   return { range: 'custom', from: first, to: last > info.today ? info.today : last };
 }
-function annualPeriod() {
-  const year = selectedYear();
+function annualPeriod(year = selectedYear()) {
   return year === '2026' && info.today.startsWith('2026')
     ? { range: 'all' }
     : {
