@@ -62,11 +62,11 @@ const Inbox = (() => {
         .filter(Boolean),
     ),
   ];
-  let incomplete = false;
+  let incomplete = '';
   async function supplement(items, preferences) {
     const { words, since, actions } = preferences;
     const kept = Object.keys(actions).filter((k) => k.startsWith('doc|'));
-    if (!words.length && !kept.length) return;
+    if (!words.length && !kept.length) return '';
     const { also, late } = await load('signal-docs');
     const wanted = new Set(kept.map((id) => id.split('|')[1]));
     if (words.length) {
@@ -74,10 +74,11 @@ const Inbox = (() => {
       for (const [month, day] of Object.values(late)) if (day >= since) wanted.add(month);
     }
     const normalized = words.map(compact);
-    // Process only the relevant calendar partitions, one month at a time.
-    // Retain matches, not a second copy of the full filing catalogue.
-    for (const month of wanted) {
-      if (!Object.hasOwn(info.months, month)) continue;
+    const months = [...wanted]
+      .filter((m) => Object.hasOwn(info.months, m))
+      .sort()
+      .reverse();
+    async function readMonth(month) {
       const file = 'docs-' + month;
       const rows = await load(file);
       if (state?.view !== 'docs') cache.delete(file);
@@ -115,9 +116,24 @@ const Inbox = (() => {
         });
       }
     }
+    // A failed month must not stop the rest of a year-long keyword search.
+    // Retain only hits. Limit the number of live monthly catalogues.
+    const missing = [];
+    for (let i = 0; i < months.length; i += 3) {
+      const batch = months.slice(i, i + 3);
+      const responses = await Promise.allSettled(batch.map(readMonth));
+      responses.forEach((result, index) => {
+        if (result.status === 'rejected') missing.push(batch[index]);
+      });
+    }
+    return missing.join('、');
   }
   function refresh() {
     const prefs = record;
+    const view = $('.notice-center');
+    if (view && prefs.words.length && state?.view === 'alerts' && !$('dialog[open]')) {
+      view.innerHTML = '<div class="waiting" role="status">正在核对所选月份的公告标题…</div>';
+    }
     const job = load('signals')
       .then(async (rows) => {
         const items = new Map(
@@ -126,11 +142,11 @@ const Inbox = (() => {
             { id, org, date, lane, arrival, version },
           ]),
         );
-        let failed = false;
+        let failed;
         try {
-          await supplement(items, prefs);
+          failed = await supplement(items, prefs);
         } catch {
-          failed = true;
+          failed = '公告索引';
         }
         if (ready !== job) return;
         incomplete = failed;
@@ -195,7 +211,8 @@ const Inbox = (() => {
     chip.hidden = !n && !incomplete;
     if (incomplete) {
       chip.textContent = '!';
-      link.title = '部分关键词目录读取失败，请进入业务提醒重试';
+      link.title = '未读到' + incomplete + '，请进入业务提醒重试';
+      link.setAttribute('aria-label', link.title);
     }
     for (const box of $$('[data-inbox-link]')) box.outerHTML = banner();
   }
@@ -409,7 +426,7 @@ const Inbox = (() => {
     const status = `<div class="notice-summary"><span>${mode === 'pending' ? record.since + ' 起 · ' + (record.stars ? '只看关注 · ' : '') + record.types.length + ' 类业务' + (record.words.length ? ' · ' + record.words.length + ' 个关键词' : '') : names[mode]}　${filtered.length} 条</span>
       ${undo ? `<button data-alert-undo>撤销上次标记</button>` : ''}${mode === 'pending' && pageIds.length ? `<button data-alert-page>标记本页 ${pageIds.length} 条为已处理</button>` : ''}</div>`;
     return `<section class="card notice-center">${controls}${opts}${status}
-    ${incomplete ? '<div class="notice">部分公告目录未载入，关键词提醒可能不全。 <button data-alert-retry>重试</button></div>' : ''}
+    ${incomplete ? `<div class="notice" role="status">${esc(incomplete)} 未完整载入，关键词提醒可能不全。 <button type="button" class="btn" data-alert-retry>重试</button></div>` : ''}
     ${ephemeral ? '<div class="notice">浏览器限制了存储，处理状态只在当前页面有效。</div>' : ''}
     ${list || `<div class="board-empty"><p>${emptyText}</p><button data-alert-settings>设置提醒范围</button>　<a href="#alerts?scope=all">查看全部业务</a></div>`}
     <p class="board-footer">重点业务按事项提醒。自选关键词另查公告标题，点击原题可查看原文。打开详情不会清除提醒，点「已处理」后可再恢复。标记和偏好仅保存在本浏览器，清除网站数据会重置。网站关闭时不会发送消息。<a href="#sources">数据截至 ${info.at.slice(0, 16).replace('T', ' ')}</a></p>
