@@ -9,6 +9,8 @@ from . import (
     briefs,
     custody,
     desks,
+    partners,
+    signals,
     dockets,
     issuer_bids,
     listing_flow,
@@ -85,6 +87,8 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
     registers = REGISTERS[: max(0, version - 5)]
     if version >= 19:
         records += reviewed(docs, "business_reviews.json")
+    if version >= 20:
+        records += reviewed(docs, "partner_events.json")
     if version >= 16:
         records += reviewed(docs, "statement_reviews.json")
     if version >= 14:
@@ -250,7 +254,22 @@ def verify():
     site = ROOT / "site"
     check(
         {p.name for p in site.iterdir()}
-        == {"index.html", "mark.svg", "changan.svg", "style.css", "app.js", "desks.js", "desks.css", "cover.webp", "data"},
+        == {
+            "index.html",
+            "mark.svg",
+            "changan.svg",
+            "style.css",
+            "app.js",
+            "desks.js",
+            "desks.css",
+            "reader.js",
+            "reader.css",
+            "inbox.js",
+            "partners.js",
+            "business.css",
+            "cover.webp",
+            "data",
+        },
         "网页目录包含额外文件或缺少资源",
     )
     idx = read(DATA / "index.json")
@@ -259,6 +278,18 @@ def verify():
     docs = list(month_rows("docs"))
     date = idx["today"]
     files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    if idx.get("version", 1) >= 20:
+        files.update({"partners.json", "signals.json", "signal-docs.json"})
+        published = read(DATA / "partners.json")
+        board = read(DATA / "board-listed.json")["rows"]
+        source_rows = {r[0]: r for r in docs}
+        partners.verify(published, source_rows, board)
+        signals.verify_signals(read(DATA / "signals.json"), board, date, published["rows"])
+        aliases = read(DATA / "signal-docs.json")
+        check(
+            aliases == signals.document_watch(source_rows, board, events, date, source_rows, aliases["late"]),
+            "关键词提醒目录错位",
+        )
     if idx.get("version", 1) >= 19:
         for name, expected in desks.indexes(events, orgs, verify=True).items():
             files.add(name)

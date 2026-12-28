@@ -15,10 +15,15 @@
     />
     <link rel="icon" href="mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css?v=20" />
-    <link rel="stylesheet" href="desks.css?v=21" />
+    <link rel="stylesheet" href="desks.css?v=22" />
+    <link rel="stylesheet" href="reader.css?v=22" />
+    <link rel="stylesheet" href="business.css?v=22" />
     <title>机构业务动态 · 陕西</title>
-    <script defer src="desks.js?v=21"></script>
-    <script defer src="app.js?v=21"></script>
+    <script defer src="reader.js?v=22"></script>
+    <script defer src="partners.js?v=22"></script>
+    <script defer src="inbox.js?v=22"></script>
+    <script defer src="desks.js?v=22"></script>
+    <script defer src="app.js?v=22"></script>
   </head>
   <body>
     <a href="#content" class="skip">跳至内容</a>
@@ -40,6 +45,11 @@
               autocomplete="off"
             /><kbd>⌘ K</kbd></label
           >
+          <a id="inbox" href="#alerts" aria-label="业务提醒" title="业务提醒" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 10c0-4 2.7-6.5 7-6.5s7 2.5 7 6.5c0 4.5 1.2 5.2 2 7H3c.8-1.8 2-2.5 2-7ZM10 20a2.5 2.5 0 0 0 4 0M12 2v1.5"/>
+            </svg><span>提醒</span><b hidden></b>
+          </a>
           <button id="marks" data-go="saved" aria-label="我的关注" title="我的关注">
             <span data-icon="star"></span><span>关注</span>
           </button>
@@ -48,6 +58,7 @@
     </header>
     <main class="wrap" id="content">
       <div id="banner"></div>
+      <div id="new-edition" hidden role="status"></div>
       <div id="screen"><div class="waiting" role="status">正在读取陕西机构动态…</div></div>
     </main>
     <footer class="wrap">
@@ -63,6 +74,7 @@
     </footer>
     <dialog id="drawer" aria-labelledby="dialog-title"></dialog>
     <dialog id="dates" aria-labelledby="date-title"></dialog>
+    <dialog id="alert-settings" aria-labelledby="alert-name"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript>请启用 JavaScript 后查看动态和原文索引。</noscript>
   </body>

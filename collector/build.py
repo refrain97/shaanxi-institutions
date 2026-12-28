@@ -9,6 +9,8 @@ from . import (
     briefs,
     custody,
     desks,
+    partners,
+    signals,
     dockets,
     issuer_bids,
     listing_flow,
@@ -279,6 +281,7 @@ def build():
     old = list(month_rows("events"))
     events = history.get("events", [])
     docs = {r[0]: r for r in month_rows("docs")}
+    old_docs = docs.copy()
     reports = []
     good = base.get("lastGood", {})
     stats = {}
@@ -312,6 +315,7 @@ def build():
     events.extend(reviewed(docs, "plan_reviews.json"))
     events.extend(reviewed(docs, "statement_reviews.json"))
     events.extend(reviewed(docs, "business_reviews.json"))
+    events.extend(reviewed(docs, "partner_events.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -420,8 +424,24 @@ def build():
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
     boards = desks.indexes(rows, orgs)
+    boards["partners.json"] = partners.build(docs, boards["board-listed.json"]["rows"])
+    boards["signal-docs.json"] = signals.document_watch(
+        docs,
+        boards["board-listed.json"]["rows"],
+        rows,
+        TODAY,
+        old_docs,
+        read(DATA / "signal-docs.json", {}).get("late", {}),
+    )
+    boards["signals.json"] = signals.compile_signals(
+        boards["board-listed.json"]["rows"],
+        TODAY,
+        read(DATA / "signals.json", []),
+        read(DATA / "board-listed.json", {}).get("rows", []) if base.get("version", 1) < 20 else (),
+        boards["partners.json"]["rows"],
+    )
     idx = dict(
-        version=19,
+        version=20,
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,

@@ -330,7 +330,7 @@ function route() {
   const q = new URLSearchParams(params);
   return {
     ...Boards.routeFields(view, q),
-    view: [...Object.keys(sections), 'saved'].includes(view) ? view : 'feed',
+    view: [...Object.keys(sections), 'saved', 'alerts'].includes(view) ? view : 'feed',
     ch: Object.hasOwn(channels, q.get('ch')) ? q.get('ch') : 'all',
     range: q.get('range') || (view === 'feed' && q.get('ch') === 'tender' ? 'all' : '7'),
     bidDefault: view === 'feed' && q.get('ch') === 'tender' && !q.has('range'),
@@ -362,7 +362,7 @@ function target(change, reset = false) {
     ch: v.ch === 'all' ? '' : v.ch,
     panel: v.view === 'feed' ? v.panel : '',
     lane: v.panel === 'cases' ? v.lane : '',
-    company: v.panel === 'cases' ? v.company : '',
+    company: ['cases','agents'].includes(v.panel) ? v.company : '',
     node: v.panel === 'cases' ? v.node : '',
     find: v.panel && v.panel !== 'daily' ? v.find : '',
     range: defaultRange ? '' : v.range,
@@ -372,7 +372,7 @@ function target(change, reset = false) {
     kind: v.kind,
     service: v.view === 'feed' && v.ch === 'tender' ? v.service : '',
     phase: v.view === 'feed' && v.ch === 'tender' ? v.phase : '',
-    business: v.view === 'feed' ? v.business : '',
+    business: ['feed','alerts'].includes(v.view) ? v.business : '',
     level: v.level,
     scope: v.scope,
     month: v.month,
@@ -621,7 +621,7 @@ function hero() {
   const caption = '<span class="province">陕西</span>';
   return `<section class="hero dispatch"><div class="hero-inner">
     <div class="cover-name"><div class="date-stamp">${cnDate(d, true)}　${weekday(d)}<span class="update">${esc(info.at.slice(11, 16))} 更新</span></div>
-    <h1>${caption}${esc(state.panel === 'cases' ? '上市公司业务进度' : coverTitle[state.ch])}</h1></div>
+    <h1>${caption}${esc(state.panel === 'cases' ? '上市公司业务进度' : state.panel === 'agents' ? '上市公司合作券商' : coverTitle[state.ch])}</h1></div>
     <div class="lead-story" aria-label="本期看点" id="lead"></div>
     </div></section>`;
 }
@@ -661,7 +661,7 @@ function featureRows(rows) {
   }
   return selected;
 }
-function showFeature(change = 0) {
+function showFeature(change = 0, auto = false) {
   const box = $('#lead');
   if (!box) return;
   if (!highlights.length) {
@@ -675,13 +675,6 @@ function showFeature(change = 0) {
     e.service || /^(?:tender|rights)$/.test(e.org) || headline(e).includes(orgLabel(o))
       ? ''
       : orgLabel(o) + '　';
-  const controls =
-    highlights.length > 1
-      ? `<div class="turns">
-    <button aria-label="上一条看点" data-step="-1">${icon('left')}</button>
-    <span>${spotlight + 1} / ${highlights.length}</span>
-    <button aria-label="下一条看点" data-step="1">${icon('right')}</button></div>`
-      : '';
   const stats = filingStats(e);
   const title =
     stats && custody(e)
@@ -699,9 +692,8 @@ function showFeature(change = 0) {
           : o.kind === 'sec' && e.kind === '新股网下获配' && e.target && e.shares
           ? orgLabel(o) + '旗下产品获配' + e.target + ' ' + fmt(e.shares) + ' 股'
           : company + headline(e) + (e.service ? ' · ' + bidStatus(e) : '');
-  box.innerHTML = `<div class="lead-label"><b>本期看点</b><span>${cnDate(e.date, e.date.slice(0, 4) !== info.today.slice(0, 4))} · ${esc(e.service || e.kind)}</span>${controls}</div>
-     <div aria-live="polite"><button data-item="${esc(e.id)}" class="lead-headline" title="${esc(title)}">${esc(title)}</button></div>`;
-  if (change) box.querySelector('[data-step="' + change + '"]')?.focus({ preventScroll: true });
+  Reader.headline(box, cnDate(e.date, e.date.slice(0,4) !== info.today.slice(0,4)) + ' · ' + (e.service || e.kind),
+    title,e.id,change,auto);
 }
 function distributionBox(counts, focusCount) {
   const groups = Object.keys(desks)
@@ -2474,6 +2466,8 @@ function itemPage(e, events) {
  <h2 id="dialog-title">${esc(e.title)}</h2>
  <div class="row muted">${esc(e.dateType || '资料日期')} · ${e.date}　${esc(e.level)}</div>
  ${readingNote(e, filing)}
+ ${Inbox.controls(e)}
+ ${Partners.detail(e)}
  ${investmentSummary(e, true)}
  ${subscriptionFacts(e)}
  ${levels[e.level] ? '<p class="muted" style="margin-top:12px">' + levels[e.level] + '</p>' : ''}
@@ -2553,6 +2547,7 @@ function profilePage(key, events) {
        '<p class="quiet">以本次公示为准，不推断生效时间。</p>'
      : ''
  }
+ ${o.kind==='listed' && info.version>=20?`<div class="orglinks"><a class="btn" href="${Partners.url({company:key})}">合作券商与出处 ${icon('right')}</a></div>`:''}
  ${o.kind === 'sec' ? `<div class="orglinks"><a class="btn" href="#custody?level=products&manager=${encodeURIComponent(key)}">按托管人查备案 ${icon('right')}</a></div>` : ''}
  ${deals.length ? '<div class="label">所管产品的项目披露</div>' + line(deals) + '<p class="quiet">被投企业的后续融资单列，不代表该产品继续出资。</p>' : ''}
  ${fd.length ? '<div class="label">备案月历</div>' + fd.map(([k, rows]) => '<details><summary style="cursor:pointer;padding:5px 0">' + k + '　' + rows.length + ' 条</summary>' + line(rows) + '</details>').join('') : ''}
@@ -2567,7 +2562,7 @@ async function details() {
   if (!s.detail && !s.org) {
     if (drawer.open) drawer.close();
     drawer.replaceChildren();
-    if (s.view === 'feed' && (s.range === '7' || Boards.isBoard() || bidView(s)))
+    if (s.view === 'alerts' || (s.view === 'feed' && (s.range === '7' || Boards.isBoard() || bidView(s))))
       for (const key of cache.keys()) if (key.startsWith('events-')) cache.delete(key);
     return;
   }
@@ -2580,6 +2575,8 @@ async function details() {
     const all = useBids ? bids : await monthly();
     if (i !== modalSerial) return;
     const e = s.detail && all.find((x) => x.id === s.detail);
+    if (e && orgs[e.org]?.kind === 'listed') await Partners.prepare();
+    if (i !== modalSerial) return;
     drawer.innerHTML = e
       ? itemPage(e, all)
       : Object.hasOwn(orgs, s.org)
@@ -2651,17 +2648,18 @@ async function render(scroll = true) {
         cache.delete(key);
       if (key === 'mentions' && (v !== 'docs' || state.level !== 'mentions')) cache.delete(key);
       if (key === 'editions' && v !== 'history') cache.delete(key);
-      if (key === 'board-listed' && !(v === 'feed' && state.ch === 'listed')) cache.delete(key);
+      if (key === 'board-listed' && v !== 'alerts' && !(v === 'feed' && state.ch === 'listed')) cache.delete(key);
       if (key === 'board-funds' && !(v === 'feed' && ['pe','sec'].includes(state.ch))) cache.delete(key);
       if (key === 'custody' && v !== 'custody' && !(v === 'feed' && state.ch === 'sec')) cache.delete(key);
     }
   }
-  const name = v === 'feed' ? (coverTitle[state.ch] + (state.panel==='cases'?' · 业务进度':'')) : sections[v] || '我的关注';
+  const name = v === 'feed' ? (coverTitle[state.ch] + (state.panel==='cases'?' · 业务进度':state.panel==='agents'?' · 合作券商':'')) : v==='alerts'?'业务提醒':sections[v] || '我的关注';
   if (scroll) window.scrollTo(0, 0);
   if (!state.detail && !state.org) savedFocus = null;
   document.title = name + ' · 机构业务动态 · 陕西';
   $('#nav').innerHTML = Boards.nav();
   $('#marks').setAttribute('aria-pressed', v === 'saved');
+  Inbox.badge();
   $('#search').value = state.text;
   refreshPlaceholder();
   const count = info.stats;
@@ -2692,7 +2690,9 @@ async function render(scroll = true) {
       '本次发布于 ' + info.at.slice(0, 16).replace('T', ' ') + '（北京时间）。未成功读取的来源单独列出。',
     ],
     saved: ['我的关注', '在此回看已标星的事项和所关注机构的动态。仅保存在当前浏览器。'],
+    alerts: ['业务提醒', '按上市公司和业务方向跟进。未处理的提醒会保留在当前浏览器。'],
   };
+  Reader.clear();
   const banner = $('#banner');
   if (v === 'feed') requestCover();
   banner.innerHTML = v === 'feed' ? hero() : heading(...titles[v]);
@@ -2719,11 +2719,13 @@ async function render(scroll = true) {
       custody: custodyPage,
       orgs: directory,
       saved: directory,
+      alerts: Inbox.page,
       sources: sourcePage,
     }[v]();
     if (id !== serial) return;
     const offset = $('.tabs', screen)?.scrollLeft || 0;
     screen.innerHTML = html;
+    Reader.mount(screen,Boards.movePoint);
     const tabs = $('.tabs', screen);
     if (tabs) {
       const active = $('[aria-pressed=true]', tabs);
@@ -3065,6 +3067,7 @@ function toggle(key) {
       el.outerHTML = star(key, el.classList.contains('btn'));
     });
   if (state.view === 'saved' && !$('#drawer').open) render(false);
+  Inbox.badge();
   say(msg);
 }
 document.addEventListener('click', async (ev) => {
@@ -3224,6 +3227,7 @@ document.addEventListener('change', (ev) => {
         ...(el.dataset.filter === 'kind' ? { scope: '', business: '' } : {}),
         ...(Boards.isBoard() && el.dataset.filter === 'year' ? {month:''} : {}),
         ...(state.panel === 'cases' ? {node:''} : {}),
+        ...(state.panel === 'agents' ? {scope:''} : {}),
         [el.dataset.filter]:
           el.dataset.filter === 'month' && !el.value && state.view === 'history' && state.level !== 'v1'
             ? 'all'
@@ -3239,7 +3243,7 @@ $('#drawer').addEventListener('cancel', (e) => {
   closeDrawer();
 });
 $('#drawer').addEventListener('close', () => {
-  if (state?.view === 'saved') render(false);
+  if (state?.view === 'saved' || state?.view === 'alerts') render(false);
 });
 function submitSearch(entry = {}) {
   if (!state) return;
@@ -3314,11 +3318,33 @@ function requestCover() {
   picture.fetchPriority = 'high';
   picture.src = 'cover.webp';
 }
+// A tab may stay open for days. Check for a newer edition when returning to it.
+// Never replace a reader's current position, open dialog or unsaved settings.
+let checkedEdition = Date.now();
+async function checkEdition() {
+  const box = $('#new-edition');
+  if (!info || !box.hidden || document.hidden || Date.now()-checkedEdition < 900000) return;
+  checkedEdition = Date.now();
+  try {
+    const r = await fetch('data/index.json',{cache:'no-cache'});
+    if(!r.ok)return;
+    const latest=await r.json();
+    if(latest.at && latest.at>info.at){
+      box.innerHTML=`<div class="notice">${esc(latest.at.slice(5,16).replace('T',' '))} 已发布更新，刷新即可查看新增提醒。 <button type="button" class="btn" data-action="retry">载入新版</button></div>`;
+      box.hidden=false;
+    }
+  } catch {
+    // Continue showing the complete snapshot already in memory when offline.
+  }
+}
+document.addEventListener('visibilitychange', checkEdition);
+window.addEventListener('pageshow', checkEdition);
 async function init() {
   try {
     if (route().view === 'feed') requestCover();
     info = await load('index');
     [orgs, recent] = await Promise.all([load('orgs'), load('recent')]);
+    Inbox.start();
     await render(false);
   } catch (e) {
     console.error(e);

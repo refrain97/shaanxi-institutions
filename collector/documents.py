@@ -5,6 +5,7 @@ import os
 import re
 import sys
 
+from . import partners
 from .reading import FIN, flat, match, statement_cells
 
 
@@ -42,6 +43,10 @@ def extract(data, record):
             ):
                 anchors["陕西基金"].append(i)
         result = {"anchors": {k: v for k, v in anchors.items() if v}}
+        if partners.wanted(record) and sum(len(flat(p)) for p in pages) >= 100:
+            result["service"] = partners.body_roles(title, pages)
+        if kind == partners.CODE:
+            return result if "service" in result else {"error": "无文本层"}
         if os.environ.get("TABLE_REVIEW") == "1" and kind in FIN:
             # The one-day audit artifact contains numeric rows only, never PDF text.
             result["cells"] = statement_cells(source_order)[:12]

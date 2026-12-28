@@ -314,6 +314,8 @@ def classify(title):
     # Equity incentives can involve repurchases of restricted stock, not market buybacks.
     if re.search("限制性股票|股权激励|员工持股", t):
         return "股权激励"
+    if re.search("回购(?:贷款)?专用证券账户", t) and "质押" not in t:
+        return "股份回购"
     notice = issuer_notice(t)
     if notice:
         return notice

@@ -30,7 +30,7 @@ def lane(e):
     # A loan associated with a repurchase or a workout is not a new
     # acquisition. Check the action being disclosed, not the background.
     if re.search("增持(?:专项)?贷款|(?:申请|获得|新增|收到).{0,18}(?:借款|贷款)", t) and not re.search(
-        "回购方案|回购提议|增持计划|完成增持|累计增持", t
+        "回购方案|回购提议|回购(?:贷款)?专用证券账户|增持计划|完成增持|累计增持", t
     ):
         return ""
     if k in {

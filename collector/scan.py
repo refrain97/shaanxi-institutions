@@ -10,7 +10,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlsplit
 
-from . import progress
+from . import partners, progress
 from .base import (
     ROOT,
     TODAY,
@@ -34,7 +34,7 @@ def trusted(r):
     u = urlsplit(url)
     if u.scheme != "https" or u.query or u.fragment or u.username or u.port:
         return False
-    if not re.fullmatch(r"[ch]\d{4,18}", sid) or not kind in RULES or not title:
+    if not re.fullmatch(r"[ch]\d{4,18}", sid) or (kind not in RULES and kind != partners.CODE) or not title:
         return False
     if code.endswith(".HK"):
         return (
@@ -121,10 +121,13 @@ def harvest(entries, *, jobs=3, pause=8, checkpoint=False, limit_seconds=None, s
         if turn:
             time.sleep(pause)
         with ThreadPoolExecutor(jobs) as pool:
-            for start in range(0, len(subset), 30):
+            # Check the short supplementary deadline before dispatching the
+            # next pair of PDFs, even when the run has fewer than 30 files.
+            batch = jobs if subset[0][-1] == partners.CODE else 30
+            for start in range(0, len(subset), batch):
                 if limit_seconds and time.monotonic() - st >= limit_seconds:
                     break
-                todo = {pool.submit(fetch_record, r): r for r in subset[start : start + 30]}
+                todo = {pool.submit(fetch_record, r): r for r in subset[start : start + batch]}
                 for fut in as_completed(todo):
                     row = todo[fut]
                     result = fut.result()
@@ -250,6 +253,7 @@ def run():
     checked.update(read(ROOT / "collector/plan_reviews.json"))
     checked.update(read(ROOT / "collector/statement_reviews.json"))
     checked.update(read(ROOT / "collector/business_reviews.json"))
+    checked.update(read(ROOT / "collector/partner_events.json"))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),
@@ -262,6 +266,7 @@ def run():
     attempts = {}
     results = harvest(rows, jobs=2, limit_seconds=2250 if full else 280, stats=attempts)
     persist(results, attempts, prior, {r[0]: r for r in rows}, TODAY)
+    partners.scan_new(results, read(WORK / "listed.json")["docs"], harvest)
 
 
 def draft():
