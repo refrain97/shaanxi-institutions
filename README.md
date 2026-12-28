@@ -6,8 +6,10 @@
 
 ## 读日报
 
-- [上市公司日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed)可按业务方向查阅，也可以[只看重点](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&business=focus)。标签和金额颜色对应业务方向。“只看重点”按机构业务类型筛选，包含股东服务、激励、再融资、并购、董秘变动、现金管理等。
-- [证券私募日报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec)的产品详情按备案日期展示管理人上次备案日、间隔天数、年内各券商托管数量，以及本库中同一家券商同期托管的产品数和管理人数。同日多只一起计算，后续日期的备案不回填到历史日报。点击管理人或券商的全年链接可查全年明细。托管关系按协会公示，不能据此判断开户、销售或交易券商。
+- [上市公司](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed)先显示每日公告。同一公司的同日常规公告可展开。[只看重点](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&business=focus)聚焦股东股份变动、股权激励与员工持股、回购、并购重组、股权投融资、金融投资、理财与现金管理和套期保值。订单与中标另列。
+- [业务进度](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases)按业务方向统计年内涉及的公司数，每家公司在同一方向只计一次。点选公司或业务，再点日期可查看节点、金额和公告。比如[源杰科技首次授予第二个归属期](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=688498.SH&lane=employees&year=2026&node=s452169188ad6db63)、[同力股份回购](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=920599.BJ&lane=buyback&year=2026)和[陕建股份中标](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=600248.SH&lane=orders&year=2026)。金额按披露月归集，不代表当月新签合同或确认收入。未确认属于同一事项的公告分开列示。
+- [证券私募](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec)按管理人、托管机构和产品交叉查看。可筛选当前名单、历史名单和月份，点数字看产品，变更另见[全部动态](https://refrain97.github.io/shaanxi-institutions/#feed?ch=sec&panel=daily)。产品详情按备案日列出此前备案间隔和截至当日的托管分布。同日多只一起计算，后续备案不回填到历史日报。托管关系按协会公示，不能据此判断开户、销售或交易券商。
+- [股权私募](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe)先看企业融资，区分基金下投、被投企业再融资和机构领投。[基金下投](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&panel=investments)按披露月归档，可[排除往年已报](https://refrain97.github.io/shaanxi-institutions/#feed?ch=pe&panel=investments&scope=current)。点月度图可查当月明细，手机上点「月度图」展开。
 - [证券业务招标](https://refrain97.github.io/shaanxi-institutions/#feed?ch=tender)按实际采购的服务筛选，支持承销、资产证券化、保荐、并购财顾、经纪、基金托管等。工程采购、法律服务、评级和审计不计入。上市公司披露的重大订单仍归上市公司经营动态。[按项目查](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=bid)可对照招标、更正、废标及结果。[产权交易](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=equityTransfer)单列。仅有目录时不填机构、费率或投标期限。
 - 标题栏中的看点跟随日期、栏目和筛选条件变化。点看点或标题可看详情。点“标题”可快速浏览，按单条右侧的箭头展开要点。手机点日期栏右侧的筛选图标可选业务方向、资料类型或导出表格。阅读方式只记在当前浏览器。
 
@@ -85,7 +87,9 @@
 
 国企新闻的分页目录在同一轮补查中复用已校验的标题、日期和链接，失败页单独重读。缓存随任务结束释放。现有发布流程的 6 个官方组件均固定到已核对的提交。
 
-更新由维护者按需发起，未设置定时任务。读取公开来源、提取、校验及发布均可在 GitHub 上完成，电脑无需常开。核读项目、股东表和部分历史披露需另行核对原件后补充。列表更新成功只表示该次查询通过了完整性检查。
+目前按需发起更新，尚未开启定时。计划在北京时间每天 05:40 启动，目标耗时 15 至 20 分钟，尽量在一小时内、08:00 前完成。实际耗时以每次运行记录为准。读取公开来源、提取、校验及发布均在 GitHub 上完成，电脑无需常开。核读项目、股东表和部分历史披露需另行核对原件后补充。列表更新成功只表示该次查询通过了完整性检查。
+
+每次刷新会从月度档案生成 `board-listed.json` 和 `board-funds.json`。发布前逐条核对业务分类、进度节点、基金投资和备案记录。网页按栏目加载，点开详情再读取对应档案。
 
 ### 补查与发布保护
 

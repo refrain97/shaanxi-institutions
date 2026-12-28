@@ -42,7 +42,7 @@ const channels = {
   all: '全部',
   listed: '上市公司',
   sec: '证券私募',
-  pe: '股权创投',
+  pe: '股权私募',
   state: '国企动态',
   ipo: 'IPO 与融资',
   deal: '并购交易',
@@ -52,7 +52,7 @@ const channels = {
 const pools = {
   listed: '上市公司',
   sec: '证券私募',
-  pe: '股权创投',
+  pe: '股权私募',
   state: '国企平台',
   ipo: '拟上市及融资企业',
 };
@@ -64,15 +64,6 @@ const sections = {
   docs: '公告原文',
   history: '历史回看',
   sources: '数据来源',
-};
-const shortNames = {
-  feed: '总览',
-  orgs: '名录',
-  custody: '托管',
-  tracks: '时间线',
-  docs: '公告',
-  history: '历史',
-  sources: '来源',
 };
 const old = 'https://refrain97.github.io/shaanxi-capital-market-daily/';
 const repo = 'https://github.com/refrain97/shaanxi-institutions';
@@ -245,33 +236,8 @@ function quickLinks() {
   const ch = state.ch,
     year = info.today.slice(0, 4);
   const href = (url, t) => `<a href="${url}" class="chip-link">${t}${icon('right')}</a>`;
-  const metric = (k, txt) =>
-    `<button class="chip-link" data-metric="${k}">${txt} <b>${fmt(totalFor(k))}</b></button>`;
   let links = '';
-  if (ch === 'sec' || ch === 'pe') {
-    links =
-      (ch === 'sec' ? href('#custody', '备案与托管') : href('#tracks?scope=projects', '基金与项目')) +
-      metric(ch, '新增备案') +
-      (ch === 'pe'
-        ? metric('invest', '基金下投') +
-          href('#tracks?scope=projects&level=listed', '发行与持股结构') +
-          metric('localProduct', '陕西关联备案') +
-          href(annualLink(ch, '被投企业融资'), '被投企业融资')
-        : href(annualLink(ch, '定增获配'), '定增获配') + href(annualLink(ch, '变更申请'), '变更申请')) +
-      href(annualLink(ch, '持股披露'), '持股披露') +
-      (info.mentions ? href(mentionURL(), '公告中查基金') : '') +
-      (ch === 'sec' ? metric('sec_offline', '新股网下获配') : metric('pe_managed', '资管计划持股')) +
-      href('#history?level=year', '月度统计');
-  } else if (ch === 'listed') {
-    links =
-      metric('listed', '上市动态') +
-      href('#tracks?scope=calendar', '公告日程') +
-      href('#tracks?scope=report', '业绩分红') +
-      href('#tracks?scope=legal', '司法与重整') +
-      href(annualLink(ch, '诉讼仲裁'), '诉讼仲裁') +
-      href('#docs?range=all', '全部公告') +
-      href('#history?level=year', '月度统计');
-  } else if (ch === 'deal') {
+  if (ch === 'deal') {
     links =
       href('#tracks?scope=deal', '按项目查看') +
       href('#tracks?scope=shares', '涉及股份支付') +
@@ -364,6 +330,7 @@ function route() {
   const [view, params = ''] = location.hash.slice(1).split('?');
   const q = new URLSearchParams(params);
   return {
+    ...Boards.routeFields(view, q),
     view: [...Object.keys(sections), 'saved'].includes(view) ? view : 'feed',
     ch: Object.hasOwn(channels, q.get('ch')) ? q.get('ch') : 'all',
     range: q.get('range') || (view === 'feed' && q.get('ch') === 'tender' ? 'all' : '7'),
@@ -394,6 +361,11 @@ function target(change, reset = false) {
   const params = new URLSearchParams();
   for (const [a, b] of Object.entries({
     ch: v.ch === 'all' ? '' : v.ch,
+    panel: v.view === 'feed' ? v.panel : '',
+    lane: v.panel === 'cases' ? v.lane : '',
+    company: v.panel === 'cases' ? v.company : '',
+    node: v.panel === 'cases' ? v.node : '',
+    find: v.panel && v.panel !== 'daily' ? v.find : '',
     range: defaultRange ? '' : v.range,
     q: v.text,
     from: v.from,
@@ -464,9 +436,8 @@ const plate = (main, side = '') =>
 // Desks group the original labels. A focus flag indicates a business type,
 // not news severity or an estimate of the likelihood of a transaction.
 const desks = {
+  ...Boards.lanes,
   capital: '资本运作',
-  shareholders: '股东服务',
-  employees: '激励与员工',
   finance: '资金与财务',
   governance: '治理关系',
   risk: '风险沟通',
@@ -486,6 +457,7 @@ function deskOf(e) {
     o = orgs[e.org],
     t = k + ' ' + e.title;
   if (e.service || e.tags.includes('tender')) return 'tender';
+  if (e.biz && Object.hasOwn(Boards.lanes, e.biz)) return e.biz;
   if (/产品备案|陕西关联备案|托管人|基金备案/.test(k)) return 'custody';
   if (/持股披露|资管计划持股|股东名册核对/.test(k)) return 'holdings';
   if (/定增获配|新股网下获配|认购方案/.test(k)) return 'placing';
@@ -527,7 +499,7 @@ function deskOf(e) {
     )
   )
     return 'earnings';
-  if (/回购注销/.test(t)) return 'employees';
+  if (/回购注销/.test(t)) return 'buyback';
   if (/对外投资|项目投资|基金投资|投资基金|基金实缴|上市公司持有基金|基金份额披露/.test(k))
     return 'operation';
   if (
@@ -549,6 +521,8 @@ function deskOf(e) {
   return 'operation';
 }
 function focused(e) {
+  if (e.biz) return e.biz !== 'orders';
+  if (info.version >= 19 && orgs[e.org].kind === 'listed' && !e.service) return false;
   const key = deskOf(e);
   if (['capital', 'shareholders', 'employees'].includes(key))
     return (
@@ -612,6 +586,10 @@ function orgLabel(o) {
 }
 function headline(e) {
   if (e.headline) return e.headline;
+  if (e.kind==='变更申请' && e.title.length>34) {
+    const pieces=e.title.split(' · ');
+    return '管理人信息变更申请'+(pieces[1]?' · '+pieces[1]:'');
+  }
   const raw = e.title.replace(/,([^\d\s])/g, '，$1');
   const issuer = orgs[e.org];
   if (issuer.kind === 'sec' && raw.includes('私募证券投资基金')) {
@@ -631,8 +609,8 @@ function headline(e) {
 const coverTitle = {
   all: '资本市场速览',
   listed: '上市公司日报',
-  sec: '证券私募日报',
-  pe: '股权创投日报',
+  sec: '证券私募',
+  pe: '股权私募',
   state: '国企动态',
   ipo: 'IPO 与融资',
   deal: '并购交易',
@@ -644,7 +622,7 @@ function hero() {
   const caption = '<span class="province">陕西</span>';
   return `<section class="hero dispatch"><div class="hero-inner">
     <div class="cover-name"><div class="date-stamp">${cnDate(d, true)}　${weekday(d)}<span class="update">${esc(info.at.slice(11, 16))} 更新</span></div>
-    <h1>${caption}${esc(coverTitle[state.ch])}</h1></div>
+    <h1>${caption}${esc(state.panel === 'cases' ? '上市公司业务进度' : coverTitle[state.ch])}</h1></div>
     <div class="lead-story" aria-label="本期看点" id="lead"></div>
     </div></section>`;
 }
@@ -718,22 +696,13 @@ function showFeature(change = 0) {
         '托管'
       : e.kind === '产品备案' && custody(e) && !/未列明|待核/.test(custody(e))
         ? orgLabel(o) + '新备案产品，由' + shortBroker(custody(e)) + '托管'
-        : o.kind === 'sec' && e.kind === '新股网下获配' && e.target && e.shares
+        : e.kind === '基金下投' && e.headline ? e.headline
+          : o.kind === 'sec' && e.kind === '新股网下获配' && e.target && e.shares
           ? orgLabel(o) + '旗下产品获配' + e.target + ' ' + fmt(e.shares) + ' 股'
           : company + headline(e) + (e.service ? ' · ' + bidStatus(e) : '');
   box.innerHTML = `<div class="lead-label"><b>本期看点</b><span>${cnDate(e.date, e.date.slice(0, 4) !== info.today.slice(0, 4))} · ${esc(e.service || e.kind)}</span>${controls}</div>
      <div aria-live="polite"><button data-item="${esc(e.id)}" class="lead-headline" title="${esc(title)}">${esc(title)}</button></div>`;
   if (change) box.querySelector('[data-step="' + change + '"]')?.focus({ preventScroll: true });
-}
-function marketStats() {
-  const count = info.stats.orgs;
-  const metrics = [
-    ['近 7 日动态', recent.length, 'feed'],
-    ['涉及机构', new Set(recent.flatMap(actors).filter((k) => orgs[k].kind !== 'source')).size, 'week'],
-    ['私募管理人', count.sec + count.pe, 'funds'],
-    ['公告原文', info.stats.docs, 'docs'],
-  ];
-  return `<section class="card summary-stats">${metrics.map(([l, n, k]) => `<button data-go="${k}"><span>${l}</span><b>${fmt(n)}</b></button>`).join('')}</section>`;
 }
 function distributionBox(counts, focusCount) {
   const groups = Object.keys(desks)
@@ -742,7 +711,7 @@ function distributionBox(counts, focusCount) {
   if (groups.length < 2 && !state.business && !focusCount) return '';
   const focusButton =
     focusCount || state.business === 'focus'
-      ? `<button class="focus-only tone-focus" data-desk="focus" title="按业务类型筛选，优先看融资并购、股东服务、激励、现金管理、重要人事、对外投资及私募备案等" aria-pressed="${state.business === 'focus'}">只看重点 ${focusCount}</button>`
+      ? `<button class="focus-only tone-focus" data-desk="focus" title="筛选股东变动、激励、回购、并购、股权投融资、金融投资、理财、套保和私募重点" aria-pressed="${state.business === 'focus'}">只看重点 ${focusCount}</button>`
       : '';
   return `<section class="card sidecard directions">
   <div class="panel-title"><h2>按业务看</h2>${focusButton}<button class="smalllink" data-desk="" aria-pressed="${!state.business}">全部 ${fmt(Object.values(counts).reduce((a, b) => a + b, 0))}</button></div>
@@ -770,21 +739,6 @@ function coverageBox() {
   return `<section class="card sidecard cover"><div class="panel-title"><h2>采集状态</h2>${sublink('查看详情', 'sources')}</div><p class="label"><i class="dot ${failed.length ? 'amber' : ''}"></i>${failed.length ? failed.length + ' 项来源需补查' : '本轮各项来源均已返回'}</p><p class="quiet" style="margin-top:8px">最近发布 · ${info.at.slice(0, 16).replace('T', ' ')} 北京时间</p></section>`;
 }
 function sidebar() {
-  const ch = state.ch;
-  if (state.view === 'feed' && ['pe', 'sec', 'listed'].includes(ch))
-    return (
-      monthlyBox(
-        ch !== 'listed' && positionKey(state.kind)
-          ? ch + '_' + positionKey(state.kind)
-          : state.kind === '陕西关联备案'
-            ? 'localProduct'
-            : ch === 'pe' && state.kind === '基金下投'
-              ? 'invest'
-              : ch,
-      ) +
-      poolBox() +
-      coverageBox()
-    );
   return poolBox() + graph() + coverageBox();
 }
 function ranges() {
@@ -838,7 +792,24 @@ function filingStats(e) {
   if (e.kind !== '产品备案' || !e.number || !custody(e) || /待核|未列明/.test(custody(e))) return null;
   return e.brief?.match(/年内备案 (\d+) 只，其中 (\d+) 只/);
 }
+const shortNotes = {
+  c1225746647: '拟发行股份并支付现金，配套募资对象不超 35 名。仍需审议及审批。',
+  c1225746509: '西旅实投受让两笔 100% 股权，作价 2,842.10 万元和 2,805.79 万元。',
+  c1225747905: '拟收购太华索道 19% 和瑶光阁 49% 股权，尚待国资审计、评估和内部审批。',
+  c1225745894: '转增约 3.46 亿股已登记，总股本增至约 5.82 亿股。',
+  c1225747899: '资助涉及莱特夸石与西安夸石，含展期额度，可在一年内循环使用。',
+  c1225747907: '预计销售及提供劳务 1,983.93 万元，实际金额以合同为准。',
+};
+const phoneNotes = {
+  c1225746647: '拟发股并付现金，配套募资对象不超 35 名。',
+  c1225746509: '两笔作价 2,842.10 万元和 2,805.79 万元。',
+  c1225747905: '拟收购太华索道 19%、瑶光阁演艺 49%。',
+  c1225745894: '已转增约 3.46 亿股，总股本约 5.82 亿股。',
+  c1225747899: '含展期额度，可在一年内循环使用。',
+  c1225747907: '销售及提供劳务预计 1,983.93 万元。',
+};
 function rowSynopsis(e) {
+  if (shortNotes[e.id]) return `<span class="normal-brief">${important(shortNotes[e.id])}</span><span class="phone-brief">${important(phoneNotes[e.id])}</span><span class="expanded-brief">${important(synopsis(e))}</span>`;
   if (e.kind === '新股网下获配' && e.ipo?.row && e.shares && e.allocation)
     return important(synopsis(e).replace(/。初配表第 \d+ 行可核对。$/, '。'));
   const stats = filingStats(e);
@@ -886,7 +857,7 @@ function laterLink(e, detail = false) {
   const label = e.bidNext && stage === '招标公告' ? '再次招标' : stage;
   return `<button class="bid-later${e.storyNext ? ' story-later' : ''}" data-item="${esc(id)}">后续　${cnDate(date, date.slice(0, 4) !== e.date.slice(0, 4))} · ${esc(label)}${icon('right')}</button>`;
 }
-function eventRow(e, inlineDate = false) {
+function eventRow(e, inlineDate = false, extra = 0) {
   const o = orgs[e.org],
     category = deskOf(e),
     isBid = !!e.service;
@@ -909,19 +880,22 @@ function eventRow(e, inlineDate = false) {
       : e.kind;
   const note = synopsis(e);
   const foot = e.steps ? '进展 ' + e.steps : '详情';
+  const caseLink = e.biz && o.kind === 'listed' && state.view === 'feed'
+    ? `<a href="${Boards.caseURL(e.org,e.biz,{year:e.date.slice(0,4),node:e.id})}" class="entry-link" aria-label="${esc(o.name+' · '+Boards.lanes[e.biz]+'进度')}">看进度${icon('right')}</a>`
+    : '';
   const source = e.source + ' · ' + e.level + ' · ' + (e.dateType || '资料日期');
   const action = isBid ? 'data-item="' + esc(e.id) + '"' : 'data-org="' + esc(e.org) + '"';
   return `<article class="event digest-row tone-${category}" data-key="${esc(e.id)}" aria-label="${esc(o.name + ' ' + tag)}">
    <div class="issuer"><button ${action} aria-label="${esc(meta)}" title="${esc(meta)}">${esc(name)}</button>
     <span class="tag business-tag compact-tag" aria-hidden="true">${esc(tag)}</span>
-    ${code ? `<span class="code">${esc(code)}</span>` : ''}
+    ${extra ? `<button class="same-day-toggle" data-day-group aria-controls="sibling-${esc(e.id)}" aria-expanded="false">同日另 ${extra} 条${icon('down')}</button>` : code ? `<span class="code">${esc(code)}</span>` : ''}
     ${o.stale ? '<small>历史名单</small>' : ''}</div>
    <div class="eventmain">
     <div class="subject"><button class="headline" data-item="${esc(e.id)}" title="${esc(e.title)}"><span class="tag business-tag" title="${desks[category]}">${esc(tag)}</span>${esc(title)}</button></div>
-    ${note ? `<p class="excerpt">${rowSynopsis(e)}${laterLink(e)}</p>` : ''}
+    ${note ? `<p class="excerpt" title="${esc(note)}">${rowSynopsis(e)}${laterLink(e)}</p>` : ''}
    </div>
    <div class="row-actions">
-    <button class="entry-link" data-item="${esc(e.id)}" title="${esc(source)}" aria-label="${esc(foot + ' · ' + title)}">${foot}${icon('right')}</button>
+    ${caseLink || `<button class="entry-link" data-item="${esc(e.id)}" title="${esc(source)}" aria-label="${esc(foot + ' · ' + title)}">${foot}${icon('right')}</button>`}
     ${external(evidenceURL(e), '<span title="' + esc(source) + '">' + (reprint ? '转载' : '原文') + '</span>' + icon('up'), 'entry-source')}
     ${star('e:' + e.id)}</div>
    <button class="peek" data-peek="${esc(e.id)}" aria-label="查看本条要点" aria-expanded="false">${icon('down')}</button>
@@ -975,16 +949,20 @@ function timeline(rows) {
     state.view === 'feed' &&
     state.ch === 'sec' &&
     ['产品备案', '持股披露', '新股网下获配', '定增获配'].includes(state.kind);
-  return chunks(rows, 18, (part) => {
+  const groups = Boards.groupDaily(rows);
+  return chunks(groups, 18, (part) => {
     let oldDate = '';
     return part
-      .map((e) => {
+      .map(([e,...others]) => {
         let header = '';
         if (!inlineDate && e.date !== oldDate) {
           header = `<div class="statday"><b>${cnDate(e.date, e.date.slice(0, 4) !== info.today.slice(0, 4))}</b><span>${weekday(e.date)}</span><span class="ml">${rows.filter((x) => x.date === e.date).length} 条动态</span></div>`;
           oldDate = e.date;
         }
-        return header + eventRow(e, inlineDate);
+        const following = others.length
+          ? `<div class="same-day" id="sibling-${esc(e.id)}" hidden>${others.map(r=>eventRow(r,inlineDate)).join('')}</div>`
+          : '';
+        return header + eventRow(e, inlineDate, others.length) + following;
       })
       .join('');
   });
@@ -1021,13 +999,8 @@ function filingTools(rows, scope) {
   const count = new Set(rows.filter((e) => !scope || custody(e) === scope).map((e) => e.org)).size;
   return `<div class="filing-tools">${selection('scope', items, '全部托管人', scope)}<span class="quiet">${count} 家管理人 · 按备案日统计</span></div>`;
 }
-function feedTabs(quick) {
-  const smallLinks = quick
-    ? `<details class="quick-mobile"><summary>快捷查询${icon('down')}</summary>${quick}</details>`
-    : '';
-  return `<div class="feed-tabs">${tablist(channels, state.ch)}${smallLinks}</div>`;
-}
 async function feed() {
+  if (Boards.isBoard() && info.version >= 19) return Boards.renderBoard(state);
   const [from, to] = bounds(),
     s = state;
   const events =
@@ -1101,6 +1074,16 @@ async function feed() {
               ? '<div class="bid-note portfolio-note"><span>按披露日收录，含陕西关联管理人<span class="bid-caution">。持股按报告期单列，基准日见明细。</span></span><a href="#tracks?scope=portfolio">按产品与公司查</a></div>'
               : '';
   const quick = quickLinks();
+  let side = '';
+  if (s.ch === 'all' || Boards.isPrimary()) {
+    try {
+      side = info.version >= 19 ? await Boards.dailySide(s) : '';
+    } catch (err) {
+      console.warn('业务索引暂不可用', err);
+      side = '<div class="card board-side"><a href="#sources">查看本次发布情况</a></div>';
+    }
+    if (state !== s) return '';
+  }
   const filterGroups = Object.keys(desks)
     .filter((k) => k !== 'focus' && (counts[k] || s.business === k))
     .map((k) => [k, desks[k] + ' ' + (counts[k] || 0)]);
@@ -1123,21 +1106,29 @@ async function feed() {
       ? `<div class="bid-note"><span>${rows.length} 条公告，涉及 ${projects} 个项目<span class="bid-caution">。投标时间以最新公告为准。</span></span>${sublink('查看招采进展', 'tracks?scope=bid')}</div>`
       : '';
   const selected = !!(s.business || s.level || s.kind || s.phase || s.service);
+  const title = s.ch === 'all' ? '每日动态' : channels[s.ch];
+  const panelStart = Boards.isPrimary()
+    ? Boards.tabs()
+    : `<h2 class="daily-title">${title}</h2>`;
+  const focusAction = focusCount && ['listed','all'].includes(s.ch)
+    ? `<button class="focus-switch" data-desk="focus" aria-pressed="${s.business==='focus'}">只看重点</button>`
+    : '';
   const toolbar = `<div class="filter">
+    ${panelStart}${focusAction}
     ${ranges()}${modeButtons()}
     <button class="filter-toggle" data-toggle-filters aria-label="业务筛选与导出" aria-expanded="${selected}" aria-controls="feed-filters">${icon('filters')}<span>筛选</span></button>
     <div class="more-tools" id="feed-filters">
     ${filters}
     ${filterGroups.length > 1 || s.business ? `<div class="mobile-directions">${selection('business', filterGroups, '业务方向', s.business)}</div>` : ''}
+    ${quick ? `<div class="extra-queries">${quick}</div>` : ''}
     </div>${resultCount(rows.length)}
   </div>`;
   const links = quick
     ? `<section class="card sidecard jump-box"><div class="panel-title"><h2>快捷查询</h2><span class="quiet">${info.today.slice(0, 4)} 年</span></div>${quick}</section>`
     : '';
-  const panel = feedTabs(quick);
   return `<div class="columns daily">
-    <section class="card reader ${skim ? 'titles-only' : ''}">${panel}${toolbar}${active}${tools}${tip}${bidNote}${invest}${clear}${orgSuggestions()}${list}</section>
-    <aside class="sidebar">${distributionBox(counts, focusCount)}${links}${s.ch === 'all' ? marketStats() : ''}${sidebar()}</aside>
+    <section class="card reader ${skim ? 'titles-only' : ''}">${toolbar}${active}${tools}${tip}${bidNote}${invest}${clear}${orgSuggestions()}${list}</section>
+    <aside class="sidebar">${side || distributionBox(counts, focusCount)+links+sidebar()}</aside>
     </div>`;
 }
 function orgRow(k, o, n) {
@@ -2577,6 +2568,8 @@ async function details() {
   if (!s.detail && !s.org) {
     if (drawer.open) drawer.close();
     drawer.replaceChildren();
+    if (s.view === 'feed' && (s.range === '7' || Boards.isBoard() || bidView(s)))
+      for (const key of cache.keys()) if (key.startsWith('events-')) cache.delete(key);
     return;
   }
   drawer.innerHTML = modalTop('读取档案') + busy();
@@ -2645,7 +2638,8 @@ async function render(scroll = true) {
   state = route();
   const v = state.view;
   // Keep only the active section's parsed history. HTTP caching still works on a return visit.
-  const sectionChanged = v !== before?.view || state.ch !== before?.ch || state.scope !== before?.scope;
+  const sectionChanged = v !== before?.view || state.ch !== before?.ch || state.scope !== before?.scope || state.panel !== before?.panel;
+  if (!Boards.isBoard()) Boards.clear();
   if (before && (sectionChanged || state.range !== before.range || state.level !== before.level)) {
     lastContent = [];
     viewType = '';
@@ -2658,28 +2652,16 @@ async function render(scroll = true) {
         cache.delete(key);
       if (key === 'mentions' && (v !== 'docs' || state.level !== 'mentions')) cache.delete(key);
       if (key === 'editions' && v !== 'history') cache.delete(key);
+      if (key === 'board-listed' && !(v === 'feed' && state.ch === 'listed')) cache.delete(key);
+      if (key === 'board-funds' && !(v === 'feed' && ['pe','sec'].includes(state.ch))) cache.delete(key);
+      if (key === 'custody' && v !== 'custody' && !(v === 'feed' && state.ch === 'sec')) cache.delete(key);
     }
   }
-  const name = sections[v] || '我的关注';
+  const name = v === 'feed' ? (coverTitle[state.ch] + (state.panel==='cases'?' · 业务进度':'')) : sections[v] || '我的关注';
   if (scroll) window.scrollTo(0, 0);
   if (!state.detail && !state.org) savedFocus = null;
   document.title = name + ' · 机构业务动态 · 陕西';
-  $('#nav').innerHTML = Object.entries(sections)
-    .map(
-      ([k, t]) =>
-        '<a href="#' +
-        k +
-        '" aria-label="' +
-        t +
-        '" ' +
-        (v === k ? 'aria-current="page"' : '') +
-        '><span>' +
-        t +
-        '</span><small>' +
-        shortNames[k] +
-        '</small></a>',
-    )
-    .join('');
+  $('#nav').innerHTML = Boards.nav();
   $('#marks').setAttribute('aria-pressed', v === 'saved');
   $('#search').value = state.text;
   refreshPlaceholder();
@@ -2727,7 +2709,7 @@ async function render(scroll = true) {
   const screen = $('#screen');
   if (v === 'feed' && (sectionChanged || state.range !== before?.range)) {
     // Clear the previous channel before awaiting data, but keep its navigation usable.
-    screen.innerHTML = `<div class="columns daily"><section class="card reader">${feedTabs(quickLinks())}${busy()}</section></div>`;
+    screen.innerHTML = `<div class="columns daily"><section class="card reader">${busy()}</section></div>`;
   } else if (sectionChanged) screen.innerHTML = busy();
   try {
     const html = await {
@@ -2760,7 +2742,8 @@ async function render(scroll = true) {
       (state.page !== before.page || state.ch !== before.ch || state.range !== before.range) &&
       innerWidth < 780
     ) {
-      window.scrollBy(0, Math.max(0, screen.getBoundingClientRect().top - $('#mast').offsetHeight - 7));
+    if (state.ch === before.ch && (state.page !== 1 || state.range !== before.range))
+        window.scrollBy(0, Math.max(0, screen.getBoundingClientRect().top - $('#mast').offsetHeight - 7));
     }
     details();
   } catch (err) {
@@ -3101,6 +3084,14 @@ document.addEventListener('click', async (ev) => {
     btn.setAttribute('aria-expanded', String(btn.getAttribute('aria-expanded') !== 'true'));
     return;
   }
+  if ('dayGroup' in b) {
+    const others = document.getElementById(btn.getAttribute('aria-controls'));
+    if (others) {
+      others.hidden = !others.hidden;
+      btn.setAttribute('aria-expanded',String(!others.hidden));
+    }
+    return;
+  }
   if (b.peek) {
     const open = btn.closest('.event').classList.toggle('peek-open');
     btn.setAttribute('aria-expanded', String(open));
@@ -3174,7 +3165,7 @@ document.addEventListener('click', async (ev) => {
     );
   }
   if (b.day) return goto({ view: 'feed', from: b.day, to: b.day, range: 'custom' }, true);
-  if (b.page) return goto({ page: Number(b.page) });
+  if (b.page) return goto({ page: Number(b.page), node: '' });
   if (b.org) return openEntry('org', b.org);
   if (b.item) return openEntry('detail', b.item);
   if (b.findDocs) return goto({ view: 'docs', text: b.findDocs, range: 'all' }, true);
@@ -3213,7 +3204,7 @@ document.addEventListener('click', async (ev) => {
       goto({ view: 'tracks', scope: 'calendar' }, true);
       break;
     case 'reset':
-      goto({ view: state.view }, true);
+      goto({ view: state.view, ...(state.view==='feed'?{ch:state.ch,panel:state.panel}:{}) }, true);
       break;
     case 'all':
       goto({ range: 'all', kind: '', business: '', service: '', phase: '', level: '', from: '', to: '' });
@@ -3232,6 +3223,8 @@ document.addEventListener('change', (ev) => {
           ? { manager: '', broker: '', month: el.dataset.filter === 'year' ? '' : state.month }
           : {}),
         ...(el.dataset.filter === 'kind' ? { scope: '', business: '' } : {}),
+        ...(Boards.isBoard() && el.dataset.filter === 'year' ? {month:''} : {}),
+        ...(state.panel === 'cases' ? {node:''} : {}),
         [el.dataset.filter]:
           el.dataset.filter === 'month' && !el.value && state.view === 'history' && state.level !== 'v1'
             ? 'all'
@@ -3257,6 +3250,7 @@ function submitSearch(entry = {}) {
   if (v === 'feed' || v === 'docs') {
     opts.range = text ? 'all' : '7';
     opts.ch = 'all';
+    Object.assign(opts,{panel:'', company:'',lane:'',find:''});
     opts.kind = '';
     opts.business = '';
     opts.service = '';

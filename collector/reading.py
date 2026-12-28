@@ -8,7 +8,7 @@ from .dividends import dividend_info
 from .incentives import guarded, read_incentive
 from .transactions import current_scope, eligible, read_transactions
 
-VERSION = 10
+VERSION = 11
 RULES = {
     "项目投资": r"项目总投资|总投资额|投资金额|建设期|投资总额|建成投产|投入生产运营",
     "新增借款披露": r"累计新增借款|借款余额|占上年末净资产",
@@ -59,7 +59,7 @@ RULES = {
     "控制权变化": r"实际控制人|控股股东|一致行动|控制权|表决权|无偿划转",
     "股权与资产划转": r"无偿|划转|转让|工商|权益|过户",
     "金融投资": r"投资|出资|认购|基金份额|期货|衍生品|衍生产品|套期|套保|交易额度|交易金额|合伙|保证金",
-    "重大合同": r"中标|合同额|合同金额|签订|合同总价|终止|履约|签署",
+    "重大合同": r"中标|订单金额|合同额|合同金额|签订|合同总价|终止|履约|签署",
     "金融服务协议": r"存款|贷款|授信|金额|金融服务|额度|签署|续签|财务公司",
     "并购重组": r"交易价格|标的资产|交易方案|支付现金|发行股份|交易金额|持股|收购|资产重组|重整投资|收購|代價|股權",
     "定期报告": r"营业收入|营业总收入|歸屬|營業收入|营收|收益|收入|毛利|溢利|虧損|净利润|淨利潤|營業額|淨額|全年業績|總額|每股盈利|每股虧損|净利|收益总额",
@@ -818,6 +818,69 @@ def repurchase(pages, title):
         return p, body
 
 
+def order_terms(pages, title):
+    """Read an explicitly labelled amount. Never turn a framework ceiling into a sale."""
+    if re.search("进展|变更|终止|补充|取消|撤销|更正|解除|预中标|候选|拟签|预计|意向|验收", title):
+        return
+    document = [flat(unicodedata.normalize("NFKC", p)) for p in pages[:4]]
+    if not document:
+        return
+    front = title + document[0]
+    if re.search("意向性|预计中标|拟中标|可能中标|累计中标|中标候选", front):
+        return
+    if re.search("框架|总限额|金额上限", front):
+        label = r"(?:合同|协议)(?:总金额上限|总限额)"
+        caption = "框架上限"
+        comment = "实际采购以订单为准。"
+    elif "中标" in title:
+        label = r"(?:总中标金额|中标金额)"
+        caption = "中标金额"
+        comment = "签约和履行进度另看后续披露。"
+    elif "订单" in front and re.search(
+        "销售订单|收到.{0,24}采购订单|客户.{0,24}订单", front
+    ):
+        label = "订单金额"
+        caption = "订单金额"
+        comment = "交付及收入确认另看履行进度。"
+    elif re.search("销售合同|重大销售", front):
+        label = r"合同(?:总金额|金额|总价)"
+        caption = "销售合同金额"
+        comment = ""
+    elif "经营合同" in title:
+        label = "合同含税金额"
+        caption = "经营合同含税金额"
+        comment = ""
+    else:
+        return
+    pattern = re.compile(
+        label
+        + r"(?:合计)?[:：]?(?:约为|为|约)?(?:人民币)?(?:约)?("
+        + NUM
+        + r")(亿元|万元|元)(?:人民币)?(\((?:不含税|含税)\))?(?=[,，。;；•、]|$)"
+    )
+    hits, totals = {}, {}
+    for page, text in enumerate(document, 1):
+        for match in pattern.finditer(text):
+            if match[1].startswith("-") or re.search(
+                "前次|上次|原有|上年|此前|已履行|预计|尚未|原合同|截至|累计|去年|同期|拟签|美元|港元|欧元|折合|先前|既往|往年|原订单|上期|未签约",
+                text[max(0, match.start() - 13) : match.start() + 2].split("。")[-1],
+            ):
+                continue
+            if "合计" in match[0]:
+                totals.setdefault(match.groups(), (page, match))
+            hits.setdefault(match.groups(), (page, match))
+    if totals:
+        hits = totals
+    if len(hits) != 1:
+        return
+    page, hit = next(iter(hits.values()))
+    tax = hit[3].replace("(", "（").replace(")", "）") if hit[3] else ""
+    approx = "约 " if "约" in hit[0] else ""
+    if caption != "框架上限" and "暂定" in front:
+        caption = "暂定" + caption
+    return page, f"{caption} {approx}{hit[1]} {hit[2]}{tax}。{comment}"
+
+
 def structured(pages, kind):
     fields = {
         "债务融资": r"实际发行(?:量|金额|总额|规模)|发行总额|票面利率|发行利率",
@@ -899,6 +962,8 @@ def match(pages, code, title, kind, posted, url, *, source_order=None):
         hit = distribution(ls, title)
     if not hit and kind == "股份回购":
         hit = repurchase(ls, title)
+    if not hit and kind in {"重大合同", "经营合同"}:
+        hit = order_terms(source_order or pages, title)
     if not hit:
         ls = current_scope(ls, kind, title)
         hit = structured(ls, kind)

@@ -15,7 +15,15 @@ EDITS = read(ROOT / "collector/brief_notes.json", {})
 def revision():
     # The workflow first tests the last published snapshot. A change to the
     # editorial notes must allow that snapshot as input, then regenerate it.
-    files = ("briefs.py", "brief_notes.json", "custody.py", "mandates.py", "tender_reports.json", "issuer_bids.py")
+    files = (
+        "briefs.py",
+        "brief_notes.json",
+        "custody.py",
+        "mandates.py",
+        "tender_reports.json",
+        "issuer_bids.py",
+        "business_reviews.json",
+    )
     return digest(*((ROOT / "collector" / name).read_text("utf-8") for name in files))
 
 

@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 from . import (
     briefs,
     custody,
+    desks,
     dockets,
     issuer_bids,
     listing_flow,
@@ -310,6 +311,7 @@ def build():
     events.extend(reviewed(docs, "financing_reviews.json"))
     events.extend(reviewed(docs, "plan_reviews.json"))
     events.extend(reviewed(docs, "statement_reviews.json"))
+    events.extend(reviewed(docs, "business_reviews.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -417,8 +419,9 @@ def build():
     mentions = public_index(docs, rows, orgs, TODAY)
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
+    boards = desks.indexes(rows, orgs)
     idx = dict(
-        version=18,
+        version=19,
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,
@@ -434,6 +437,7 @@ def build():
         if key in base:
             idx[key] = base[key]
     bundle = {
+        **boards,
         "index.json": idx,
         "mentions.json": mentions,
         "custody.json": products,
