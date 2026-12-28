@@ -716,8 +716,7 @@
   width: 15px;
   color: #568172;
 }
-.mini-rail,
-.case-rail {
+.mini-rail {
   display: flex;
   align-items: start;
   position: relative;
@@ -727,8 +726,7 @@
 .mini-rail {
   margin: 16px -6px 13px;
 }
-.mini-rail button,
-.case-rail button {
+.mini-rail button {
   flex: 1;
   position: relative;
   min-width: 0;
@@ -739,7 +737,6 @@
   padding: 0;
 }
 .mini-rail time,
-.case-rail time,
 .change-line time,
 .project-row time,
 .point-info time,
@@ -749,7 +746,6 @@
   font-variant-numeric: tabular-nums;
 }
 /* The connector belongs to the axis so it cannot extend a button's hitbox. */
-.case-rail:before,
 .mini-rail:before {
   content: '';
   position: absolute;
@@ -763,17 +759,10 @@
   top: 27px;
   background: #d3e3de;
 }
-:is(.case-rail, .mini-rail):has(> button:nth-child(2):last-child) {
+.mini-rail:has(> button:nth-child(2):last-child) {
   --edge: 25%;
 }
-.case-rail:has(> button:nth-child(4)) {
-  --edge: 12.5%;
-}
-.case-rail:has(> button:only-child):before {
-  content: none;
-}
-.mini-rail i,
-.case-rail i {
+.mini-rail i {
   background: #8caea4;
   box-shadow: 0 0 0 3px white;
   width: 9px;
@@ -783,9 +772,7 @@
   z-index: 1;
 }
 .mini-rail button:last-child i,
-.case-rail button[aria-pressed='true'] i,
-.mini-rail button:hover i,
-.case-rail button:hover i {
+.mini-rail button:hover i {
   background: var(--tone);
   box-shadow: 0 0 0 4px var(--tint);
 }
@@ -1020,67 +1007,6 @@
   font: 500 12px var(--num);
   color: #647a72;
   white-space: nowrap;
-}
-.rail-wrap {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  margin: 22px 0 20px;
-}
-.rail-wrap > button {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  width: 28px;
-  height: 28px;
-  color: var(--deep);
-  margin-top: -18px;
-  flex: none;
-}
-.rail-wrap > button:hover {
-  background: var(--soft);
-}
-.rail-wrap > button:disabled {
-  opacity: 0.32;
-  cursor: default;
-}
-.rail-wrap > button svg {
-  width: 16px;
-}
-.case-rail {
-  max-width: 100%;
-}
-.case-rail button {
-  gap: 9px;
-  line-height: 1.45;
-}
-.case-rail i {
-  width: 10px;
-  height: 10px;
-  background: color-mix(in srgb, var(--tone) 60%, white);
-}
-.case-rail time {
-  font-size: 12.5px;
-}
-.case-rail button b,
-.case-rail button span {
-  display: block;
-  font-size: 13px;
-  font-weight: 530;
-  color: #4c6059;
-  padding: 0 5px;
-  line-height: 1.4;
-}
-.case-rail button span {
-  margin-top: -6px;
-  font-size: 14px;
-  font-weight: 620;
-}
-.case-rail button:is([aria-pressed='true'], :hover) :is(b, span, time) {
-  color: var(--tone);
-  font-weight: 650;
 }
 .point-info {
   display: flex;
@@ -2202,25 +2128,6 @@
   .case-card {
     padding-block: 16px;
   }
-  .rail-wrap {
-    gap: 3px;
-    margin-block: 16px;
-  }
-  .rail-wrap > button {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-  }
-  .case-rail button b,
-  .case-rail button span {
-    font-size: 12px;
-    overflow-wrap: anywhere;
-    padding: 0 2px;
-  }
-  .case-rail button span {
-    font-size: 11.5px;
-    margin-top: -4px;
-  }
   .point-info {
     display: block;
     font-size: 13px;
@@ -2390,28 +2297,6 @@
   #banner .dispatch:has(.turns) h1 {
     font-size: min(22px, 5.35vw);
   }
-}
-.same-step {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  align-items: center;
-  font-size: 12px;
-  color: #61746d;
-  margin-top: -8px;
-}
-.same-step button {
-  font: 500 12px var(--num);
-  color: var(--subtle);
-  padding: 5px 9px;
-  background: var(--light);
-  border-radius: 7px;
-}
-.same-step button[aria-pressed='true'] {
-  color: var(--tone);
-  font-weight: 650;
-  background: var(--tint);
 }
 .month-toggle,
 .phone-brief,

@@ -4,7 +4,7 @@
 // record, and every filter needed to reproduce a view lives in the URL.
 const Boards = (() => {
   const panels = {
-    listed: { daily: '每日公告', cases: '业务进度' },
+    listed: { daily: '每日公告', cases: '业务进度', agents: '合作券商' },
     sec: { managers: '管理人', brokers: '托管机构', products: '新备案产品', daily: '全部动态' },
     pe: { projects: '企业融资', investments: '基金下投', filings: '产品备案', daily: '全部动态' },
   };
@@ -41,7 +41,7 @@ const Boards = (() => {
     return {
       panel,
       lane: panel === 'cases' ? lane : '',
-      company: panel === 'cases' ? q.get('company') || '' : '',
+      company: ['cases','agents'].includes(panel) ? q.get('company') || '' : '',
       node: panel === 'cases' ? q.get('node') || '' : '',
       find: panel !== 'daily' ? (q.get('find') || '').slice(0, 90) : '',
     };
@@ -119,7 +119,7 @@ const Boards = (() => {
     return `<div class="board-tabs" aria-label="${channels[state.ch]}栏目">${Object.entries(panels[state.ch])
       .map(
         ([key, label]) =>
-          `<a href="${url(key, key !== 'daily' ? { year: state.year } : {})}" ${state.panel === key ? 'aria-current="page"' : ''}>${label}</a>`,
+          `<a href="${url(key, key !== 'daily' ? { year: state.year, company: state.company } : {})}" ${state.panel === key ? 'aria-current="page"' : ''}>${label}</a>`,
       )
       .join('')}</div>`;
   }
@@ -132,6 +132,7 @@ const Boards = (() => {
       state.lane ||
       state.month ||
       state.find ||
+      state.kind ||
       state.scope ||
       state.manager ||
       state.broker;
@@ -219,12 +220,19 @@ const Boards = (() => {
       (a, b) => a.date.localeCompare(b.date) || (a.order || 0) - (b.order || 0) || a.id.localeCompare(b.id),
     );
   }
-  function grouped(rows) {
+  const storyKey = (r) => JSON.stringify([r.org, r.lane, r.story || r.id]);
+  function grouped(rows, archive = [], reportingYear = '') {
     const map = new Map();
     for (const r of rows) {
-      const key = JSON.stringify([r.org, r.lane, r.story || r.id]);
+      const key = storyKey(r);
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(r);
+    }
+    // Keep earlier milestones of an active, identified matter across Jan 1.
+    // Order amounts and annual issuer counts always stay in their own year.
+    for (const r of archive) {
+      if (!r.story || r.series || r.lane === 'orders' || r.date.slice(0,4) >= reportingYear) continue;
+      map.get(storyKey(r))?.push(r);
     }
     const groups = [...map.values()].map(sortPoints);
     return groups.sort((a, b) => b.at(-1).date.localeCompare(a.at(-1).date) || b.length - a.length);
@@ -272,63 +280,23 @@ const Boards = (() => {
     if (s.ch === 'all') return sideHome();
     if (!isPrimary()) return '';
     if (s.ch === 'listed') {
-      const idx = await load('board-listed');
+      const [idx] = await Promise.all([load('board-listed'), Partners.prepare()]);
       if (s !== state) return '';
       const rows = years(idx.rows);
-      return preview(rows) + laneList(rows);
+      return Inbox.banner() + preview(rows) + laneList(rows);
     }
     const idx = await load('board-funds');
     const products = s.ch === 'sec' ? await load('custody') : [];
     if (s !== state) return '';
-    return fundSide(idx, products);
+    return fundSide(idx, s.ch==='sec'?secView(products):peView(idx));
   }
 
   // Only the visible page is retained for interactive step navigation.
   const visibleCases = new Map();
-  function trackBody(group, index) {
+  function trackBody(group, index, withTrace=true) {
     const point = group[index],
       n = group.length;
-    const limit = matchMedia('(max-width: 620px)').matches ? 3 : 4;
-    // Monthly updates sometimes repeat the same step for several months.
-    // Collapse adjacent identical stages only, keeping each filing selectable.
-    const stages = [];
-    group.forEach((r, j) => {
-      const prev = stages.at(-1),
-        last = prev && group[prev.at(-1)];
-      if (
-        last &&
-        r.step &&
-        r.step === last.step &&
-        !r.metric &&
-        !last.metric &&
-        r.date !== last.date &&
-        r.step !== r.kind &&
-        r.step !== last.kind
-      )
-        prev.push(j);
-      else stages.push([j]);
-    });
-    const pos = stages.findIndex((step) => step.includes(index)),
-      repeats = stages[pos];
-    const start = Math.max(0, Math.min(stages.length - limit, pos - Math.floor(limit / 2)));
-    const controls = stages.length > limit;
-    const rail =
-      n < 2
-        ? ''
-        : `<div class="rail-wrap">
-      ${controls ? `<button data-shift="-1" aria-label="上一节点" ${index === 0 ? 'disabled' : ''}>${icon('left')}</button>` : ''}
-      <div class="case-rail" role="group" aria-label="按披露日期选择进度">${stages
-        .slice(start, start + limit)
-        .map((stage, j) => {
-          const active = pos === start + j,
-            ref = active ? index : stage.at(-1),
-            r = group[ref];
-          const metric = r.metric || (stage.length > 1 ? stage.length + ' 次披露' : '');
-          return `<button data-point="${ref}" aria-pressed="${active}" aria-label="${esc(r.date + ' ' + shortStep(r) + ' ' + (metric || r.title))}" title="${esc(r.title)}"><time>${shortDay(r.date)}</time><i></i><b>${esc(shortStep(r))}</b>${metric ? `<span>${esc(metric)}</span>` : ''}</button>`;
-        })
-        .join('')}</div>
-      ${controls ? `<button data-shift="1" aria-label="下一节点" ${index === n - 1 ? 'disabled' : ''}>${icon('right')}</button>` : ''}
-      </div>${repeats.length > 1 ? `<div class="same-step" role="group" aria-label="同阶段公告"><span>同阶段</span>${repeats.map((j) => `<button data-point="${j}" aria-pressed="${index === j}">${shortDay(group[j].date)}</button>`).join('')}</div>` : ''}`;
+    const rail = withTrace?Reader.trace(group,index,shortStep):'';
     const title = storyTitle(point);
     const showHeadline = !point.metric && point.title !== title;
     const note = point.note || '';
@@ -355,7 +323,7 @@ const Boards = (() => {
             : `<span title="该月未收录同口径金额"><em>—</em><i></i><small>${i + 1}月</small></span>`;
         }).join('')}</div></div>`;
     }
-    return `${series}${rail}<div class="point-info" aria-live="polite"><div>${n === 1 ? `<time>${shortDay(point.date)}</time>` : ''}${showHeadline ? `<b>${esc(point.title)}</b>` : ''}${note ? `<p>${important(note)}</p>` : !showHeadline && n > 1 ? `<b>${esc(point.title)}</b>` : ''}${!note && n === 1 && !showHeadline ? esc(shortStep(point)) : ''}</div>${more}</div>`;
+    return `${series}${rail}<div class="point-info" aria-live="polite"><div>${n === 1 ? `<time>${shortDay(point.date)}</time>` : ''}${showHeadline ? `<b>${esc(point.title)}</b>` : ''}${note ? `<p>${important(note)}</p>` : !showHeadline && n > 1 ? `<b>${esc(point.title)}</b>` : ''}${!note && n === 1 && !showHeadline ? esc(shortStep(point)) : ''}${Partners.inline(point)}</div>${more}</div>`;
   }
   function caseCard(group) {
     const row = group.at(-1),
@@ -379,18 +347,21 @@ const Boards = (() => {
     const rows = visibleCases.get(card.dataset.trackKey);
     if (!rows || !rows[idx]) return;
     card.dataset.index = String(idx);
-    if (state.page === 1) {
-      state.node = rows[idx].id;
-      history.replaceState(null, '', target({ node: state.node }));
-    }
+    state.node = rows[idx].id;
+    history.replaceState(null, '', target({ node: state.node }));
     const sameCase = new Set(rows.map((r) => r.id));
     highlights = [caseHighlight(rows[idx]), ...highlights.filter((e) => !sameCase.has(e.id))].slice(0, 3);
     spotlight = 0;
     showFeature();
-    $('.case-body', card).innerHTML = trackBody(rows, idx);
+    const panel = document.createElement('template');
+    panel.innerHTML = trackBody(rows,idx,false);
+    for(const cls of ['.point-info','.series']){
+      const next=$(cls,panel.content);
+      if(next)$(cls,card)?.replaceWith(next);
+    }
+    Reader.update(card,idx);
     const count = $('.point-index', card);
     if (count) count.textContent = idx + 1;
-    $('.case-rail [aria-pressed=true]', card)?.focus({ preventScroll: true });
   }
   function listedView(data) {
     const all = years(data.rows),
@@ -402,7 +373,8 @@ const Boards = (() => {
     const choices = pool.map(([id, o]) => [id, o.name + ' · ' + id]);
     const rows = all.filter((r) => (!name || r.org === name) && (!lane || r.lane === lane));
     // Search complete matters, so a match on "第二期" keeps its earlier steps.
-    const groups = grouped(rows).filter(
+    const asOf = year();
+    const groups = grouped(rows, data.rows, asOf).filter(
       (g) =>
         !state.find ||
         g.some((r) =>
@@ -448,8 +420,9 @@ const Boards = (() => {
     const alt = pool.find(([k]) => k === name);
     const label = alt ? alt[1].name : '全部公司';
     const samples = exampleLinks(all);
-    const count = groups.reduce((sum, g) => sum + g.length, 0);
-    const overview = `<div class="board-overview"><span>${esc(label)} · ${lane ? lanes[lane] : '业务进度'}</span><small>${fmt(count)} 条披露　按公告日期</small></div>`;
+    const count = groups.reduce((sum, g) => sum + g.filter(r => r.date.startsWith(asOf)).length, 0);
+    const earlier = groups.some(g => !g[0].date.startsWith(asOf));
+    const overview = `<div class="board-overview"><span>${esc(label)} · ${lane ? lanes[lane] : '业务进度'}</span><small>${fmt(count)} 条披露　${earlier ? '另列往年节点' : '按公告日期'}</small></div>`;
     return `<div class="columns daily boards cases">
     <section class="card read-board"><div class="board-bar">${tabs()}<a class="muted-link" href="#docs?range=all">公告原文${icon('right')}</a></div>
     ${nav}${samples ? `<details class="sample-drawer"><summary>公司追踪${icon('down')}</summary><div class="sample-list"><div>${samples}</div></div></details>` : ''}
@@ -770,7 +743,13 @@ const Boards = (() => {
     const data = await load(s.ch === 'listed' ? 'board-listed' : 'board-funds');
     const products = s.ch === 'sec' ? await load('custody') : [];
     if (s !== state) return '';
-    if (s.ch === 'listed') return listedView(data);
+    if (s.ch === 'listed') {
+      await Partners.prepare(data);
+      if (s !== state) return '';
+      if (s.panel === 'agents')
+        return Partners.page(data, {tabs, search, filters, year, yearSelect, noMatch});
+      return listedView(data);
+    }
     const sec = s.ch === 'sec';
     const view = sec ? secView(products) : peView(data);
     // Keep the banner in the same reporting period and selection as the list.
@@ -809,7 +788,7 @@ const Boards = (() => {
   document.addEventListener('submit', (ev) => {
     if (!ev.target.matches('.board-search')) return;
     ev.preventDefault();
-    goto({ find: $('input', ev.target).value.trim(), node: '' }, false, false, false);
+    goto({ find: $('input', ev.target).value.trim(), node: '', ...(state.panel==='agents'?{scope:''}:{}) }, false, false, false);
   });
   document.addEventListener(
     'search',
@@ -871,6 +850,7 @@ const Boards = (() => {
     tabs,
     routeFields,
     renderBoard,
+    movePoint,
     isBoard,
     isPrimary,
     groupDaily,
