@@ -76,6 +76,10 @@ EXCLUDE = re.compile(
 )
 NAMES = "(?:" + "|".join(re.escape(s) for s in sorted(FIRMS, key=lambda s: (-len(s), s))) + ")"
 PARENS = r"(?:[（(][^）)。]{1,62}[）)])?"
+# For a signed verification opinion require both the named deal in the title
+# and an explicit self-identification in the same clause of the opening pages.
+TRANSACTION = re.compile(r"购买资产|重大资产(?:重组|出售|购买)|资产购买|发行股份.{0,40}购买|购买.{0,51}股权")
+ADVISER = re.compile("(" + NAMES + ")" + PARENS + r"(?:作为|担任)([^。;!?]{1,202}?)独立财务顾问")
 BRANCH = r"(?:[\u4e00-\u9fa5]{2,18}(?:营业部|分公司))?"
 GUARD = re.compile(
     "拟|预计|可能|尚未|未聘|未委托|不再|若|将由|未能|须经|遴选|候选|选聘公告|已终止|原任|前任|不涉及|计划由|计划在|意向|有意|终止聘任"
@@ -161,6 +165,19 @@ def body_roles(title, pages):
         if "证券" not in s and "中国国际金融" not in s:
             continue
         if people and p <= 4:
+            if len(people) == 1 and TRANSACTION.search(title) and "持续督导" not in title:
+                for signed in ADVISER.finditer(s):
+                    before = re.split(r"[。;!?]", s[max(0, signed.start() - 14) : signed.start()])[-1]
+                    if (
+                        signed[1] == people[0]
+                        and TRANSACTION.search(signed[2])
+                        and not GUARD.search(before)
+                        and not re.search(
+                            "不再|未担任|终止|解除|变更为|另聘|改聘|拟聘|原独立|其他独立|原任|前任|投资人|债权人|及其聘请|证券(?:股份|有限)|律师事务所|另由|改由|受聘于",
+                            signed[2],
+                        )
+                    ):
+                        found.setdefault((signed[1], "ma"), p)
             for name in people:
                 if name not in s:
                     continue

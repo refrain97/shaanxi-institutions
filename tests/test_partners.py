@@ -91,6 +91,22 @@ class Provider(unittest.TestCase):
         self.assertEqual(p.category("check", FIRM), "review")
         self.assertEqual(p.category("buyback", ""), "open")
 
+    def test_adviser_named_only_in_the_body_of_a_signed_opinion(self):
+        title = FIRM + "关于甲公司发行股份购买资产之部分股份解禁的核查意见"
+        sentence = (
+            FIRM
+            + "（以下简称“本机构”）作为甲公司发行股份购买资产暨关联交易的独立财务顾问，对本次流通出具意见。"
+        )
+        self.assertEqual(p.body_roles(title, ["封面", sentence]), [["ma", FIRM, 2]])
+        self.assertFalse(p.body_roles(title, [sentence.replace(FIRM, OTHER)]))
+        self.assertFalse(p.body_roles(title, [sentence.replace("作为", "拟作为")]))
+        self.assertFalse(p.body_roles(title, ["不再" + sentence]))
+        self.assertFalse(p.body_roles(title, [sentence.replace("作为", "作为债权人")]))
+        self.assertFalse(
+            p.body_roles(title, [FIRM + "作为甲公司购买资产的主承销商，" + OTHER + "担任独立财务顾问。"])
+        )
+        self.assertFalse(p.body_roles(FIRM + "关于甲公司理财的核查意见", [sentence]))
+
     def test_reuse_normal_reader_and_carry_only_failed_candidates(self):
         old, a, b, c, d = map(source, range(5))
         hit = [["buyback", OTHER, 1]]
