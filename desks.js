@@ -61,13 +61,12 @@ const Boards = (() => {
   const yearSelect = () =>
     yearOpts().length === 1
       ? `<span class="board-year">${year()} 年</span>`
-      : selection(
-          'year',
-          yearOpts().map((y) => [y, y + ' 年']),
-          '今年',
-          state.year,
-        );
-  const readMonth = () => (/^(0[1-9]|1[0-2])$/.test(state.month) ? state.month : '');
+      : `<label class="select"><select data-filter="year" aria-label="统计年份">${yearOpts()
+          .map((y) => `<option value="${y}" ${y === year() ? 'selected' : ''}>${y}</option>`)
+          .join('')}</select>${icon('down')}</label>`;
+  const currentMonthCount = () => (year() === info.today.slice(0, 4) ? Number(info.today.slice(5, 7)) : 12);
+  const readMonth = () =>
+    /^(0[1-9]|1[0-2])$/.test(state.month) && Number(state.month) <= currentMonthCount() ? state.month : '';
   const isBoard = () => state.view === 'feed' && state.panel && state.panel !== 'daily';
   const isPrimary = () => state.view === 'feed' && Object.hasOwn(panels, state.ch);
   const quickLabel = (k) =>
@@ -373,6 +372,9 @@ const Boards = (() => {
     </div>
     <div class="case-body">${trackBody(group, current)}</div></article>`;
   }
+  function caseHighlight(e) {
+    return { ...e, title: e.metric ? storyTitle(e) + ' · ' + shortStep(e) + ' ' + e.metric : e.title };
+  }
   function movePoint(card, idx) {
     const rows = visibleCases.get(card.dataset.trackKey);
     if (!rows || !rows[idx]) return;
@@ -381,6 +383,10 @@ const Boards = (() => {
       state.node = rows[idx].id;
       history.replaceState(null, '', target({ node: state.node }));
     }
+    const sameCase = new Set(rows.map((r) => r.id));
+    highlights = [caseHighlight(rows[idx]), ...highlights.filter((e) => !sameCase.has(e.id))].slice(0, 3);
+    spotlight = 0;
+    showFeature();
     $('.case-body', card).innerHTML = trackBody(rows, idx);
     const count = $('.point-index', card);
     if (count) count.textContent = idx + 1;
@@ -415,20 +421,15 @@ const Boards = (() => {
           ),
         ),
     );
-    if (groups.length && (name || lane || state.find)) {
-      highlights = groups.slice(0, 3).map((g) => {
-        const e = g.at(-1);
-        return { ...e, title: e.metric ? storyTitle(e) + ' · ' + shortStep(e) + ' ' + e.metric : e.title };
-      });
-      spotlight = 0;
-      showFeature();
-    }
     const order = groups.filter((g) => g.at(-1).series);
     const featured = groups.filter((g) => g.at(-1).metric && !g.at(-1).series);
     const plain = groups.filter((g) => !g.at(-1).metric);
     const list = name || lane === 'orders' ? [...order, ...featured, ...plain] : groups;
     const selected = state.node ? list.findIndex((g) => g.some((e) => e.id === state.node)) : -1;
     if (selected > 0) list.unshift(...list.splice(selected, 1));
+    highlights = list.slice(0, 3).map((g) => caseHighlight(g.find((e) => e.id === state.node) || g.at(-1)));
+    spotlight = 0;
+    showFeature();
     const nav = filters(
       selection('company', choices, '全部公司', name) +
         selection('lane', lanes, '全部业务', lane) +
@@ -486,7 +487,7 @@ const Boards = (() => {
   function monthSelect() {
     return selection(
       'month',
-      Array.from({ length: 12 }, (_, i) => [String(i + 1).padStart(2, '0'), i + 1 + ' 月']),
+      Array.from({ length: currentMonthCount() }, (_, i) => [String(i + 1).padStart(2, '0'), i + 1 + ' 月']),
       '全年',
       readMonth(),
     );
@@ -627,7 +628,7 @@ const Boards = (() => {
     const note = Object.values(query).some(Boolean)
       ? '按当前筛选范围统计全年各月的备案。'
       : '按中基协备案日期，含历史名单产品。';
-    return { html, charts, note };
+    return { html, charts, note, visible: filterMonth(series) };
   }
   function filingRow(r, sec = false) {
     const o = orgs[r.org],
@@ -729,8 +730,11 @@ const Boards = (() => {
         monthSelect() +
         search(filings ? '查产品、编号或管理人' : '查企业、投资方或轮次'),
     );
+    const period = readMonth() ? monthBounds(year() + '-' + readMonth()) : annualPeriod(year());
+    const filingLink = (kind, label) =>
+      `<a href="${url('daily', { kind, ...period, text: state.find })}">${label}${icon('right')}</a>`;
     const details = filings
-      ? `<a href="${annualLink('pe', scope === 'linked' ? '陕西关联备案' : '产品备案')}">备案明细${icon('right')}</a>`
+      ? `<span class="filing-links">${scope === 'linked' ? '' : filingLink('产品备案', '本地明细')}${scope === 'local' ? '' : filingLink('陕西关联备案', '关联明细')}</span>`
       : '<a href="#tracks?scope=projects">项目进度与出资明细' + icon('right') + '</a>';
     const caption = `<div class="roster-info"><span>${hits.length} ${filings ? '只' : '条'}<span class="scope-caution"> · ${help}</span></span>${details}</div>`;
     const list = hits.length
@@ -757,7 +761,7 @@ const Boards = (() => {
         filings ? query : { scope: 'local' },
       );
     const note = `下投按披露月，同轮合计一条。${carried ? '其中 ' + carried + ' 条往年已报。' : ''}${!filings || scope === 'local' ? '备案只计本地管理人。' : scope === 'linked' ? '仅计陕西关联备案。' : '备案含陕西关联产品。'}`;
-    return { html, charts, note };
+    return { html, charts, note, visible: hits };
   }
   async function renderBoard(s) {
     lastContent = [];
@@ -766,25 +770,27 @@ const Boards = (() => {
     const data = await load(s.ch === 'listed' ? 'board-listed' : 'board-funds');
     const products = s.ch === 'sec' ? await load('custody') : [];
     if (s !== state) return '';
-    if (s.ch === 'listed') {
-      highlights = featureRows(recent.filter((r) => r.tags.includes('listed') && r.biz));
-      spotlight = 0;
-      showFeature();
-      return listedView(data);
-    }
+    if (s.ch === 'listed') return listedView(data);
     const sec = s.ch === 'sec';
-    const selected = sec ? products : data.rows;
-    const ids = new Set(selected.map((r) => r.id));
+    const view = sec ? secView(products) : peView(data);
+    // Keep the banner in the same reporting period and selection as the list.
+    const details = new Map(recent.map((r) => [r.id, r]));
     highlights = featureRows(
-      recent.filter((r) => ids.has(r.id) && (sec || r.kind === '基金下投' || r.kind === '被投企业融资')),
+      view.visible.slice(0, 60).map(
+        (r) =>
+          details.get(r.id) || {
+            ...r,
+            tags: [s.ch],
+            kind: sec ? '产品备案' : r.kind,
+            headline: r.kind === '基金下投' ? r.title : undefined,
+          },
+      ),
     );
-    if (!highlights.length) highlights = featureRows(recent.filter((r) => ids.has(r.id)));
     spotlight = 0;
     showFeature();
     const tool = sec
       ? `<a class="muted-link" href="${custURL({ level: 'matrix' })}">托管矩阵${icon('right')}</a>`
       : `<a class="muted-link" href="#tracks?scope=projects">项目档案${icon('right')}</a>`;
-    const view = sec ? secView(products) : peView(data);
     return `<div class="columns daily boards ${s.ch}-board">
       <section class="card read-board"><div class="board-bar">${tabs()}<div>${yearSelect()}${tool}</div></div>
       ${view.html}</section>
