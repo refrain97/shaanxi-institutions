@@ -302,7 +302,7 @@ def run():
                 return safe_application(previous.get(m["code"], {}).get("application"), result)
             return result
 
-        completed, failures, attempted = failed_then_retry(active, lookup)
+        completed, failures, attempted = failed_then_retry(active, lookup, probe=reports[0]["done"] == 0)
         for code, result in completed.items():
             m = people[code]
             if task == filings:

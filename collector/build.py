@@ -21,6 +21,7 @@ from . import (
     oversight,
     positions,
     progress,
+    underwriting,
 )
 from .base import (
     DATA,
@@ -151,6 +152,10 @@ def reviewed(docs, filename="reviewed.json"):
             sid, pages = COMPANIONS[k]
             check(sid in docs and docs[sid][1:3] == [code, d], "配套文件日期或主体不符 " + sid)
             links.append([docs[sid][4], docs[sid][3], pages])
+        if k == "c1225751369":
+            basis = docs["c1225722023"]
+            check(basis[1:3] == [code, "2026-12-12"] and "科技创新债券" in basis[3], "斯瑞科创债方案错位")
+            links.append([basis[4], basis[3], "2026-12-12 · 第 1–2 页"])
         out.append(
             dict(
                 id=k,
@@ -334,6 +339,7 @@ def build():
     events.extend(reviewed(docs, "business_reviews.json"))
     events.extend(reviewed(docs, "partner_events.json"))
     events.extend(reviewed(docs, "operating_reviews.json"))
+    events.extend(reviewed(docs, "debt_reviews.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -444,7 +450,9 @@ def build():
     briefs.prepare(rows, products, orgs)
     boards = desks.indexes(rows, orgs)
     boards["maturities.json"] = maturities.build(TODAY)
+    boards["underwriting.json"] = underwriting.build(TODAY)
     boards["partners.json"] = partners.build(docs, boards["board-listed.json"]["rows"])
+    underwriting.attach(boards["partners.json"], boards["underwriting.json"], orgs)
     boards.update(opportunities.indexes(rows, orgs, boards["board-listed.json"], boards["partners.json"], TODAY))
     boards["signal-docs.json"] = signals.document_watch(
         docs,
@@ -462,7 +470,7 @@ def build():
         boards["partners.json"]["rows"],
     )
     idx = dict(
-        version=22,
+        version=23,
         workRevision=opportunities.revision(),
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],

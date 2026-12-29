@@ -12,6 +12,7 @@
 - 在项目旁点「跟进」可记下是否联系、下次联系日，晨报优先展示已到期及未来七天的安排。[我的跟进](https://refrain97.github.io/shaanxi-institutions/#opportunities?scope=mine)保留跨年记录。个人记录只在当前浏览器，清理站点数据会删除，网站关闭时不推送消息。个人联系状态与公开项目阶段、公告待看标记相互独立。
 - [证券招采](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=tender)列出融资和到期线索、采购意向、选聘公告与结果。先确认文件获取资格和时间，已领标的项目再核对递交截止。只有候选人公示的项目不会推为最终中标。更正后须按最新公告重核。
 - [债券到期](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=debt&level=maturity)默认看未来六个月，可选一个月、三个月、十二个月和全部期限。来源包括[上海清算所流通要素](https://www.shclearing.com.cn/xxpl/jyltysgg/)和[上交所债券资料](https://bond.sse.com.cn/disclosure/info/cb/)，按发行人全称及代码核对。可用目录有限，不涵盖全部市场。显示原发行额与约定到期日，实际兑付须另查。到期不代表已启动新融资或券商选聘。
+- [债券承办](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=debt&level=underwriting)按[上交所债券项目信息平台](https://bond.sse.com.cn/bridge2/information/)陕西目录的最新更新日归年，另列原受理日期和拟发行额。可按发行人、原始权益人或机构查找。阶段只对应审核进度，不据此认定已发行或选聘中。承销分工以募集说明书等原文为准，拟任机构单独标注。
 
 ## 读日报
 
@@ -107,6 +108,9 @@
 每次刷新会从月度档案生成 `board-listed.json` 和 `board-funds.json`。发布前逐条核对业务分类、进度节点、基金投资和备案记录。网页按栏目加载，点开详情再读取对应档案。
 
 ### 补查与发布保护
+
+- 日常刷新中，目录采集满 40 分钟后停止发起新的目录请求。已读资料正常核对，缺项沿用旧记录并标记待补查，为正文提取、校验和发布预留时间。年度重查单独运行，沿用工作流时限。
+- 中基协注册地、办公地两份名录均未读到时，产品和管理人详情各先试两家。两家均连接失败时先等候补查，任一恢复后继续逐家核验。未能读取的机构保留原资料和核对时间。
 
 - 期权数量以份列示，限制性股票以股列示。价格调整先找本次调整结果或前后价格对照。旧的审批程序、股东会决议和实际登记分开归档。员工持股计划开户仅提取日期和持股状态。不能确定新价格或日期时留待复核。
 

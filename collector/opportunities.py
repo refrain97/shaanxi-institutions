@@ -11,6 +11,7 @@ RELATED = {
     "sf9142ccc48cbc443": "供销大集 · 北京新合作 7 亿元 CMBS",
     "s10bee8375d7348a3": "供销大集 · 北京新合作 7 亿元 CMBS",
     "sbb429aedcb6f16d6": "隆基绿能 · 隆22转债",
+    "s04d047cbdebcd5cf": "斯瑞新材 · 2026 年 8 亿元科创债注册方案",
 }
 DEBT = re.compile(
     r"公司债|债券|科创债|可转债|可转换公司债|转债|中期票据|短期融资券|超短融|短融|非金融企业债务融资工具|定向债务融资工具|资产证券化|资产支持|(?:CMBS|ABS|ABN|DFI|PPN|REITs?|MTN|SCP)(?![A-Za-z])",
@@ -260,7 +261,7 @@ def appointments(e, known, roles):
         ]
         if not eligible:
             continue
-        code, day, page, title, url = max(eligible, key=lambda d: d[1])
+        code, day, page, title, url = max(eligible, key=lambda d: (bool(d[2]), d[1]))
         proofs.append([roles[link["role"]], link["firm"], day, page, url])
     return sorted(proofs)
 
@@ -313,6 +314,12 @@ def point_for(e, point, lane, orgs, known, roles):
         item["number"] = e["number"]
     if roles_for_item := appointments(e, known, roles):
         item["firms"] = roles_for_item
+    if e["id"] in {"sf9142ccc48cbc443", "s10bee8375d7348a3"}:
+        check(e["org"] == "000564.SZ" and e["date"] >= "2026-12-04", "北京新合作方案错位")
+        item["proposed"] = [
+            "拟任计划管理人", "申万宏源证券资产管理有限公司",
+            "https://static.cninfo.com.cn/finalpage/2026-12-04/1225707031.PDF#page=1",
+        ]
     tags = sorted(set(e["tags"]) & {"listed", "sec", "pe", "state", "ipo", "risk", "deal", "tender"})
     if tags:
         item["tags"] = tags

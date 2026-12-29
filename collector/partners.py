@@ -436,5 +436,9 @@ def build(docs, board):
     return bundle(docs, board, auto, update.get("retry", prior.get("retry", {})))
 
 
-def verify(saved, docs, board, version=22):
-    check(saved == bundle(docs, board, saved["auto"], saved["retry"], version), "项目机构、公告或关联节点错位")
+def verify(saved, docs, board, version=22, orgs=None):
+    expected = bundle(docs, board, saved["auto"], saved["retry"], version)
+    if version >= 23:
+        from . import underwriting
+        underwriting.attach(expected, read(DATA / "underwriting.json"), orgs)
+    check(saved == expected, "项目机构、公告或关联节点错位")

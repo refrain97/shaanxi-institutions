@@ -172,6 +172,7 @@ const Workbench = (() => {
     return order(row.status, diff(day, row.date) > 60 ? '较早披露，待更新' : row.step || '', '');
   }
   function actions(r) {
+    if (r.issue) return '';
     if (r.stale) return '先核对最近进展，再决定是否联系。';
     if (r.hint) return r.hint;
     if (r.lane === 'product') return '核对现有托管安排，下次发产品前了解托管和交易需求。';
@@ -199,6 +200,9 @@ const Workbench = (() => {
       if (/股权/.test(r.title + (r.note || ''))) return '了解拟投企业、投资进度及项目对接需求。';
       return '了解投资分项和资金来源，确认哪些项目需要外部服务。';
     }
+    if (r.lane === 'debt' && r.proposed) return '方案已列明拟任管理人，核实最终委任与发行进度。';
+    if (r.lane === 'debt' && r.firms?.some(([role]) => /承销/.test(role)))
+      return '已披露承销分工，关注分期发行与销售安排。';
     if (r.lane === 'debt' && /转股|下修|赎回/.test(r.title)) return '核对转股窗口和后续公告。';
     if (r.lane === 'debt' && /已注册|同意注册|获批|获准注册/.test(r.title + (r.step || '')))
       return '核实主承销安排和分期发行计划。';
@@ -262,6 +266,38 @@ const Workbench = (() => {
     });
   }
   const dueSort = (a, b) => (a.next || '9999').localeCompare(b.next || '9999') || byDay(a, b);
+  const issueRole = (issue) => (issue.type === 'ABS' ? '计划管理人' : '承销商/管理人');
+  const issueType = (issue) => (issue.type === '私募' ? '私募债' : issue.type);
+  function issueProjects(book, year, allYears) {
+    const listed = new Map(
+      Object.entries(orgs)
+        .filter(([, o]) => o.kind === 'listed' && o.full)
+        .map(([id, o]) => [o.full, id]),
+    );
+    return book.rows
+      .filter((r) => allYears || r.updated.startsWith(year))
+      .map((r) => {
+        const issuers = r.issuer.split(/[,，]/);
+        const key = 'sse-' + r.id;
+        return {
+          id: key,
+          key,
+          issue: r,
+          org: listed.get(r.issuer),
+          lane: 'underwriting',
+          points: [],
+          tags: [],
+          date: r.updated,
+          name: issuers.length > 1 ? issuers[0] + '等 ' + issuers.length + ' 家' : r.issuer,
+          title: r.name,
+          status: ['终止', '通过', '未通过', '注册生效'].includes(r.stage) ? 'closed' : 'live',
+          access: r.stage,
+          source: '上交所',
+          level: '交易所项目页',
+          url: 'https://bond.sse.com.cn/bridge2/information/index_detail.shtml?bound_id=' + r.id,
+        };
+      });
+  }
   function score(p, day) {
     if (p.can && p.next && (p.lane === 'tender' || diff(p.next.slice(0, 10), day) <= 7)) return 0;
     if (p.stale) return 9;
@@ -298,10 +334,15 @@ const Workbench = (() => {
           p.lane,
           p.kind,
           p.number,
+          p.issue?.issuer,
+          p.issue?.stage,
+          p.issue?.type,
+          p.issue?.firms.join(' '),
           ...p.points.flatMap((r) => [
             r.title,
             r.note,
             r.number,
+            r.proposed?.[1],
             ...(r.firms || []).flatMap((f) => f.slice(0, 2)),
           ]),
           ...(p.bonds || []).flatMap((r) => [r.code, r.name]),
@@ -331,6 +372,18 @@ const Workbench = (() => {
       if (lead.length === 4) break;
       if (unique.has(r.name) || !r.id || weak(r)) continue;
       unique.add(r.name);
+      if (r.issue) {
+        lead.push({
+          summaryLead:
+            cnDate(r.date, r.date.slice(0, 4) !== info.today.slice(0, 4)) + '更新 · ' + r.issue.stage,
+          title: shortBroker(r.name) + '　' + issueType(r.issue) + '拟发行 ' + r.issue.amount + ' 亿元',
+          href: target(
+            { view: 'opportunities', kind: 'debt', level: 'underwriting', year: s.year, text: r.issue.name },
+            true,
+          ),
+        });
+        continue;
+      }
       if (r.bonds) {
         lead.push({
           summaryLead: '债券到期 · ' + (r.next ? '融资线索' : '历史回看'),
@@ -381,6 +434,15 @@ const Workbench = (() => {
       'work-original' + (weak(r) ? ' uncertain' : ''),
     );
   function broker(r) {
+    if (r.issue) {
+      const { firms } = r.issue;
+      const names = firms.slice(0, 3).map(shortBroker).join('、') || '待核实';
+      return `<div class="work-broker"><span class="work-proof">${issueRole(r.issue)}　<b>${esc(names)}</b>${firms.length > 3 ? ' 等 ' + firms.length + ' 家' : ''}</span></div>`;
+    }
+    if (r.proposed && !r.firms?.length) {
+      const [role, name, url] = r.proposed;
+      return `<div class="work-broker">${external(url, esc(role) + '　<b>' + esc(shortBroker(name)) + '</b> 方案第 1 页' + icon('up'), 'work-proof')}</div>`;
+    }
     if (!r.firms?.length) return '';
     return `<div class="work-broker">${r.firms.map(([role, firm, date, page, url]) => external(url + (page ? '#page=' + page : ''), esc(role) + '　<b>' + esc(shortBroker(firm)) + '</b> ' + (page ? '第 ' + esc(page) + ' 页' : '原文') + icon('up'), 'work-proof')).join('')}</div>`;
   }
@@ -391,6 +453,16 @@ const Workbench = (() => {
     return `<span>${esc(label)} <time>${esc(dateRow(pair))}</time></span>`;
   }
   function trail(p) {
+    if (p.issue) {
+      const r = p.issue;
+      return `<div class="work-proof-list">
+        <div class="work-story">${esc(r.name)}</div>
+        <p class="work-fact">${r.type === 'ABS' ? '原始权益人' : '发行人'}　${esc(r.issuer.replace(/[,，]/g, '、'))}</p>
+        <p class="work-fact">${issueRole(r)}　${esc(r.firms.join('、') || '待核实')}</p>
+        <div class="work-dates"><span>受理日期 <time>${r.accepted || '待核'}</time></span><span>更新日期 <time>${r.updated}</time></span>${source(p, true)}</div>
+        <p class="quiet">按交易所列名展示，先后顺序不代表牵头或联席。实际发行情况另查发行文件。</p>
+        ${p.org ? `<div class="work-jump"><a href="${Partners.url({ company: p.org, year: p.date.slice(0, 4) })}">${esc(orgs[p.org].name)}的合作券商与分工${icon('right')}</a></div>` : ''}</div>`;
+    }
     if (p.bonds) {
       return `<div class="work-proof-list bond-list">${p.bonds.map((b) => `<div><time>${b.due}</time><b>${esc(b.name)}</b><span>${esc(b.code)}</span><span>发行额 ${esc(b.value)} 亿元</span>${external(b.url, (b.market === 'SHC' ? '上海清算所' : '上交所') + icon('up'), 'work-original')}</div>`).join('')}<p class="quiet">按原发行资料的约定到期日排列。回售、赎回和提前偿还可能改变实际金额及日期。</p></div>`;
     }
@@ -423,11 +495,14 @@ const Workbench = (() => {
     return '';
   }
   function evidence(p) {
+    if (p.issue)
+      return `<details class="work-trail"><summary>承办明细与出处 ${icon('down')}</summary>${trail(p)}</details>`;
     const count = p.points.length + (p.opening ? 1 : 0);
     return `<details class="work-trail"><summary>${p.bonds ? `查看 ${p.bonds.length} 只债券` : count > 1 ? `${count} 份披露 · 看进展` : '详情与出处'} ${icon('down')}</summary>${trail(p)}</details>`;
   }
   function leadName(p) {
     if (
+      p.issue ||
       p.bonds ||
       p.lane === 'tender' ||
       p.lane === 'rights' ||
@@ -438,6 +513,16 @@ const Workbench = (() => {
     return `<button class="work-name" data-org="${esc(p.org)}">${esc(p.name)}</button>`;
   }
   function titleStrip(p) {
+    if (p.issue)
+      return external(
+        p.url,
+        esc(
+          p.title.startsWith(p.name) && p.title.length > p.name.length + 5
+            ? p.title.slice(p.name.length)
+            : p.title,
+        ),
+        'work-title',
+      );
     const prefix =
       p.name.length < 15 && p.title.startsWith(p.name) && p.title.length - p.name.length > 5 ? p.name : '';
     const name = p.title.slice(prefix.length).replace(/^\s*(?:·|：)?\s*/, '') || p.title;
@@ -450,6 +535,8 @@ const Workbench = (() => {
     return todo ? `<p class="work-tip"><span>跟进</span>${esc(todo)}</p>` : '';
   }
   function note(p) {
+    if (p.issue)
+      return `<p class="work-fact">${esc(issueType(p.issue))} · <strong>拟发行 ${esc(p.issue.amount)} 亿元</strong> · ${p.issue.accepted ? `受理于 <time>${p.issue.accepted}</time>` : '受理日待核'}</p>`;
     const body = shortNotes[p.id] || p.note;
     if (!body || body === p.title || (p.lane === 'tender' && p.dates?.length)) return '';
     return `<p class="work-fact">${important(body)}</p>`;
@@ -462,7 +549,7 @@ const Workbench = (() => {
       <div class="work-head">
         ${leadName(p)}<span class="work-category cat-${esc(p.lane)}">${esc(lanes[p.lane])}</span>${status(p)}
         ${subtitle && subtitle.length <= 16 && subtitle !== p.title ? `<small class="work-access${p.can ? ' new' : ''}">${esc(subtitle)}</small>` : ''}
-        <div class="work-when">${p.bonds ? '' : `<time>${p.date}</time>`}${source(p)}</div>
+        <div class="work-when">${p.bonds ? '' : `<time>${p.issue ? '更新 ' : ''}${p.date}</time>`}${source(p)}</div>
       </div>
       <div class="work-main"><div>${titleStrip(p)}${note(p)}${nextDates(p)}${broker(p)}${hintText(p)}</div>
       <aside>${follow(p, plans, day)}${exp?.next && exp.next <= day ? `<span class="plan-late">${exp.next === day ? '今日联系' : '已到联系日'}</span>` : ''}</aside></div>
@@ -500,7 +587,7 @@ const Workbench = (() => {
   }
   function relevant(p, kind) {
     if (!kind) return true;
-    if (kind === 'debt') return ['debt', 'maturity'].includes(p.lane);
+    if (kind === 'debt') return ['debt', 'maturity', 'underwriting'].includes(p.lane);
     if (kind === 'court') return p.lane === 'court';
     if (kind === 'state') return p.tags.includes('state') || p.lane === 'rights';
     return p.tags.includes(kind);
@@ -524,18 +611,21 @@ const Workbench = (() => {
             r.status !== 'closed' &&
             diff(day, r.date) <= 60 &&
             !weak(r) &&
-            /拟注册|同意注册|通过.*(?:发行|方案)|受理.*(?:债|证券)|拟申报|发行预案|申请注册|拟发行|获准注册/.test(
+            !r.points.some((point) => point.proposed || point.firms?.length) &&
+            /拟注册|(?:董事会|股东会).*通过|拟申报|发行预案|申请注册|拟发行|拟申请/.test(
               r.title + (r.step || ''),
             ) &&
-            !/付息|转股|赎回|兑付/.test(r.title),
+            !/同意注册|获准注册|获批|注册生效|已注册|已受理|已确定|主承销|发行完成|付息|转股|赎回|兑付|中标|挂牌|停止交易|审核通过/.test(
+              r.title + (r.step || ''),
+            ),
         )
         .sort(byDay),
       (r) => r.org,
     ).map((a) => a[0]);
     const list = [...issuers.slice(0, 2), ...bonds.slice(0, 2)];
     if (!list.length) return '';
-    return `<aside class="pre-bid"><div class="work-side-title"><h2>选聘前可联系</h2><a href="${work({ kind: 'debt' })}">融资计划与到期日${icon('right')}</a></div>
-      <p class="work-muted">仅为融资线索，是否另行选聘承销商需向发行人确认。</p>
+    return `<aside class="pre-bid"><div class="work-side-title"><h2>提前了解融资需求</h2><a href="${work({ kind: 'debt' })}">融资计划与到期日${icon('right')}</a></div>
+      <p class="work-muted">融资方案和约定到期日仅作线索，先核实是否已有承销安排。${external('https://zct.xacin.com.cn/bidding', '到西安招采通查「招标计划」' + icon('up'), 'work-original')}</p>
       <div class="pre-bid-list">${list.map((p) => `<a href="${work({ kind: 'debt', level: p.lane, text: p.name })}"><b>${esc(shortBroker(p.name))}</b><span>${p.bonds ? short(p.next, day) + ' · ' + esc(p.bonds[0].name) + ' 到期' : esc(p.title)}</span></a>`).join('')}</div>
     </aside>`;
   }
@@ -564,19 +654,25 @@ const Workbench = (() => {
     const saved = s.scope === 'mine',
       allYears = saved || s.year === 'all';
     const kind = Object.hasOwn(sectors, s.kind) ? s.kind : '';
-    const [data, book, rows] = await Promise.all([
+    const withIssues = Boolean(info.revisions.underwriting);
+    const [data, book, rows, register] = await Promise.all([
       load('morning'),
       load('maturities'),
       readYears(allYears ? years : [year]),
+      withIssues && (s.level === 'underwriting' || saved || (s.text && (!kind || kind === 'debt')))
+        ? load('underwriting')
+        : null,
     ]);
     if (s !== state) return '';
-    const lanes = { ...data.lanes, maturity: '债券到期' };
+    const lanes = { ...data.lanes, maturity: '债券到期', underwriting: '上交所债券承办' };
     const band = Object.hasOwn(bands, s.month) ? s.month : '6';
     const isArchive = !allYears && year !== info.today.slice(0, 4);
     const deadline = band === 'all' || saved;
     const window = dueGroups(book, day, deadline ? 6 : Number(band), deadline);
     const projects = opportunities(rows, now);
     if (!isArchive) projects.push(...window);
+    const directory = register ? issueProjects(register, year, allYears) : [];
+    projects.push(...directory);
     const seen = new Map(projects.map((p) => [p.key, p]));
     catalog = seen;
     const plans = contacts();
@@ -584,12 +680,14 @@ const Workbench = (() => {
     const options = Object.fromEntries(
       Object.entries(lanes).filter(([k]) => subset.some((p) => p.lane === k)),
     );
+    if (withIssues && (!kind || kind === 'debt')) options.underwriting = lanes.underwriting;
     const level = Object.hasOwn(options, s.level) ? s.level : '';
     const scoped = subset.filter((p) => (!level || p.lane === level) && projectMatch(p, s.text));
     const scope = saved ? 'mine' : Object.hasOwn(stages, s.scope) ? s.scope : '';
     const filtered = scoped.filter((p) => !scope || (saved ? plans.has(p.key) : p.status === scope));
     const justBonds = level === 'maturity';
-    const recentOnly = s.from === '7';
+    const justIssues = level === 'underwriting';
+    const recentOnly = s.from === '7' && !justIssues;
     const kept = recentOnly ? filtered.filter((p) => daysAhead(p, day, 7).length) : filtered;
     for (const p of kept) if (recentOnly) p.sortDay = daysAhead(p, day, 7)[0][0];
     const sorted = kept.sort(
@@ -600,7 +698,7 @@ const Workbench = (() => {
           ? (a, b) => a.sortDay.localeCompare(b.sortDay) || byDay(a, b)
           : justBonds
             ? dueSort
-            : scope === 'closed' || isArchive
+            : scope === 'closed' || isArchive || justIssues
               ? byDay
               : priority(day),
     );
@@ -614,24 +712,31 @@ const Workbench = (() => {
         : '';
     const intro = saved
       ? '联系计划保存在当前浏览器。项目进度按公开披露更新。'
-      : isArchive
-        ? '按披露年份回看，最新进展请查本年或历年。'
-        : justBonds
-          ? '按发行资料的约定到期日归集。金额为发行额，是否接续融资、是否选聘均需确认。'
-          : kind === 'tender'
-            ? '先看采购意向和领标时间。已领标的项目单独提示递交截止，转载请先核实。'
-            : kind === 'sec' || kind === 'pe'
-              ? '已结束指本次备案、获配或本轮交易完成，后续联系可单独安排。'
-              : kind === 'listed'
-                ? '按企业和具体事项归并。合作券商按公告列明的职责展示。'
-                : '优先显示近期能跟进的事项。阶段按最近披露归类，已结束指本轮业务或参与期结束。';
+      : justIssues
+        ? `陕西 · 截至 ${register.asof}，${allYears ? '历年收录' : year + ' 年有更新的项目'} ${directory.length} 个${allYears ? '' : '，其中当年受理 ' + directory.filter((p) => p.issue.accepted.startsWith(year)).length + ' 个'}。阶段按审核进度划分，通过或注册生效不代表已发行。`
+        : isArchive
+          ? '按披露年份回看，最新进展请查本年或历年。'
+          : justBonds
+            ? '按发行资料的约定到期日归集。金额为发行额，是否接续融资、是否选聘均需确认。'
+            : kind === 'tender'
+              ? '先看采购意向和领标时间。已领标的项目单独提示递交截止，转载请先核实。'
+              : kind === 'sec' || kind === 'pe'
+                ? '已结束指本次备案、获配或本轮交易完成，后续联系可单独安排。'
+                : kind === 'listed'
+                  ? '按企业和具体事项归并。合作券商按公告列明的职责展示。'
+                  : '优先显示近期能跟进的事项。阶段按最近披露归类，已结束指本轮业务或参与期结束。';
+    const directoryLink = withIssues
+      ? '<a href="#opportunities?kind=debt&level=underwriting">债券承办</a>'
+      : '';
     const shortcuts =
       kind === 'tender'
-        ? '<a href="#opportunities?kind=debt&scope=potential&level=maturity">提前看债券到期</a><a href="#feed?ch=tender">招标原件</a>'
+        ? directoryLink +
+          '<a href="#opportunities?kind=debt&scope=potential&level=maturity">提前看债券到期</a><a href="#feed?ch=tender">全部招采</a>'
         : kind === 'listed'
           ? '<a href="#feed?ch=listed&panel=cases">业务时间线</a><a href="#feed?ch=listed&panel=agents">合作券商</a>'
           : kind === 'debt'
-            ? '<a href="#opportunities?kind=tender">证券招采</a><a href="#opportunities?kind=debt&level=maturity">只看到期</a>'
+            ? (justIssues ? '<a href="#opportunities?kind=debt">融资计划</a>' : directoryLink) +
+              '<a href="#opportunities?kind=tender">证券招采</a><a href="#opportunities?kind=debt&level=maturity">只看到期</a>'
             : '<a href="#opportunities?kind=tender">证券招采</a><a href="#opportunities?kind=debt&level=maturity">债券到期</a><a href="#feed">全部动态</a>';
     const forecast =
       kind === 'tender' &&
@@ -648,8 +753,8 @@ const Workbench = (() => {
       <nav class="work-stages" aria-label="业务阶段">${chips({ '': '全部项目', ...stages, mine: '我的跟进' }, scope, (key) => (key === 'mine' ? work({ scope: 'mine' }) : link({ scope: key, year: saved ? '' : s.year })))}</nav>
       <div class="work-options">${selection('kind', sectors, '全部板块', kind)}
       ${Object.keys(options).length > 1 || level ? selection('level', options, '全部业务', level) : ''}
-      ${!isArchive && (justBonds || kind === 'debt') && !saved ? bandSelect(band) : ''}${saved ? '' : dates}
-      <a class="work-week" href="${link({ from: recentOnly ? '' : '7' })}" ${active(recentOnly)}>${icon('cal')}未来 7 天</a>
+      ${!isArchive && (justBonds || (kind === 'debt' && !level)) && !saved ? bandSelect(band) : ''}${saved ? '' : dates}
+      ${justIssues ? '' : `<a class="work-week" href="${link({ from: recentOnly ? '' : '7' })}" ${active(recentOnly)}>${icon('cal')}未来 7 天</a>`}
       ${kind || s.text || s.year || level || recentOnly || s.month ? `<a class="work-reset" href="${work({ scope })}">清空筛选</a>` : ''}
       </div>
       </div>

@@ -1,13 +1,16 @@
 """One explicit refresh. No daemon, scheduler or local database."""
 
+import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import build, funds, listed, regional, scan, verify
-from .base import DATA, TODAY, WORK, brief, check, now, previous, read, status, write
+from .base import DATA, TODAY, WORK, brief, check, collection_window, now, previous, read, status, write
 
 
 def one(module):
     name = module.__name__.split(".")[-1]
+    started = time.monotonic()
     try:
         module.run()
     except (NameError, AttributeError, ImportError, TypeError, AssertionError):
@@ -46,6 +49,8 @@ def one(module):
                 good={},
             ),
         )
+    finally:
+        print("目录采集用时", name, round(time.monotonic() - started, 1), "秒", flush=True)
 
 
 def run():
@@ -54,7 +59,9 @@ def run():
     last = previous()
     check(last["today"] <= TODAY, "快照日期晚于当前日期")
     WORK.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(3) as pool:
+    # Reserve time for the two PDF queues, completeness checks and publishing.
+    budget = None if os.environ.get("ARCHIVE_SCAN") == "1" else 40 * 60
+    with collection_window(budget), ThreadPoolExecutor(3) as pool:
         list(pool.map(one, [listed, funds, regional]))
     # If both critical public feeds are unavailable, do not advance the site date.
     listed_data = read(WORK / "listed.json")

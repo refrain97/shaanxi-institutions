@@ -42,7 +42,7 @@ const Partners = (() => {
   const matching = (e) => (index.get(e.id) || []).filter((r) => r.org === e.org);
   function link(p, full = false) {
     const [, date, page, title, href] = p;
-    const val = page ? '第 ' + page + ' 页' : '公告标题';
+    const val = page ? '第 ' + page + ' 页' : href.startsWith('https://bond.sse.com.cn/') ? '交易所项目页' : '公告标题';
     const body = full
       ? `<time>${date}</time><span>${esc(title)}</span><small>${val} ↗</small>`
       : `${stamp(date)} · ${val} ↗`;
@@ -218,6 +218,7 @@ const Partners = (() => {
     return `<aside class="sidebar">${lead}<section class="card board-side agent-side"><div class="board-cap"><h2>怎样核对</h2></div>
       <p>优先查看原文页码，核对项目、角色与授予期次。署名和核查文件单独列出。</p>
       <p>回购贷款、开户、行权可能由不同机构负责。待核实只表示缺少对应证据。</p>
+      ${info.revisions.underwriting ? '<a href="#opportunities?kind=debt&amp;level=underwriting" class="muted-link">查陕西债券承办' + icon('right') + '</a>' : ''}
       <a href="#alerts" class="muted-link">查看业务提醒${icon('right')}</a></section></aside>`;
   }
   function page(data, tools) {

@@ -9,6 +9,7 @@ import re
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -28,6 +29,32 @@ CSRC = "https://www.csrc.gov.cn/"
 thread = threading.local()
 lock = threading.Lock()
 pace = {}
+_collection_end = None
+
+
+class CollectionExpired(ValueError):
+    """Leave incomplete source records pending when the discovery window closes."""
+
+
+@contextmanager
+def collection_window(seconds):
+    """One process-wide boundary for all public directory workers in this single run."""
+    global _collection_end
+    previous_end = _collection_end
+    _collection_end = time.monotonic() + seconds if seconds is not None else None
+    try:
+        yield
+    finally:
+        _collection_end = previous_end
+
+
+def window_open(when=None):
+    return _collection_end is None or (when if when is not None else time.monotonic()) < _collection_end
+
+
+def check_window(when=None):
+    if not window_open(when):
+        raise CollectionExpired("本轮目录采集时间已到，保留旧记录待补查")
 
 
 def check(cond, message):
@@ -101,11 +128,13 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
     for attempt in range(tries):
         with lock:
             p = max(pace.get(u.hostname, 0), time.monotonic())
+            check_window(p)
             # The investment firm's public robots.txt asks for a 10-second interval.
             pace[u.hostname] = p + {"gs.amac.org.cn": 0.48, "www.casstar.com.cn": 10.0}.get(
                 u.hostname, 0.32
             )
         time.sleep(max(p - time.monotonic(), 0))
+        check_window()
         try:
             method = "POST" if ("json" in kw or "data" in kw) else "GET"
             deadline = time.monotonic() + 40
@@ -139,6 +168,7 @@ def grab(url, *, limit=4000000, tries=2, timeout=(7, 18), **kw):
                     "www.sxggzyjy.cn",
                 }
             ):
+                check_window()
                 out = subprocess.run(
                     [
                         "curl",

@@ -25,6 +25,7 @@ from . import (
     portfolio,
     procurement,
     state_news,
+    underwriting,
     university,
 )
 from .base import (
@@ -477,6 +478,7 @@ def public_sections():
         (bidsources.SHAAN, bidsources.PUBLIC_PAGE, bidsources.plans),
         (maturities.CLEARING, maturities.SHC, maturities.collect_clearing),
         (maturities.EXCHANGE, maturities.SSE + "cb/", maturities.collect_exchange),
+        (underwriting.SOURCE, underwriting.INDEX, underwriting.collect),
         ("法院公示 · 陕西投资人招募", dockets.INDEX, dockets.collect),
         ("陕西证监局 · 机构监管", oversight.INDEX, oversight.collect),
         (listing_flow.SOURCE, listing_flow.PUBLIC, listing_flow.collect),

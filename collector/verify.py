@@ -20,6 +20,7 @@ from . import (
     oversight,
     positions,
     progress,
+    underwriting,
 )
 from .base import AMAC, DATA, ROOT, check, data_revisions, month_rows, read, shift
 from .build import BLOCK, CHANNELS, ORDER, reviewed, urgency, valid_url
@@ -93,6 +94,8 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
         records += reviewed(docs, "partner_events.json")
     if version >= 22:
         records += reviewed(docs, "operating_reviews.json")
+    if version >= 23:
+        records += reviewed(docs, "debt_reviews.json")
     if version >= 16:
         records += reviewed(docs, "statement_reviews.json")
     if version >= 14:
@@ -284,6 +287,9 @@ def verify():
     docs = list(month_rows("docs"))
     date = idx["today"]
     files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    if idx.get("version", 1) >= 23:
+        files.add("underwriting.json")
+        underwriting.validate_book(read(DATA / "underwriting.json"), date)
     if idx.get("version", 1) >= 21:
         files.add("maturities.json")
         maturities.validate_book(read(DATA / "maturities.json"), date)
@@ -305,7 +311,7 @@ def verify():
         published = read(DATA / "partners.json")
         board = read(DATA / "board-listed.json")["rows"]
         source_rows = {r[0]: r for r in docs}
-        partners.verify(published, source_rows, board, idx["version"])
+        partners.verify(published, source_rows, board, idx["version"], orgs)
         signals.verify_signals(read(DATA / "signals.json"), board, date, published["rows"])
         aliases = read(DATA / "signal-docs.json")
         check(

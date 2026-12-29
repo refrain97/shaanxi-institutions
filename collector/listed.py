@@ -33,6 +33,7 @@ from .base import (
     shift,
     soup,
     status,
+    window_open,
     write,
 )
 
@@ -162,7 +163,12 @@ def batch_task(job):
     except BUGS:
         raise
     except Exception as err:
-        if len(batch) > 1 and isinstance(err, (ValueError, KeyError)) and "限制访问" not in str(err):
+        if (
+            len(batch) > 1
+            and window_open()
+            and isinstance(err, (ValueError, KeyError))
+            and "限制访问" not in str(err)
+        ):
             mid = len(batch) // 2
             a, f = batch_task((batch[:mid], start, end))
             b, g = batch_task((batch[mid:], start, end))
@@ -283,6 +289,8 @@ def run():
             if i % 6 == 0:
                 print(i + 1, "/", len(work), len(docs), Counter(failures.values()), flush=True)
                 write(WORK / "cn-progress.json", dict(orgs=orgs, docs=docs, failed=failures))
+    if not window_open():
+        backfill.clear()
     attempted = {m["code"] for group, _, _ in backfill for m in group}
     if backfill:
         time.sleep(7)
