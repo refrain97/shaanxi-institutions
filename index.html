@@ -3,34 +3,36 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#103e37" />
+    <meta name="theme-color" content="#eee0c6" />
     <meta
       name="description"
-      content="陕西上市公司、证券私募、股权私募、国企与资本市场项目动态，按主体和时间回看公开资料。"
+      content="陕西机构业务晨报与项目跟进，追踪证券招采、债券到期、上市公司公告与私募业务。"
     />
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self';base-uri 'none';form-action 'none';object-src 'none';img-src 'self' data:;style-src 'self' 'unsafe-inline';connect-src 'self'"
     />
-    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="mark.svg?v=24" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css?v=20" />
     <link rel="stylesheet" href="desks.css?v=22" />
     <link rel="stylesheet" href="reader.css?v=22" />
     <link rel="stylesheet" href="business.css?v=22" />
+    <link rel="stylesheet" href="gold.css?v=24" />
     <title>机构业务动态 · 陕西</title>
-    <script defer src="reader.js?v=22"></script>
+    <script defer src="reader.js?v=24"></script>
     <script defer src="partners.js?v=22"></script>
     <script defer src="inbox.js?v=23"></script>
-    <script defer src="desks.js?v=22"></script>
-    <script defer src="app.js?v=23"></script>
+    <script defer src="desks.js?v=24"></script>
+    <script defer src="opportunities.js?v=24"></script>
+    <script defer src="app.js?v=24"></script>
   </head>
   <body>
     <a href="#content" class="skip">跳至内容</a>
     <header id="mast">
       <div class="wrap top">
-        <a class="brand" href="#feed"
-          ><img width="36" height="36" alt="" src="mark.svg" /><span>机构业务动态</span></a
+        <a class="brand" href="#morning"
+          ><img width="36" height="36" alt="" src="mark.svg?v=24" /><span>机构业务动态</span></a
         >
         <nav aria-label="主要栏目" id="nav"></nav>
         <div class="tools">
@@ -75,6 +77,7 @@
     <dialog id="drawer" aria-labelledby="dialog-title"></dialog>
     <dialog id="dates" aria-labelledby="date-title"></dialog>
     <dialog id="alert-settings" aria-labelledby="alert-name"></dialog>
+    <dialog id="contact-plan" aria-labelledby="contact-title"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript>请启用 JavaScript 后查看动态和原文索引。</noscript>
   </body>

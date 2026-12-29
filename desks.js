@@ -8,7 +8,7 @@ const Boards = (() => {
     sec: { managers: '管理人', brokers: '托管机构', products: '新备案产品', daily: '全部动态' },
     pe: { projects: '企业融资', investments: '基金下投', filings: '产品备案', daily: '全部动态' },
   };
-  const mainLinks = { all: '首页', listed: '上市公司', sec: '证券私募', pe: '股权私募' };
+  const mainLinks = { listed: '上市公司', sec: '证券私募', pe: '股权私募' };
   const lanes = {
     shareholders: '股东股份变动',
     employees: '股权激励与员工持股',
@@ -99,19 +99,21 @@ const Boards = (() => {
       });
     const others = Object.entries(channels)
       .filter(([k]) => !Object.hasOwn(mainLinks, k))
-      .map(([k, name]) => [link(k), name, k]);
+      .map(([k, name]) => [link(k), k === 'all' ? '全部动态' : k === 'tender' ? '证券招标原件' : name, k]);
     const tools = Object.entries(sections)
       .filter(([k]) => k !== 'feed')
       .map(([k, name]) => ['#' + k, name, k]);
+    if (info.version >= 21) others.splice(1, 0, ['#opportunities?kind=tender','证券招采机会','bidwork'],['#opportunities?kind=debt&level=maturity','债券到期','bondwork']);
+    const front = info.version >= 21 ? [['morning', '今日晨报'], ['opportunities','业务机会']] : [['feed','首页']];
     return (
+      front.map(([key,name]) => `<a class="nav-main" href="#${key}" ${current === key ? 'aria-current="page"' : ''}>${name}</a>`).join('') +
       Object.entries(mainLinks)
         .map(
           ([k, name]) =>
             `<a class="nav-main" href="${link(k)}" ${current === k ? 'aria-current="page"' : ''}>${name}</a>`,
         )
         .join('') +
-      menu('更多动态', others, current) +
-      menu('资料库', tools, current)
+      menu('更多动态', [...others, ...tools], current)
     );
   }
   function tabs() {
@@ -121,7 +123,7 @@ const Boards = (() => {
         ([key, label]) =>
           `<a href="${url(key, key !== 'daily' ? { year: state.year, company: state.company } : {})}" ${state.panel === key ? 'aria-current="page"' : ''}>${label}</a>`,
       )
-      .join('')}</div>`;
+      .join('')}${info.version >= 21 ? `<a class="open-work" href="#opportunities?kind=${state.ch}">按阶段跟进${icon('right')}</a>` : ''}</div>`;
   }
   function search(label) {
     return `<form class="board-search" role="search"><span>${icon('search')}</span><input type="search" value="${esc(state.find)}" maxlength="90" aria-label="${label}" placeholder="${label}"><button type="submit" aria-label="执行查询">${icon('right')}</button></form>`;
