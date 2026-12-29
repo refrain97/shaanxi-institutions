@@ -319,6 +319,32 @@ const Workbench = (() => {
   function priority(day) {
     return (a, b) => score(a, day) - score(b, day) || dueSort(a, b);
   }
+  // Rank the daily edition before grouping by company. The first project also
+  // becomes the card headline. An early plan is a lead, not an open invitation.
+  function dailyTier(p) {
+    if (p.status === 'closed' || p.stale) return 5;
+    if (p.can) return 0;
+    if (p.lane === 'tender' && /已截止|候选人|暂停|时间待核/.test(p.access)) return 4;
+    if (weak(p) || p.points.some((r) => r.proposed || r.firms?.length)) return 4;
+    if (p.lane === 'tender' || p.lane === 'court') return p.status === 'potential' ? 1 : 2;
+    if (p.lane === 'debt') return financingProposal(p) ? 1 : 4;
+    const text = p.title + ' ' + (p.step || '');
+    if (p.lane === 'buyback' && !/注销|已实施|成交|累计|进展/.test(text)) {
+      if (/授权.{0,25}聘请证券中介/.test(p.note || '')) return 1;
+      if (/方案|提议|拟回购|回购报告书/.test(text)) return 2;
+    }
+    if (/终止|注销|作废|减资|付息|兑付|转股|行权结果|登记完成/.test(text)) return 4;
+    if (p.status === 'potential') return 2;
+    if (/拟融资|引入投资|拟增资|筹划|草案|预案|审计评估|尽职调查|选聘/.test(text)) return 2;
+    return 3;
+  }
+  function dailyPriority(day) {
+    const rank = priority(day);
+    return (a, b) => {
+      if (a.can && b.can) return dueSort(a, b);
+      return dailyTier(a) - dailyTier(b) || rank(a, b);
+    };
+  }
   function isMarked(r) {
     return marks.includes('o:' + r.org) || marks.includes('e:' + r.id);
   }
@@ -603,6 +629,13 @@ const Workbench = (() => {
       : `<div class="work-blank">当前筛选下没有收录的项目。<a href="#opportunities">查看全部机会${icon('right')}</a></div>`;
   }
   const bands = { 1: '未来 1 个月', 3: '未来 3 个月', 6: '未来 6 个月', 12: '未来 12 个月', all: '全部期限' };
+  function financingProposal(r) {
+    const text = r.title + (r.step || '');
+    return (
+      /拟注册|(?:董事会|股东会).*通过|拟申报|发行预案|申请注册|拟发行|拟申请/.test(text) &&
+      !/同意注册|获准注册|获批|注册生效|已注册|已受理|已确定|主承销|发行完成|付息|转股|赎回|兑付|中标|挂牌|停止交易|审核通过/.test(text)
+    );
+  }
   function beforeBid(rows, bonds, day) {
     // A financing proposal or a maturity does not imply that a selection has been announced.
     const issuers = groupBy(
@@ -614,12 +647,7 @@ const Workbench = (() => {
             diff(day, r.date) <= 60 &&
             !weak(r) &&
             !r.points.some((point) => point.proposed || point.firms?.length) &&
-            /拟注册|(?:董事会|股东会).*通过|拟申报|发行预案|申请注册|拟发行|拟申请/.test(
-              r.title + (r.step || ''),
-            ) &&
-            !/同意注册|获准注册|获批|注册生效|已注册|已受理|已确定|主承销|发行完成|付息|转股|赎回|兑付|中标|挂牌|停止交易|审核通过/.test(
-              r.title + (r.step || ''),
-            ),
+            financingProposal(r),
         )
         .sort(byDay),
       (r) => r.org,
@@ -885,12 +913,15 @@ const Workbench = (() => {
     const selected = opportunities(period, at).filter(
       (r) => (!starred || r.points.some(isMarked)) && projectMatch(r, s.text),
     );
-    const rank = priority(anchor);
+    const rank = week ? priority(anchor) : dailyPriority(anchor);
     const companies = groupBy(selected.sort(rank), (r) =>
       r.lane === 'funding' || r.lane === 'tender' || r.lane === 'rights' || orgs[r.org]?.kind === 'source'
         ? r.name
         : r.org,
     );
+    const pageSize = 7;
+    const edition = week ? companies : companies.slice(0, 2 * pageSize);
+    const remaining = companies.length - edition.length;
     const current = opportunities(data.rows, now),
       bonds = dueGroups(book, day);
     const reminders = [...current, ...bonds];
@@ -898,25 +929,34 @@ const Workbench = (() => {
     const plans = contacts();
     display = reminders;
     titles(
-      companies.map((g) => g[0]),
+      edition.map((g) => g[0]),
       s,
     );
+    const allEvents = esc(target({ view: 'feed', range: 'custom', from: cutoff, to: anchor }, true));
     const extra =
       anchor !== info.today
         ? `<a href="#morning">返回今天${icon('right')}</a>`
-        : `<a href="${esc(target({ view: 'feed', range: 'custom', from: cutoff, to: anchor }, true))}">全部动态${icon('right')}</a>`;
+        : `<a href="${allEvents}">全部动态${icon('right')}</a>`;
     const phrase = fallback
       ? `${cnDate(anchor)}暂未收录重点新进展，以下回看 ${cnDate(cutoff, cutoff.slice(0, 4) !== anchor.slice(0, 4))}。`
       : starred
         ? '仅显示已关注的企业或事项。'
         : week
           ? '同一企业合并展示，展开可看本周各次披露。'
-          : '同一企业合并展示，展开可查各份原文。';
+          : remaining
+            ? `共 ${companies.length} 家，优先展示 ${edition.length} 家。`
+            : '优先看可跟进的业务，展开可查原文。';
     const titleText = week ? '一周进展' : fallback ? '最近披露' : '企业要闻';
     const emptyText = starred ? '这段时间暂无已关注的重点披露。' : '本期暂无收录的重点业务。';
-    const cards = companies.length
-      ? chunks(companies, 7, (groups) => groups.map((g) => reportCard(g, { plans, lanes, day })).join(''))
+    const draw = (groups) => groups.map((g) => reportCard(g, { plans, lanes, day })).join('');
+    const cards = edition.length
+      ? week
+        ? chunks(edition, pageSize, draw)
+        : draw(edition)
       : `<div class="work-blank">${emptyText}<a href="${link({ scope: 'week', level: '', text: '' })}">看近 7 日周报${icon('right')}</a> <a href="${work()}">浏览业务机会${icon('right')}</a></div>`;
+    const more = remaining
+      ? `<div class="edition-bottom"><a href="${allEvents}">还有 ${remaining} 家，查看当日全部动态${icon('right')}</a></div>`
+      : '';
     const contact = contactList(plans, day);
     const due = [...plans.values()].filter((p) => p.next && p.next <= day).length;
     return `<div class="morning-layout">
@@ -924,7 +964,7 @@ const Workbench = (() => {
         ${dateTools(s, anchor, week)}
         <div class="mobile-agenda"><a href="#opportunities?scope=mine">${due ? `${due} 项联系到期` : '我的跟进'}${icon('right')}</a><a href="#opportunities?from=7">本周日程${icon('right')}</a><a href="#opportunities?level=maturity&kind=debt">债券到期${icon('right')}</a></div>
         <div class="report-head"><div><h2>${titleText}</h2><span>${phrase}</span></div>${extra}</div>
-        ${cards}
+        ${cards}${more}
         <div class="edition-bottom"><a href="#feed?ch=listed">上市公司全部公告${icon('right')}</a><a href="#alerts">未处理提醒${icon('right')}</a><a href="#docs?range=all">公告原文库${icon('right')}</a></div>
         </section>
         <aside class="morning-side" aria-label="接下来要办的事">${anchor !== info.today ? '<p class="today-only">以下日程按今天计算</p>' : ''}
