@@ -8,7 +8,7 @@ from .dividends import dividend_info
 from .incentives import EXERCISE, exercise_schedule, guarded, read_incentive
 from .transactions import current_scope, eligible, read_transactions, unlock_schedule
 
-VERSION = 12
+VERSION = 13
 RULES = {
     "年度投资计划": r"股权投资项目|年度投资总额|股权投资计划|预计投资总额|年度投资计划总额",
     "募投项目进展": r"达到预定可使用状态|建设周期延长|预定可使用日期",
@@ -215,6 +215,9 @@ def quote(pages, kind, title="", posted=""):
             if not eligible(kind, title, text):
                 continue
             if re.search(r"^(?:[,;。，、:)》]|为准|以及|或者|[0-9.,]{1,5}%)", text):
+                continue
+            if kind == "并购重组" and re.search(r"^…?(?:及|或|和)?\([ivx]{1,6}\)", text, re.I):
+                # A list fragment about the circular can otherwise outrank the deal itself.
                 continue
             n = QUANT.search(text)
             a = ACTION.search(text)

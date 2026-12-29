@@ -151,7 +151,7 @@ const Workbench = (() => {
       );
     }
     if (row.lane === 'court') {
-      const take = dates.find((d) => /报名(?:的)?截止|招募截止/.test(d[1]));
+      const take = dates.find((d) => /报名(?:的)?截止|招募截止|报名及(?:缴纳保证金|提交方案)|提交报名材料/.test(d[1]));
       if (take) {
         const due = dayTime(take);
         if (past(due, now)) return order('closed', '本轮报名已截止', '留意延期、补充招募或下一轮。');
@@ -181,6 +181,8 @@ const Workbench = (() => {
         ? '了解下一轮融资时间和现有投资方。'
         : '向企业或管理人核对融资轮次和资金用途。';
     if (r.status === 'closed') return '';
+    if (r.lane === 'deals' && /签署补充协议/.test(r.step || '') && /通函/.test(r.note || ''))
+      return '跟进股东通函、交易条件和交割进度。';
     if (r.lane === 'deals' && r.firms?.length) return '已有披露的顾问，留意后续实施与配套融资。';
     const assigned = (role) => r.firms?.some(([name]) => name === role);
     if (r.lane === 'employees') {

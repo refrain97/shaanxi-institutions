@@ -7,6 +7,78 @@ from collector.portfolio import ANCHORS, product
 
 
 class Dockets(unittest.TestCase):
+    def test_relative_timestamp_requires_one_dated_result_for_the_same_title_and_manager(self):
+        key = "c" * 32
+        expected = ("", "陕西示例有限公司招募", "陕西示例有限公司管理人")
+        calls = []
+
+        def fetch(term, request, *, start, end):
+            self.assertEqual(start, end)
+            calls.append(start)
+            return {key: expected} if start == "2026-12-29" else {}
+
+        with (
+            patch.object(dockets, "TODAY", "2026-12-29"),
+            patch.object(dockets, "results", side_effect=fetch),
+        ):
+            cache = {}
+            for _ in range(2):
+                self.assertEqual(dockets.confirmed_day("西安", key, expected, None, cache), "2026-12-29")
+            self.assertEqual(calls, ["2026-12-29", "2026-12-28"])
+        for response in [
+            {},
+            {key: expected},
+            {key: ("", "其他公告", expected[2])},
+            {key: ("", expected[1], "其他管理人")},
+        ]:
+            with patch.object(dockets, "results", return_value=response), self.assertRaises(ValueError):
+                dockets.confirmed_day("西安", key, expected, None, {})
+
+    def test_relative_time_does_not_override_a_conflicting_absolute_date(self):
+        title = "西安示例有限公司招募"
+        html = f'<div id="detail_content"><span id="cbt" title="{title}"></span></div><div class="detail_top_con">公开时间：44分钟前 公开人：示例管理人 报名截止时间：2027-01-28 18:00</div>'
+        with self.assertRaises(ValueError):
+            dockets.detail(html, title, "2026-12-29")
+        self.assertEqual(dockets.detail(html, title, "2026-12-29", confirmed=True), "2026-12-29")
+        with self.assertRaises(ValueError):
+            dockets.detail(html.replace("44分钟前", "2026-12-28"), title, "2026-12-29", confirmed=True)
+        self.assertEqual(dockets.registration(html, "2026-12-29"), [["2027-01-28", "报名截止 18:00"]])
+        with self.assertRaises(ValueError):
+            dockets.registration(html, "2027-01-29")
+        for bad in [
+            html.replace("报名截止时间", "其他时间"),
+            html.replace("18:00", "25:08"),
+            html.replace('class="detail_top_con"', ""),
+        ]:
+            self.assertFalse(dockets.registration(bad, "2026-12-29"))
+
+    def test_relative_publication_across_midnight_only_exports_the_recruitment_fields(self):
+        key = "d" * 32
+        title = "西安示例有限公司破产重整招募投资人"
+
+        def fake(url, **kw):
+            if url == dockets.identity(key):
+                return f'<div id="detail_content"><i id="cbt" title="{title}"></i></div><div class="detail_top_con">公开时间：2小时前 公开人：公司管理人 联系人：内部测试 报名截止时间：2027-01-20 12:15</div>'
+            q = kw["data"]
+            found = q["start"] != "2026-12-29"
+            line = (
+                f'<li class="clearfix"><div class="cbt"><a href="pcgg/ggxq?id={key}" title="{title}"></a></div>'
+                '<div class="center">西安示例有限公司管理人</div><span class="date">2小时前</span></li>'
+            )
+            return f'<div class="caseList"><div class="in_all"><span>{int(found)}</span></div>{line if found else ""}</div>'
+
+        with (
+            patch.object(dockets, "TODAY", "2026-12-29"),
+            patch.object(dockets, "TERMS", ["西安"]),
+            patch.object(dockets, "KNOWN", {}),
+        ):
+            rows, orgs, _ = dockets.collect(fake)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["date"], "2026-12-28")
+        self.assertEqual(rows[0]["level"], "公示字段")
+        self.assertEqual(rows[0]["dates"], [["2027-01-20", "报名截止 12:15"]])
+        self.assertNotIn("内部测试", str((rows, orgs)))
+
     def test_detail_must_confirm_date_and_case(self):
         title = "陕西示例有限公司重整投资人招募"
         text = f'<div id="detail_content"><span id="cbt" title="{title}"></span></div><div class="detail_top_con">公开时间：2026-01-13</div>'

@@ -254,6 +254,8 @@ def run():
     checked.update(read(ROOT / "collector/statement_reviews.json"))
     checked.update(read(ROOT / "collector/business_reviews.json"))
     checked.update(read(ROOT / "collector/partner_events.json"))
+    for name in ("operating_reviews.json", "debt_reviews.json", "acquisition_reviews.json"):
+        checked.update(read(ROOT / "collector" / name))
     rows = incremental(
         list(month_rows("events")),
         month_rows("docs"),

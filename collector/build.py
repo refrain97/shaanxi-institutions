@@ -156,6 +156,15 @@ def reviewed(docs, filename="reviewed.json"):
             basis = docs["c1225722023"]
             check(basis[1:3] == [code, "2026-12-12"] and "科技创新债券" in basis[3], "斯瑞科创债方案错位")
             links.append([basis[4], basis[3], "2026-12-12 · 第 1–2 页"])
+        if k == "h12468140":
+            basis = docs["h12466038"]
+            check(
+                basis[1:3] == [code, "2026-12-24"]
+                and "收購目標公司全部股權" in basis[3]
+                and "補充協議" in docs[k][3],
+                "经发物业收购标的或补充协议错位",
+            )
+            links.append([basis[4], basis[3], "2026-12-24 · 第 1、5、18 页"])
         out.append(
             dict(
                 id=k,
@@ -340,6 +349,7 @@ def build():
     events.extend(reviewed(docs, "partner_events.json"))
     events.extend(reviewed(docs, "operating_reviews.json"))
     events.extend(reviewed(docs, "debt_reviews.json"))
+    events.extend(reviewed(docs, "acquisition_reviews.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -470,7 +480,7 @@ def build():
         boards["partners.json"]["rows"],
     )
     idx = dict(
-        version=23,
+        version=24,
         workRevision=opportunities.revision(),
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],

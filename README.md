@@ -91,7 +91,7 @@
 
 ## 查询边界
 
-- [陕西证监局](https://www.csrc.gov.cn/shaanxi/c104628/zfxxgk_zdgk.shtml)文书按编号去重。仅针对自然人的措施不推定为机构受到处罚。[全国企业破产重整案件信息网](https://pccz.court.gov.cn/pcajxxw/pcgg/ggdh?lx=6)按陕西案号和地名查公开招募，时间线保留补充公告及已核报名节点。
+- [陕西证监局](https://www.csrc.gov.cn/shaanxi/c104628/zfxxgk_zdgk.shtml)文书按编号去重。仅针对自然人的措施不推定为机构受到处罚。[全国企业破产重整案件信息网](https://pccz.court.gov.cn/pcajxxw/pcgg/ggdh?lx=6)按陕西案号和地名查公开招募。若仅显示相对时间，分别查询当日和前日目录，核对公告编号、标题和发布人后再确认公开日。报名时间以公示字段和原件为据，保留补充公告。
 - [全国公共资源交易平台](https://www.ggzy.gov.cn/deal/dealList.html)限定陕西来源与业务类型，区分挂牌、结果和服务采购。成交额缺失时保留空缺。省市国资栏目、企业官网、[陕投集团](https://www.sxigc.com/list/gongzuodongtai)、[陕投资本](https://www.sxstzb.com/news/list_11.html)和[西财金服](https://www.xiancjf.com/)的检索跨度见来源页。
 - 公告目录用于回查原件。正文覆盖只统计筛入动态的记录。提取会检查证券代码、单位、修正列、阶段和原文页码。无把握的记录保留标题并记下原因。扫描件、非公开持仓和未公开的投资关系不能保证检全。
 

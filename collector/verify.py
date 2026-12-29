@@ -96,6 +96,8 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
         records += reviewed(docs, "operating_reviews.json")
     if version >= 23:
         records += reviewed(docs, "debt_reviews.json")
+    if version >= 24:
+        records += reviewed(docs, "acquisition_reviews.json")
     if version >= 16:
         records += reviewed(docs, "statement_reviews.json")
     if version >= 14:
@@ -131,7 +133,14 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
         records += reviewed(docs, "milestones.json")
     if version >= 6:
         records += reviewed(docs, "supplement.json")
-        check(all("ct" + key in by_id for key in dockets.KNOWN), "法院公示遗漏")
+        check(
+            all(
+                "ct" + key in by_id
+                for key, v in dockets.KNOWN.items()
+                if version >= v.get("sinceVersion", 6)
+            ),
+            "法院公示遗漏",
+        )
         check(
             all(
                 "rc" + key in by_id for key, entry in oversight.REGISTER.items() if not entry.get("company")

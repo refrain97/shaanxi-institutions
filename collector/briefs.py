@@ -26,6 +26,9 @@ def revision():
         "procurement.py",
         "business_reviews.json",
         "operating_reviews.json",
+        "debt_reviews.json",
+        "acquisition_reviews.json",
+        "restructuring.json",
     )
     return digest(*((ROOT / "collector" / name).read_text("utf-8") for name in files))
 

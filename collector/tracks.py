@@ -18,6 +18,7 @@ METHOD = {
     "陕西华达 · 华经微电子": "发行股份",
 }
 MANUAL = {
+    "s6cfe0bcf85338c5d": "经发物业 · 收购陕西和美物业全部股权",
     # The meeting covered two different awards. Never attach both results to the same vintage.
     "od0cbbcdb7e9b5df9": "源杰科技 · 2024 年限制性股票激励计划",
     "o1838a53b717991f5": "源杰科技 · 2024 年限制性股票激励计划",

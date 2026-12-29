@@ -3,7 +3,7 @@
 import re
 from datetime import date
 
-from .base import ROOT, START, TODAY, check, clean, digest, grab, read, soup
+from .base import ROOT, START, TODAY, check, clean, digest, grab, read, shift, soup
 
 ORIGIN = "https://pccz.court.gov.cn/pcajxxw/"
 INDEX = ORIGIN + "pcgg/ggdh?lx=6"
@@ -13,6 +13,7 @@ SOURCE = "全国企业破产重整案件信息网"
 TERMS = "陕 陕西 西安 咸阳 宝鸡 渭南 延安 榆林 汉中 安康 商洛 铜川 杨凌 西咸".split()
 REGION = re.compile(r"陕\d{2,4}破|" + "|".join(TERMS[1:]))
 FILE = re.compile(r"^[（(]\d{4}[）)]陕\d{2,4}破[申预]?\d+号")
+RELATIVE = re.compile(r"(?:刚刚|刚才|今天(?:\d{1,2}:\d{2})?|\d{1,3}(?:秒|分钟|小时)前)")
 KNOWN = read(ROOT / "collector/restructuring.json")
 SECONDARY = {v["also"][0]: k for k, v in KNOWN.items() if "also" in v}
 
@@ -81,13 +82,13 @@ def parties(events):
     }
 
 
-def results(phrase, request):
+def results(phrase, request, *, start=START, end=TODAY):
     by_id = {}
     expected = None
     for n in range(1, 51):
         data = request(
             ORIGIN + "pcgg/gglb",
-            data=dict(start=START, end=TODAY, cbt=phrase, wslx=6, ajlx="999", pageNum=n),
+            data=dict(start=start, end=end, cbt=phrase, wslx=6, ajlx="999", pageNum=n),
             headers={"Referer": INDEX, "X-Requested-With": "XMLHttpRequest"},
             tries=1,
         )
@@ -107,34 +108,91 @@ def results(phrase, request):
             hit = re.fullmatch(r"pcgg/ggxq\?id=([a-fA-F0-9]{32})", a["href"].strip())
             check(hit and hit[1] not in by_id, "法院公告链接或页码异常")
             day = issued.get_text(strip=True)
-            if not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
-                day = ""  # The portal uses relative timestamps on the day of release.
+            if RELATIVE.fullmatch(norm(day)):
+                day = ""
+            else:
+                check(
+                    start <= day <= end and date.fromisoformat(day).isoformat() == day,
+                    "法院公告检索日期越界",
+                )
             by_id[hit[1]] = (day, clean(a["title"]), clean(publisher.get_text()))
         if len(by_id) == expected:
             return by_id
     raise ValueError("法院公告翻页未完成")
 
 
-def detail(data, title, day):
+def confirmed_day(phrase, key, expected, request, cache):
+    """Confirm relative timestamps with two disjoint official date filters, including at midnight."""
+    matched = []
+    for day in (TODAY, shift(TODAY, -1)):
+        if (phrase, day) not in cache:
+            cache[phrase, day] = results(phrase, request, start=day, end=day)
+        row = cache[phrase, day].get(key)
+        if row:
+            check(row[1:] == expected[1:], "法院公告单日检索主体或标题变化")
+            matched.append(day)
+    check(len(matched) == 1 and matched[0] >= START, "法院相对时间未能单日定位")
+    return matched[0]
+
+
+def detail(data, title, day, *, confirmed=False):
     page = soup(data)
     a = page.select_one("#detail_content #cbt[title]")
     stamp = page.select_one(".detail_top_con")
     check(a and stamp and norm(a["title"]) == norm(FILE.sub("", title)), "法院公告详情标题不符")
-    when = re.search(r"公开时间[：:](\d{4}-\d\d-\d\d)", norm(stamp.get_text()))
-    check(when and (not day or when[1] == day), "法院公告详情日期不符")
+    text = norm(stamp.get_text())
+    when = re.search(r"公开时间[：:](\d{4}-\d\d-\d\d)", text)
+    if (
+        not when
+        and day
+        and confirmed
+        and re.search(r"公开时间[：:]" + RELATIVE.pattern + r"(?=公开人|浏览次数|$)", text)
+    ):
+        return day
+    check(when and (not day or when[1] == day) and date.fromisoformat(when[1]), "法院公告详情日期不符")
     return when[1]
+
+
+def registration(data, posted):
+    """Read only the dedicated public field. Never export the rest of the contact block."""
+    stamp = soup(data).select_one(".detail_top_con")
+    if not stamp:
+        return []
+    hit = re.search(
+        r"报名截止时间[：:](\d{4}-\d\d-\d\d)([01]\d|2[0-3]):([0-5]\d)(?!\d)", norm(stamp.get_text())
+    )
+    if not hit:
+        return []
+    check(date.fromisoformat(hit[1]) and hit[1] >= posted, "招募报名时间早于公开日")
+    return [[hit[1], f"报名截止 {hit[2]}:{hit[3]}"]]
 
 
 def collect(request=grab):
     index = {}
+    phrases, days = {}, {}
     for phrase in TERMS:
         for key, rec in results(phrase, request).items():
-            check(key not in index or index[key] == rec, "法院公告跨查询不一致")
+            if key in index:
+                old = index[key]
+                check(
+                    old[1:] == rec[1:] and (not old[0] or not rec[0] or old[0] == rec[0]),
+                    "法院公告跨查询不一致",
+                )
+                if not old[0]:
+                    continue
             index[key] = rec
+            phrases[key] = phrase
     pending = []
     for k, (day, t, pub) in sorted(index.items()):
         stored = KNOWN.get(SECONDARY.get(k, k))
         if stored:
+            if not day:
+                day = confirmed_day(phrases[k], k, index[k], request, days)
+                raw = request(identity(k))
+                detail(raw, t, day, confirmed=True)
+                dates = registration(raw, day)
+                if stored.get("checkRegistration"):
+                    check(dates == stored["dates"][:1], "法院招募截止时间变化，需核对补充公告")
             expected = stored["also"][1] if k in SECONDARY else stored["title"]
             check(
                 norm(t) == norm(expected)
@@ -150,7 +208,11 @@ def collect(request=grab):
         )
         if not party or party[1] not in t or "管理人" not in pub:
             continue
-        posted = detail(request(identity(k)), t, day)
+        relative = not day
+        if relative:
+            day = confirmed_day(phrases[k], k, index[k], request, days)
+        raw = request(identity(k))
+        posted = detail(raw, t, day, confirmed=relative)
         pending.append(
             make(
                 k,
@@ -159,6 +221,7 @@ def collect(request=grab):
                 party[1],
                 "发布公告",
                 "法院平台已公示。招募条件和有效期以管理人原文及后续补充公告为准，不据此认定已选定投资人。",
+                dates=registration(raw, posted),
                 verified=False,
             )
         )

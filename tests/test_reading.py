@@ -13,6 +13,14 @@ from collector.scan import trusted, validate
 
 
 class Reading(unittest.TestCase):
+    def test_acquisition_summary_does_not_start_with_a_circular_list_fragment(self):
+        fragment = "及(iv)有關公司全部股權的估值報告以及隨附資料,預期將於2027年1月18日寄發予股東。"
+        self.assertIsNone(quote([[fragment]], "并购重组"))
+        purchase = "於2026年12月24日，本公司訂立買賣協議，以人民幣51,000,000元收購示例公司全部股權。"
+        page, body = quote([[purchase], [fragment]], "并购重组")
+        self.assertEqual(page, 1)
+        self.assertIn("51,000,000", body)
+
     def test_annual_results_do_not_fall_through_to_quarterly_breakdown(self):
         quarters = [
             "2025年年度报告",
