@@ -2228,6 +2228,7 @@ function sourcePage() {
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
  <p><a href="#morning">晨报</a>和<a href="#morning?scope=week">周报</a>汇总期内的重点业务。同一企业可展开多个项目。阶段依公开文件判断，跟进建议仅供核实需求。提议、筹划和到期线索列入潜在，已获审议通过或正在实施的项目列入进行中。本轮备案、交割、终止或参与时间已过的事项列入已结束。报名、领标、递交和公示按不同时间点展示。公开转载以原公告及后续更正为准。</p>
  <p><a href="#opportunities?kind=debt&amp;level=maturity">债券到期</a>取自上海清算所部分流通要素公告和上交所部分债券资料。按发行人全称和代码核对，覆盖受公开目录、可读字段和地域识别限制。按原发行额和约定到期日展示，实际偿还须结合回售、赎回和兑付公告。未推断再融资意愿、选聘计划或承销商。</p>
+ <p><a href="#opportunities?kind=debt&amp;level=underwriting">债券承办</a>按上交所陕西项目的最新更新日归年，另列受理日。阶段仅指审核进度，金额为拟发行额。承销商和计划管理人按交易所公开名称列出，多家机构的分工以募集说明书等原文为准。</p>
  <p>联系安排仅保存在当前浏览器，清除站点数据后会丢失。到期后在晨报和<a href="#opportunities?scope=mine">我的跟进</a>查看。网站关闭时不发送通知。</p>
  <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名或披露陕西机构出资的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
  <p><a href="#docs?level=mentions&range=all">公告中查基金</a>按基金全称检索已复核的重点公告，保留物理页码。检索范围和日期标在页面内。只出现产品全称的记录不计入投资。</p>
@@ -2676,7 +2677,7 @@ async function render(scroll = true) {
     lastContent = [];
     viewType = '';
     for (const key of cache.keys()) {
-      if (key.startsWith('work-') && v !== 'opportunities') cache.delete(key);
+      if ((key.startsWith('work-') || key === 'underwriting') && v !== 'opportunities') cache.delete(key);
       if (['morning','maturities'].includes(key) && !Workbench.title(state)) cache.delete(key);
       if (key.startsWith('docs-') && (v !== 'docs' || state.level === 'mentions')) cache.delete(key);
       if (
@@ -3263,6 +3264,7 @@ document.addEventListener('change', (ev) => {
   if (el.dataset.filter)
     goto(
       {
+        ...(state.view === 'opportunities' && el.dataset.filter === 'level' && el.value === 'underwriting' ? {from:'',month:'',scope:state.scope==='potential'?'':state.scope} : {}),
         ...(state.view === 'custody' && ['scope', 'year'].includes(el.dataset.filter)
           ? { manager: '', broker: '', month: el.dataset.filter === 'year' ? '' : state.month }
           : {}),

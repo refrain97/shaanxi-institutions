@@ -120,6 +120,15 @@
 #banner .dispatch .lead-story {
   border-color: #b99c696b;
 }
+#banner .dispatch .cover-empty {
+  display: inline-flex;
+  align-items: center;
+  text-shadow: none;
+}
+#banner .dispatch .cover-empty svg {
+  color: currentColor;
+  display: inline-block;
+}
 #banner .lead-label b {
   color: #83531d;
   font-weight: 670;
@@ -127,6 +136,7 @@
 #banner .lead-slides .lead-headline,
 #banner .lead-slides .lead-headline:hover {
   color: #243932;
+  text-wrap: balance;
   font-weight: 620;
   text-shadow: none;
 }
@@ -572,6 +582,7 @@
 }
 .work-title {
   display: block;
+  text-wrap: balance;
   text-align: left;
   line-height: 1.55;
   font-size: 16px;
@@ -952,6 +963,12 @@
 }
 .work-card .work-title {
   font-size: 15.5px;
+}
+.work-card a.work-title:hover {
+  color: var(--accent);
+}
+.work-card .work-fact time {
+  white-space: nowrap;
 }
 .work-card .work-access {
   font-size: 12.5px;
