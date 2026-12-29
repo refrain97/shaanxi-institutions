@@ -6,7 +6,7 @@
 
 ## 先看今天要联系谁
 
-- [今日晨报](https://refrain97.github.io/shaanxi-institutions/#morning)按企业汇总报告期内的重点披露。点击「详情与出处」查公告，点星标后可只看关注。当日尚未收录重点业务时标明回看的实际日期。历史报告按公开日期和现有核读资料整理，可能含后来补录的原件。
+- [今日晨报](https://refrain97.github.io/shaanxi-institutions/#morning)按企业汇总，优先展示原文可核实且未到报名或领标截止时间的项目，再看发债方案、回购专户等早期线索。同一企业把更值得跟进的项目放在前面。单日连续展示最多 14 家，超出时可点「查看当日全部动态」。点击「详情与出处」查公告，点星标后可只看关注。当日尚未收录重点业务时标明回看的实际日期。历史报告按公开日期和现有核读资料整理，可能含后来补录的原件。
 - [近 7 日周报](https://refrain97.github.io/shaanxi-institutions/#morning?scope=week)按所选截止日回看七个自然日。[未来 7 天](https://refrain97.github.io/shaanxi-institutions/#opportunities?from=7)从北京时间今天开始，包含今后六天。
 - [业务机会](https://refrain97.github.io/shaanxi-institutions/#opportunities)可以按项目阶段、业务板块、细分类别、企业和合作券商查找。筹划、预案、意向及约定到期线索归在「潜在」，审批、采购、签约或实施中的项目归在「进行中」。本轮交易完成、公告终止、备案完成或过了参与截止时间的归在「已结束」。披露阶段由公告和要点归纳，行动建议须结合最新原件核实。多个项目有明确的同一事项依据时才归并。
 - 在项目旁点「跟进」可记下是否联系、下次联系日，晨报优先展示已到期及未来七天的安排。[我的跟进](https://refrain97.github.io/shaanxi-institutions/#opportunities?scope=mine)保留跨年记录。个人记录只在当前浏览器，清理站点数据会删除，网站关闭时不推送消息。个人联系状态与公开项目阶段、公告待看标记相互独立。
