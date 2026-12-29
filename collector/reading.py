@@ -5,11 +5,13 @@ import unicodedata
 from decimal import Decimal
 
 from .dividends import dividend_info
-from .incentives import guarded, read_incentive
-from .transactions import current_scope, eligible, read_transactions
+from .incentives import EXERCISE, exercise_schedule, guarded, read_incentive
+from .transactions import current_scope, eligible, read_transactions, unlock_schedule
 
-VERSION = 11
+VERSION = 12
 RULES = {
+    "年度投资计划": r"股权投资项目|年度投资总额|股权投资计划|预计投资总额|年度投资计划总额",
+    "募投项目进展": r"达到预定可使用状态|建设周期延长|预定可使用日期",
     "项目投资": r"项目总投资|总投资额|投资金额|建设期|投资总额|建成投产|投入生产运营",
     "新增借款披露": r"累计新增借款|借款余额|占上年末净资产",
     "关联借款": r"借款金额|借款利率|期限|借款额度|展期金额|已收到.{0,20}借款|借款.{0,20}万元",
@@ -767,6 +769,21 @@ def repurchase(pages, title):
     settled = re.search("实施完毕|完成|结果|期限届满", title)
     progress = re.search("进展|实施情况|首次回购", title)
     if not (settled or progress):
+        if pages and "方案" in title and not re.search("调整|终止|补充|变更|更正|取消|修订", title):
+            head = re.split(r"一、|相关风险提示|前次回购", flat("".join(pages[0])), 1)[0]
+            # Preserve open and closed endpoints as printed, including an exclusive upper bound.
+            ranges = re.findall(
+                r"(?:资金总额|回购金额)(?:为)?不低于(?:人民币)?(" + NUM + r"(?:亿元|万元|元)\((?:不)?含\))"
+                r"(?:且|,)?不超过(?:人民币)?(" + NUM + r"(?:亿元|万元|元)\((?:不)?含\))",
+                head,
+            )
+            caps = re.findall(
+                r"回购(?:股份)?价格:不超过(?:人民币)?(" + NUM + r"元/股(?:\((?:不)?含\))?)", head
+            )
+            if len(ranges) == len(caps) == 1 and not re.search("历史|此前|原方案|前期|上次", head):
+                lower, upper = ranges[0]
+                if not any(value.startswith("-") for value in (lower, upper, caps[0])):
+                    return 1, f"拟回购 {lower} 至 {upper}，价格上限 {caps[0]}。"
         for i, ls in enumerate(pages[:5], 1):
             text = flat("".join(ls))
             amount = re.search(
@@ -934,6 +951,18 @@ def match(pages, code, title, kind, posted, url, *, source_order=None):
         info = dividend_info(pages[:4], code, posted, title, url)
         if info:
             return info
+    schedule = None
+    if kind == "股权激励" and EXERCISE.search(title):
+        schedule = exercise_schedule(pages[0], title, posted)
+        if not schedule:
+            return
+    elif kind == "限售解禁":
+        schedule = unlock_schedule(pages[0], title, posted)
+    if schedule:
+        body, dates = schedule
+        return dict(
+            title=title, body=body, links=[[url, title, "第 1 页"]], **({"dates": dates} if dates else {})
+        )
     correction = kind == "业绩快报" and bool(re.search(r"修正公告|更正公告", title))
     if kind == "股权激励":
         hit = read_incentive(pages, title, posted)

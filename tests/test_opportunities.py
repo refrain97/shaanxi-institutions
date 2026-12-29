@@ -10,6 +10,7 @@ from collector import (
     maturities,
     opportunities,
     procurement,
+    topics,
 )
 from collector.base import read
 
@@ -31,6 +32,39 @@ def notice(key, day, title, stage, **more):
 
 
 class Opportunities(unittest.TestCase):
+    def test_operating_notices_keep_primary_sources_and_business_stage(self):
+        for title, kind in (
+            ("关于“隆22转债”付息的公告", "债券兑付与付息"),
+            ("关于2027年度投资计划的公告", "年度投资计划"),
+            ("关于部分募投项目延期的公告", "募投项目进展"),
+            ("控股股东终止通过公开征集方式转让部分公司股份的公告", "股份转让"),
+            ("某证券关于募投项目延期的核查意见", ""),
+            ("律师事务所关于2027年度投资计划的法律意见书", ""),
+        ):
+            self.assertEqual(topics.classify(title), kind)
+        phase = opportunities.phase
+        self.assertEqual(
+            phase("plans", "拟审议", "预算", "年度投资计划", "尚需股东会审议通过"), "potential"
+        )
+        self.assertEqual(phase("plans", "调整通过", "预算", "年度投资计划"), "live")
+        self.assertEqual(phase("plans", "", "研发项目延期", "募投项目进展"), "live")
+        self.assertEqual(phase("shareholders", "", "终止公开征集转让", "股份转让"), "closed")
+        self.assertNotEqual(phase("shareholders", "", "拟终止公开征集转让", "股份转让"), "closed")
+
+    def test_bond_trustee_requires_the_exact_disclosure(self):
+        proofs = [
+            ["a", "2026-03-09", 5, "债券甲", "https://example.org/a"],
+            ["b", "2026-03-12", 2, "债券乙", "https://example.org/b"],
+        ]
+        registered = dict(firm="甲证券", role="trustee", tier="mandate", items=[], proofs=proofs)
+        table = opportunities.appointment_index({"rows": [registered]})
+        roles = {"trustee": "债券受托管理人"}
+        self.assertEqual(
+            opportunities.appointments({"date": "2026-03-15", "id": "a"}, table, roles),
+            [["债券受托管理人", "甲证券", "2026-03-09", 5, "https://example.org/a"]],
+        )
+        self.assertFalse(opportunities.appointments({"date": "2026-03-15", "id": "c"}, table, roles))
+
     def test_phases_distinguish_steps_from_completed_business(self):
         for lane, step, title, phase in (
             ("deals", "筹划中", "拟出售股权，尚未签约", "potential"),

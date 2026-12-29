@@ -10,6 +10,7 @@ from .base import ROOT, check, digest, shift
 RELATED = {
     "sf9142ccc48cbc443": "供销大集 · 北京新合作 7 亿元 CMBS",
     "s10bee8375d7348a3": "供销大集 · 北京新合作 7 亿元 CMBS",
+    "sbb429aedcb6f16d6": "隆基绿能 · 隆22转债",
 }
 DEBT = re.compile(
     r"公司债|债券|科创债|可转债|可转换公司债|转债|中期票据|短期融资券|超短融|短融|非金融企业债务融资工具|定向债务融资工具|资产证券化|资产支持|(?:CMBS|ABS|ABN|DFI|PPN|REITs?|MTN|SCP)(?![A-Za-z])",
@@ -28,6 +29,7 @@ LANES = {
     "tender": "证券招采",
     "debt": "债券与资产证券化",
     "refi": "上市与再融资",
+    "plans": "投资计划与募投进度",
     "funding": "一级融资与基金下投",
     "product": "私募备案",
     "fund": "基金设立与出资",
@@ -66,6 +68,8 @@ def lane_for(e, point):
         return "court"
     if kind == "产权交易":
         return "rights"
+    if kind in {"年度投资计划", "募投项目进展"}:
+        return "plans"
     if kind in {"可转债发行", "可转债进展", "资产证券化"}:
         return "debt"
     if kind in {"债务融资", "再融资", "项目融资", "债券兑付与付息"}:
@@ -110,6 +114,13 @@ def phase(lane, step, title, kind, body=""):
     if lane == "court":
         return "live"
     text = step + " " + title
+    if lane == "plans":
+        if kind == "募投项目进展" or re.search("调整通过|无需提交股东会|股东会已审议通过", text + body):
+            return "live"
+        return "potential"
+    if lane == "shareholders" and re.search("终止.{0,16}公开征集.{0,14}转让|公开征集转让.{0,14}终止", text):
+        if not re.search("拟终止|尚未终止|未终止|终止风险|可能终止", text):
+            return "closed"
     if lane == "funding":
         if re.search("拟投资|拟认购|拟出资|拟增资|拟融资|融资计划|融资需求|意向|待核|线索|计划融资", text):
             return "potential"
@@ -229,6 +240,12 @@ def appointment_index(partners):
             continue
         for item in p["items"]:
             out[item].append(p)
+        # Debt notices are outside the listed-company transaction board. A trustee applies
+        # only to the exact bond notice that explicitly names it.
+        if p["role"] == "trustee":
+            for sid, *_ in p["proofs"]:
+                if sid not in p["items"]:
+                    out[sid].append(p)
     return out
 
 
@@ -236,7 +253,11 @@ def appointments(e, known, roles):
     proofs = []
     for link in known.get(e["id"], []):
         # Do not use next month's advisor to populate an earlier morning edition.
-        eligible = [r for r in link["proofs"] if r[1] <= e["date"]]
+        eligible = [
+            r
+            for r in link["proofs"]
+            if r[1] <= e["date"] and (link["role"] != "trustee" or r[0] == e["id"])
+        ]
         if not eligible:
             continue
         code, day, page, title, url = max(eligible, key=lambda d: d[1])
@@ -277,6 +298,9 @@ def point_for(e, point, lane, orgs, known, roles):
     )
     if story:
         item["story"] = story
+        if identity == story and e["level"] in {"原文核读", "正文摘录", "前哨核读"}:
+            # A user can save a disclosure before it is attached to its named project.
+            item["unlinkedKey"] = digest(code, lane, e["id"])
     if step and len(step) <= 36:
         item["step"] = step
     if detail and detail != title:

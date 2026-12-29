@@ -51,6 +51,7 @@ ROLE = {
     "follow": "持续督导财务顾问",
     "issue": "保荐及主承销",
     "sponsor": "上市保荐",
+    "trustee": "债券受托管理人",
     "exercise": "自主行权主办券商",
     "buyback": "回购开户券商",
     "employee": "员工持股开户券商",
@@ -65,6 +66,7 @@ ROLE = {
 CHECKS = {"check", "supervise", "opinion"}
 ACCOUNT = {"buyback", "employee", "exercise"}
 CODE = "合作机构"
+BOND_SERVICE = re.compile(r"(?:转债|公司债券|可转换公司债券).{0,16}(?:付息|兑付|兑息)")
 SIGNED = re.compile(
     "核查意见|核查报告|核查说明|保荐书|财务顾问|督导|专项意见|保荐总结|保荐工作|专项核查|承销.*报告"
 )
@@ -85,6 +87,10 @@ GUARD = re.compile(
     "拟|预计|可能|尚未|未聘|未委托|不再|若|将由|未能|须经|遴选|候选|选聘公告|已终止|原任|前任|不涉及|计划由|计划在|意向|有意|终止聘任"
 )
 RULES = (
+    (
+        "trustee",
+        r"(?:本期债券|本次债券|公司债券|可转债|可转换公司债券)受托管理人(?:为|系|:)(" + NAMES + r")",
+    ),
     (
         "exercise",
         r"(?:已聘请|已委托|委托了|已选定|聘请了)("
@@ -149,7 +155,9 @@ def authors(title):
 def wanted(row):
     t = row[3]
     return (
-        row[0].startswith("c") and not EXCLUDE.search(t) and (bool(authors(t)) or bool(CANDIDATE.search(t)))
+        row[0].startswith("c")
+        and not EXCLUDE.search(t)
+        and bool(authors(t) or CANDIDATE.search(t) or BOND_SERVICE.search(t))
     )
 
 
@@ -200,6 +208,8 @@ def body_roles(title, pages):
                 ):
                     found.setdefault((name, "check"), p)
         for role, rule in RULES:
+            if role == "trustee" and (not BOND_SERVICE.search(title) or people or "变更" in title):
+                continue
             if role == "ma" and (not is_deal or "重整" in title):
                 continue
             if role == "reorg" and ("重整" not in title or "独立财务顾问" in title):
@@ -226,11 +236,15 @@ def body_roles(title, pages):
                     continue
                 if role == "reorg" and re.search("债权人|投资人|股东|管理人聘请|收购人", front):
                     continue
+                if role == "trustee" and re.search("原|此前|曾任|前次|候选|变更|更换|上一期", front):
+                    continue
                 if role in {"issue", "sponsor"} and people and m[1] not in people:
                     continue
                 found.setdefault((m[1], "follow" if role == "ma" and "持续督导" in title else role), p)
     result = []
     for (name, role), page in found.items():
+        if role == "trustee" and sum(r == role for _, r in found) != 1:
+            continue
         if role == "sponsor" and (name, "issue") in found:
             continue
         if role in CHECKS and any(other == name and r not in CHECKS for other, r in found):
@@ -302,7 +316,7 @@ def subject(role, title):
     return title.removeprefix("关于").removesuffix("的公告")
 
 
-def bundle(docs, board, auto, retry):
+def bundle(docs, board, auto, retry, version=22):
     reviewed = read(ROOT / "collector" / "partner_reviews.json")
     seed = read(ROOT / "collector" / "partner_seed.json")
     rows = []
@@ -334,6 +348,8 @@ def bundle(docs, board, auto, retry):
         )
 
     for rev in reviewed:
+        if rev.get("since", 20) > version:
+            continue
         code = rev["org"]
         role = rev["role"]
         firm = rev["firm"]
@@ -372,6 +388,7 @@ def bundle(docs, board, auto, retry):
             )
 
     notes = {
+        "trustee": "仅确认该期债券的受托管理人，承销关系和后续融资安排需另查。",
         "opinion": "仅据公告标题中的署名归集。实际服务角色需查原文。",
         "supervise": "仅确认文件所涉持续督导或保荐总结，未据此认定承办被核查的业务。",
         "check": "对应保荐机构出具的核查文件，未据此认定开户、交易或产品销售关系。",
@@ -406,7 +423,8 @@ def bundle(docs, board, auto, retry):
         all(sid in docs and wanted(docs[sid]) and type(n) is int and 0 <= n < 4 for sid, n in retry.items()),
         "机构复查队列错误",
     )
-    return dict(roles=ROLE, rows=rows, auto=auto, retry=retry)
+    roles = ROLE if version >= 22 else {k: v for k, v in ROLE.items() if k != "trustee"}
+    return dict(roles=roles, rows=rows, auto=auto, retry=retry)
 
 
 def build(docs, board):
@@ -418,5 +436,5 @@ def build(docs, board):
     return bundle(docs, board, auto, update.get("retry", prior.get("retry", {})))
 
 
-def verify(saved, docs, board):
-    check(saved == bundle(docs, board, saved["auto"], saved["retry"]), "项目机构、公告或关联节点错位")
+def verify(saved, docs, board, version=22):
+    check(saved == bundle(docs, board, saved["auto"], saved["retry"], version), "项目机构、公告或关联节点错位")

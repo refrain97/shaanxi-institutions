@@ -640,6 +640,12 @@
   right: 0;
   top: 0;
 }
+.report-bottom .work-trail > summary {
+  max-width: calc(100% - 80px);
+}
+.report-bottom:has(.work-contact.recorded) .work-trail > summary {
+  max-width: calc(100% - 162px);
+}
 .work-contact {
   gap: 4px;
   white-space: nowrap;

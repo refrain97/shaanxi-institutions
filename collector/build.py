@@ -131,12 +131,26 @@ def dedup(events, people):
     return sorted(unique.values(), key=urgency, reverse=True)
 
 
+# Same-day companion filings can establish a meeting date or a verification role.
+COMPANIONS = {
+    "c1225750898": ("c1225750897", "第 1–2 页"),
+    "c1225750778": ("c1225750780", "第 1–2 页"),
+    "c1225749494": ("c1225749495", "第 1、3–4 页"),
+    "c1225750948": ("c1225750961", "第 1、6 页"),
+}
+
+
 def reviewed(docs, filename="reviewed.json"):
     selected = read(ROOT / "collector" / filename)
     out = []
     for k, (code, d, kind, title, body, stage, page, story, *calendar) in selected.items():
         check(k in docs and docs[k][1:3] == [code, d], "核读来源错误 " + k)
         check(len(calendar) <= 1 and page and stage, "核读进度或页码无效 " + k)
+        links = [[docs[k][4], docs[k][3], page], *oversight.references(k)]
+        if k in COMPANIONS:
+            sid, pages = COMPANIONS[k]
+            check(sid in docs and docs[sid][1:3] == [code, d], "配套文件日期或主体不符 " + sid)
+            links.append([docs[sid][4], docs[sid][3], pages])
         out.append(
             dict(
                 id=k,
@@ -148,7 +162,7 @@ def reviewed(docs, filename="reviewed.json"):
                 date=d,
                 level="原文核读",
                 source="披露易" if k.startswith("h") else "巨潮资讯",
-                links=[[docs[k][4], docs[k][3], page], *oversight.references(k)],
+                links=links,
                 story=story,
                 dateType="披露日",
                 **({"dates": calendar[0]} if calendar else {}),
@@ -319,6 +333,7 @@ def build():
     events.extend(reviewed(docs, "statement_reviews.json"))
     events.extend(reviewed(docs, "business_reviews.json"))
     events.extend(reviewed(docs, "partner_events.json"))
+    events.extend(reviewed(docs, "operating_reviews.json"))
     events.extend(positions.reviewed(orgs, docs))
     events.extend(
         [x for x in old if x["level"] not in ("公告标题", "正文摘录") and not x["id"].startswith("pos")]
@@ -388,7 +403,7 @@ def build():
             info = excerpts[key]
             if info["title"] == title and info["links"][0][0] == url:
                 row.update(level="正文摘录", body=info["body"], links=info["links"])
-                if info.get("dates") and kind == "权益分派":
+                if info.get("dates") and kind in {"权益分派", "股权激励", "限售解禁"}:
                     row.update(dates=info["dates"], dateType="披露日")
         events.append(row)
     rows = dedup(members.reconcile(events), orgs)
@@ -447,7 +462,7 @@ def build():
         boards["partners.json"]["rows"],
     )
     idx = dict(
-        version=21,
+        version=22,
         workRevision=opportunities.revision(),
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],

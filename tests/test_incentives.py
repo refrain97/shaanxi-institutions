@@ -25,6 +25,28 @@ def extract(title, *pages):
 
 
 class Reading(unittest.TestCase):
+    def test_exercise_keeps_current_tranche_and_actual_window(self):
+        title = "关于股票期权预留第二个行权期自主行权实施公告"
+        head = "重要内容提示：股票期权拟行权数量：1,200,000 份。行权有效期从2026年12月31日开始。"
+        period = "本次行权实际可行权期限为2027年1月4日-2028年12月29日。"
+        old = "一、激励计划批准情况。预留授予部分为318万份股票期权，行权价格为每股12.80元。"
+        result = extract(title, head + period + old)
+        self.assertIn("拟行权数量为 1,200,000份", result["body"])
+        self.assertNotIn("318", result["body"])
+        self.assertNotIn("12.80", result["body"])
+        self.assertEqual([d for d, _ in result["dates"]], ["2027-01-04", "2028-12-29"])
+        self.assertNotIn("dates", extract(title, head + old))
+        for invalid in (
+            old,
+            head + head,
+            head + period * 2,
+            head + period.replace("1月4", "2月30"),
+            head + period.replace("2028", "2026"),
+            head.replace("拟行权", "前次拟行权"),
+        ):
+            self.assertIsNone(extract(title, invalid))
+        self.assertIsNone(extract(title.replace("公告", "更正公告"), head + period))
+
     def test_earlier_price_is_never_the_current_adjustment(self):
         earlier = "一、本次激励计划审批程序。股票期权行权价格调整为9.78元/股。"
         self.assertIsNone(extract(ADJUST, earlier))

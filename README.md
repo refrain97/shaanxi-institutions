@@ -15,6 +15,9 @@
 
 ## 读日报
 
+- [投资计划与募投进度](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=listed&level=plans)区分年度预算、单笔收购和项目实际投入。年度股权投资合计不能直接当成某笔交易的对价。项目延期只说明进度有变，闲置资金和实际服务需求仍需核实。
+- 期权实施公告优先读取本期拟行权数量和实际可行权期，避免混入历史授予数字。解禁日只代表股份可流通。回购开户、自主行权主办、保荐核查和债券受托管理均按公告列示的角色分别记录。
+
 - [上市公司](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed)先显示每日公告。同一公司的同日常规公告可展开。[只看重点](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&business=focus)聚焦股东股份变动、股权激励与员工持股、回购、并购重组、股权投融资、金融投资、理财与现金管理和套期保值。订单与中标另列。
 - [业务进度](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases)按业务方向统计年内涉及的公司数，每家公司在同一方向只计一次。点选公司或业务，再点日期可查看节点、金额和公告。比如[源杰科技首次授予第二个归属期](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=688498.SH&lane=employees&year=2026&node=s452169188ad6db63)、[同力股份回购](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=920599.BJ&lane=buyback&year=2026)和[陕建股份中标](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=600248.SH&lane=orders&year=2026)。金额按披露月归集，不代表当月新签合同或确认收入。未确认属于同一事项的公告分开列示。
 - [西安旅游重整时间轴](https://refrain97.github.io/shaanxi-institutions/#feed?ch=listed&panel=cases&company=000610.SZ&lane=deals&year=2026&node=c1225745894)默认显示全程。横轴按披露先后等距排列，同日多份公告可逐个点开。拖动可选点，点「＋」、双击或双指张开可放大，放大后可拖动画面或调整下方选区。点「全程」复原，点「节点表」查看每一份公告。键盘支持左右键、Home、End、加减键和 0。跨年的同一事项保留往年进度，订单金额按所选年份计算。

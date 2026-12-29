@@ -58,6 +58,30 @@ def compact(page):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", page))
 
 
+def unlock_schedule(page, title, posted):
+    """Use the disclosed total and listing date, never individual holders' commitment dates."""
+    text = compact(page)
+    mark = re.search("重要(?:内容)?提示:?|特别提示:?", text[:450])
+    if not mark or re.search("终止|变更|更正|补充|取消|延期|暂缓", title):
+        return
+    head = re.split("一、|本次限售股上市类型|历史|承诺情况", text[mark.end() : mark.end() + 550], 1)[0]
+    if re.search("暂不|拟于|预计|尚未|不超过|实际可上市|前次|延期", head):
+        return
+    totals = re.findall(
+        r"本次(?:股票|限售股)?上市流通(?:总数|数量)(?:为|:)?([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)股", head
+    )
+    days = re.findall(r"本次(?:股票|限售股)?上市流通日期(?:为|:)?(20\d{2}年\d{1,2}月\d{1,2}日)", head)
+    if len(totals) != 1 or len(days) != 1:
+        return
+    try:
+        when = dt.datetime.strptime(days[0], "%Y年%m月%d日").date().isoformat()
+    except ValueError:
+        return
+    if posted and when < posted:
+        return
+    return f"本次上市流通 {totals[0]} 股，上市流通日为 {days[0]}。", [[when, "限售股上市流通"]]
+
+
 QUARTER = re.compile(
     r"(20\d\d)年第([一二三四1234])季度使用(?:部分)?(?:闲置)?(超募|自有|募集)资金进行(?:委托理财|现金管理)的公告$"
 )

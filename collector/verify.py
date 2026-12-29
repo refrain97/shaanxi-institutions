@@ -91,6 +91,8 @@ def reviewed_coverage(events, docs, version=14, orgs=None):
         records += reviewed(docs, "business_reviews.json")
     if version >= 20:
         records += reviewed(docs, "partner_events.json")
+    if version >= 22:
+        records += reviewed(docs, "operating_reviews.json")
     if version >= 16:
         records += reviewed(docs, "statement_reviews.json")
     if version >= 14:
@@ -303,7 +305,7 @@ def verify():
         published = read(DATA / "partners.json")
         board = read(DATA / "board-listed.json")["rows"]
         source_rows = {r[0]: r for r in docs}
-        partners.verify(published, source_rows, board)
+        partners.verify(published, source_rows, board, idx["version"])
         signals.verify_signals(read(DATA / "signals.json"), board, date, published["rows"])
         aliases = read(DATA / "signal-docs.json")
         check(

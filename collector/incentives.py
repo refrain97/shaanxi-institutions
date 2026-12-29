@@ -14,6 +14,7 @@ HISTORY = re.compile(
 )
 CHANGE = re.compile(r"调整.{0,65}(?:行权价|授予价)")
 ACCOUNT = re.compile("员工持股.*开户")
+EXERCISE = re.compile(r"(?<!限制)行权(?:的)?(?:实施|安排)|可行权(?:的)?提示")
 PLAN = re.compile(
     r"(?P<edition>20\d\d年(?:度)?|第[一二三四五六七八九十]+期)"
     r"(?P<name>员工持股计划|资产收购相关限制性股票激励计划|股票期权(?:与|及)限制性股票激励计划|"
@@ -37,6 +38,39 @@ QUANTITY_PAIR = re.compile(
 def guarded(title):
     """An older price or an account number cannot serve as a fallback excerpt."""
     return CHANGE.search(title) or ACCOUNT.search(title)
+
+
+def exercise_schedule(page, title, posted):
+    """An implementation notice contains the entire grant history. Use its labelled summary only."""
+    text = compact(page)
+    mark = SUMMARY.search(text[:450])
+    if not mark or re.search("终止|取消|更正|暂停|补充|变更|延期|限制行权|未成就|调整", title):
+        return
+    head = re.split(r"一、|已履行|历次|前期|审议程序", text[mark.end() : mark.end() + 680], 1)[0]
+    if re.search("上次|前次|原定|尚未|暂缓|预计|取消|暂停|不超过|未达|未满足", head):
+        return
+    quantities = re.findall(r"(?:股票期权)?(拟|可)行权数量(?:为|:)?(" + N + r"万?份)", head)
+    if len(quantities) != 1 or not re.search("[1-9]", quantities[0][1]):
+        return
+    label, quantity = quantities[0]
+    body = f"本次股票期权{label}行权数量为 {quantity}。"
+    dates = []
+    # An authorisation date or general validity period can precede the actual first trading day.
+    actual = r"实际可行权(?:期限|期|时间)"
+    windows = re.findall(actual + r"(?:为|:)?自?(" + DATE + r")(?:起)?[-~—至到](" + DATE + r")", head)
+    if re.search(actual, head):
+        if len(windows) != 1 or len(re.findall(actual, head)) != 1:
+            return
+        start, end = windows[0]
+        try:
+            first, last = (dt.datetime.strptime(d, "%Y年%m月%d日").date().isoformat() for d in (start, end))
+        except ValueError:
+            return
+        if first > last or (posted and last < posted):
+            return
+        body += f"实际可行权期限为 {start} 至 {end}，具体行权日以公告为准。"
+        dates = [[first, "实际可行权起始日"], [last, "行权截止"]]
+    return body, dates
 
 
 def plan_story(row, company):

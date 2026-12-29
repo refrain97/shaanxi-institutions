@@ -302,6 +302,14 @@ def classify(title):
         t,
     ):
         return "限售解禁"
+    if re.search(r"(?:关于|[“「《]).{1,12}转债[”」》]?(?:年度)?(?:付息|兑息|到期兑付)(?:的)?公告$", t):
+        return "债券兑付与付息"
+    if re.search(r"公开征集.{0,16}转让.{0,12}股份.{0,12}公告$", t) and not re.search("征集投票|征集表决", t):
+        return "股份转让"
+    if re.search(r"关于(?:调整)?20\d\d年度投资计划的公告$", t):
+        return "年度投资计划"
+    if re.search(r"募投项目延期(?:的)?公告$", t):
+        return "募投项目进展"
     if re.search("首次公开发行", t) and re.search(
         "股份回购|资金管理|专户|注销|部分募集|项目结项|超募资金|投向变更|募投项目|上市流通", t
     ):

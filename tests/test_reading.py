@@ -126,6 +126,30 @@ class Reading(unittest.TestCase):
 
 
 class BodyRules(unittest.TestCase):
+    def test_unlock_uses_current_total_and_listing_day(self):
+        from collector.transactions import unlock_schedule
+
+        title = "首次公开发行部分限售股上市流通公告"
+        text = "特别提示：本次股票上市流通总数为12,345,678股。本次股票上市流通日期为2027年1月6日。"
+        details = "一、原始发行情况。2026年1月6日首发上市，发行总数为9,000万股。"
+        notice = match([text + details], "600000.SH", title, "限售解禁", "2026-12-29", "source")
+        self.assertIn("12,345,678 股", notice["body"])
+        self.assertEqual(notice["dates"], [["2027-01-06", "限售股上市流通"]])
+        self.assertNotIn("减持", notice["body"])
+        for sample in (details, text * 2, text.replace("1月6", "2月30"), text.replace("2027", "2025")):
+            self.assertIsNone(unlock_schedule(sample, title, "2026-12-29"))
+
+    def test_proposed_repurchase_has_open_and_closed_endpoints(self):
+        from collector.reading import repurchase
+
+        title = "关于以集中竞价交易方式回购股份的方案"
+        first = "本次回购资金总额不低于人民币1,000万元（含）且不超过人民币2,000万元（不含）。"
+        cap = "回购股份价格：不超过人民币7.11元/股（含）。"
+        summary = repurchase([lines(first + cap)], title)
+        self.assertEqual(summary, (1, "拟回购 1,000万元(含) 至 2,000万元(不含)，价格上限 7.11元/股(含)。"))
+        self.assertIsNone(repurchase([lines(first + cap * 2)], title))
+        self.assertIsNone(repurchase([lines(first + cap)], title + "调整公告"))
+
     def test_current_and_corrected_financial_column(self):
         rows = [
             "主要会计数据",

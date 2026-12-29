@@ -54,6 +54,15 @@ class Provider(unittest.TestCase):
         self.assertNotIn("000000000", json.dumps(roles))
         self.assertFalse(p.body_roles("关于股东股票质押式回购交易的公告", [text]))
 
+    def test_trustee_is_specific_to_the_named_issue(self):
+        title = "关于“甲22转债”付息的公告"
+        statement = "保荐人：" + FIRM + "。可转债受托管理人：" + OTHER
+        self.assertTrue(p.wanted(["c12345", "600000.SH", "2026-12-29", title]))
+        self.assertEqual(p.body_roles(title, ["首页", statement]), [["trustee", OTHER, 2]])
+        self.assertFalse(p.body_roles(title, [statement.replace("可转债", "原可转债")]))
+        self.assertFalse(p.body_roles(title, [statement, "可转债受托管理人：" + FIRM]))
+        self.assertFalse(p.body_roles("关于选聘承销机构的公告", [statement]))
+
     def test_options_and_employee_plan_need_explicit_distinct_roles(self):
         msg = "公司已聘请" + OTHER + "（以下简称“国泰海通”）作为本次自主行权主办券商。"
         self.assertEqual(p.body_roles(OPT, ["封面", msg, msg]), [["exercise", OTHER, 2]])
