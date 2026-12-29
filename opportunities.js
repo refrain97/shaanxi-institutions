@@ -62,7 +62,7 @@ const Workbench = (() => {
     try {
       const data = JSON.parse(localStorage.getItem(memory));
       if (!data || typeof data !== 'object') return new Map();
-      return new Map(
+      const records = new Map(
         Object.entries(data).filter(
           ([k, v]) =>
             k.length <= 190 &&
@@ -73,6 +73,21 @@ const Workbench = (() => {
             validDay(v.since),
         ),
       );
+      if (!records.size) return records;
+      // A disclosure can gain a project name after review. Keep separate appointments when
+      // there were two entries for the same deal, and only persist on an explicit save.
+      const origins = new Map([...records].filter(([, v]) => v.anchor).map(([k, v]) => [v.anchor, k]));
+      for (const p of catalog.values()) {
+        if (records.has(p.key)) continue;
+        for (const r of p.points || []) {
+          const old = origins.get(r.id) || r.unlinkedKey;
+          if (!old || !records.has(old) || catalog.has(old)) continue;
+          records.set(p.key, { ...records.get(old), anchor: r.id, name: p.name, what: p.story || p.title });
+          records.delete(old);
+          break;
+        }
+      }
+      return records;
     } catch {
       return new Map();
     }
@@ -166,12 +181,30 @@ const Workbench = (() => {
         : '向企业或管理人核对融资轮次和资金用途。';
     if (r.status === 'closed') return '';
     if (r.lane === 'deals' && r.firms?.length) return '已有披露的顾问，留意后续实施与配套融资。';
+    const assigned = (role) => r.firms?.some(([name]) => name === role);
+    if (r.lane === 'employees') {
+      if (/回购注销|减资|通知债权人/.test(r.title)) return '查看注销登记和股本变动，核对剩余激励批次。';
+      if (assigned('自主行权主办券商')) return '主办券商已明确，跟进行权进度和新增股份上市安排。';
+      if (assigned('员工持股开户券商')) return '开户券商已明确，跟进持股计划的买入或过户进度。';
+    }
+    if (r.lane === 'buyback' && assigned('回购开户券商'))
+      return '回购开户券商已明确，跟进实际成交和剩余额度。';
+    if (r.lane === 'buyback' && /授权.{0,25}聘请证券中介/.test(r.note || ''))
+      return '先向董办核实专户是否已开、证券中介是否已选定。';
+    if (r.lane === 'shareholders' && r.kind === '限售解禁')
+      return '核对解禁股东的持股承诺，了解是否有后续交易需求。';
+    if (r.lane === 'plans') {
+      if (r.kind === '募投项目进展') return '核对后续用款进度，了解是否有资金管理需求。';
+      if (/收购/.test(r.title + (r.note || ''))) return '逐项核实收购标的、决策时间和财务顾问需求。';
+      if (/股权/.test(r.title + (r.note || ''))) return '了解拟投企业、投资进度及项目对接需求。';
+      return '了解投资分项和资金来源，确认哪些项目需要外部服务。';
+    }
     if (r.lane === 'debt' && /转股|下修|赎回/.test(r.title)) return '核对转股窗口和后续公告。';
     if (r.lane === 'debt' && /已注册|同意注册|获批|获准注册/.test(r.title + (r.step || '')))
       return '核实主承销安排和分期发行计划。';
     if (r.lane === 'debt' && /付息|兑付/.test(r.kind)) return '核对本金到期日，了解是否有新融资安排。';
     if (r.lane === 'deals' && /审计|评估/.test(r.note || ''))
-      return '跟进审计评估进度，确认财务顾问是否已选定。';
+      return '了解审计评估进度，确认财务顾问是否已选定。';
     return (
       {
         deals: '了解交易审批进展和财务顾问安排。',
@@ -238,11 +271,10 @@ const Workbench = (() => {
     if (p.lane === 'court') return 3;
     if (/仅标题|公告标题|历史目录/.test(p.level)) return 7;
     if (diff(day, p.date) > 30) return 6;
-    if (
-      diff(day, p.date) <= 7 &&
-      (p.status === 'potential' || /deals|buyback|refi|debt|employees|funding|equity/.test(p.lane))
-    )
-      return 1;
+    if (diff(day, p.date) <= 7 && p.status === 'potential') return 1;
+    if (p.lane === 'employees' && (/回购注销|减资|通知债权人/.test(p.title) || p.firms?.length)) return 3;
+    if (p.lane === 'debt' && /付息|兑付/.test(p.kind)) return 3;
+    if (diff(day, p.date) <= 7 && /deals|buyback|refi|debt|employees|funding|equity/.test(p.lane)) return 2;
     if (p.status === 'potential' || /deals|debt|refi/.test(p.lane)) return 3;
     return 4;
   }
@@ -443,6 +475,14 @@ const Workbench = (() => {
       { plans, lanes, day } = ctx;
     const total = firm.reduce((s, g) => s + g.points.length, 0);
     const extra = firm.slice(1);
+    const other = extra[0];
+    const caption = !other
+      ? total > 1
+        ? `${total} 份披露`
+        : '详情与出处'
+      : extra.length === 1 && other.kind.length <= 8
+        ? `另有${other.kind} · ${stages[other.status]}`
+        : `${total} 份披露 · ${firm.length} 个项目`;
     const starKey =
       p.lane === 'tender' || p.lane === 'rights' || p.lane === 'funding' || orgs[p.org]?.kind === 'source'
         ? 'e:' + p.id
@@ -453,8 +493,8 @@ const Workbench = (() => {
         <div class="work-when"><time>${short(p.date, day)}</time>${source(p)}</div></div>
       ${titleStrip(p)}${note(p)}${nextDates(p)}${broker(p)}${hintText(p)}
       <div class="report-bottom">${follow(p, plans, day)}
-      <details class="work-trail"><summary>${total > 1 ? `${total} 份披露${firm.length > 1 ? ' · ' + firm.length + ' 个项目' : ''}` : '详情与出处'}${icon('down')}</summary>${trail(p)}
-      ${extra.map((g) => `<div class="extra-point"><div class="work-head"><span class="work-category">${esc(lanes[g.lane])}</span>${status(g)}${follow(g, plans, day)}</div>${trail(g)}</div>`).join('')}
+      <details class="work-trail"><summary aria-label="查看 ${firm.length} 个项目的 ${total} 份披露及出处">${esc(caption)}${icon('down')}</summary>${trail(p)}
+      ${extra.map((g) => `<div class="extra-point"><div class="work-head"><span class="work-category">${esc(lanes[g.lane])}</span>${status(g)}${follow(g, plans, day)}</div>${hintText(g)}${trail(g)}</div>`).join('')}
       </details></div>
     </article>`;
   }
@@ -522,7 +562,6 @@ const Workbench = (() => {
       years = getYears(),
       year = years.includes(s.year) ? s.year : info.today.slice(0, 4);
     const saved = s.scope === 'mine',
-      plans = contacts(),
       allYears = saved || s.year === 'all';
     const kind = Object.hasOwn(sectors, s.kind) ? s.kind : '';
     const [data, book, rows] = await Promise.all([
@@ -540,6 +579,7 @@ const Workbench = (() => {
     if (!isArchive) projects.push(...window);
     const seen = new Map(projects.map((p) => [p.key, p]));
     catalog = seen;
+    const plans = contacts();
     const subset = projects.filter((p) => relevant(p, kind));
     const options = Object.fromEntries(
       Object.entries(lanes).filter(([k]) => subset.some((p) => p.lane === k)),
@@ -648,7 +688,7 @@ const Workbench = (() => {
     daysAhead(p, day, 7).map(([d, h, r]) => ({ date: d, hint: h, record: r, project: p }));
   function calendar(projects, day) {
     const items = projects.flatMap((p) => otherDays(p, day)).sort((a, b) => a.date.localeCompare(b.date));
-    return `<section class="agenda-card"><div class="work-side-title"><h2>未来 7 天</h2><a href="${work({ from: '7' })}">查看日程${icon('right')}</a></div>
+    return `<section class="agenda-card"><div class="work-side-title"><h2>未来 7 天</h2><a href="${work({ from: '7' })}">${items.length > 4 ? `查看全部 ${items.length} 项` : '查看日程'}${icon('right')}</a></div>
       ${
         items
           .slice(0, 4)
@@ -701,13 +741,14 @@ const Workbench = (() => {
   }
   function dateTools(s, anchor, week) {
     const back = plusDays(anchor, week ? -7 : -1),
-      next = plusDays(anchor, week ? 7 : 1);
+      next = plusDays(anchor, week ? 7 : 1),
+      first = plusDays(anchor, -6) < openingDate ? openingDate : plusDays(anchor, -6);
     return `<div class="morning-tools">
       <nav class="edition-switch" aria-label="晨报与周报"><a href="${link({ scope: '', from: '' })}" ${active(!week)}>${week || anchor === info.today ? '今日晨报' : '单日晨报'}</a><a href="${link({ scope: 'week' })}" ${active(week)}>近 7 日周报</a></nav>
       <div class="edition-tools">
         <a class="edition-star" aria-label="只看关注" href="${link({ level: s.level === 'starred' ? '' : 'starred' })}" ${active(s.level === 'starred')}>${icon('star')}只看关注</a>
         <div class="edition-date">${back >= openingDate ? `<a aria-label="上一${week ? '周' : '天'}" href="${link({ from: back })}">${icon('left')}</a>` : icon('left')}
-        <label>${icon('cal')}<span>${week ? short(plusDays(anchor, -6), anchor) + ' – ' + short(anchor, anchor) : cnDate(anchor, anchor.slice(0, 4) !== info.today.slice(0, 4))}</span>
+        <label title="${week ? first + ' 至 ' + anchor : anchor}">${icon('cal')}<span>${week ? short(first, first) + ' – ' + short(anchor, anchor) : cnDate(anchor, anchor.slice(0, 4) !== info.today.slice(0, 4))}</span>
           <input aria-label="选择报告截止日期" type="date" min="${openingDate}" max="${info.today}" value="${esc(anchor)}" data-report-day>
         </label>
         ${anchor < info.today ? `<a aria-label="下一${week ? '周' : '天'}" href="${link({ from: next < info.today ? next : '' })}">${icon('right')}</a>` : icon('right')}</div>
@@ -725,7 +766,6 @@ const Workbench = (() => {
       week && plusDays(anchor, -6) > openingDate ? plusDays(anchor, -6) : week ? openingDate : anchor;
     const [data, book] = await Promise.all([load('morning'), load('maturities')]);
     const lanes = { ...data.lanes, maturity: '债券到期' },
-      plans = contacts(),
       starred = s.level === 'starred';
     const latest = anchor === info.today && !week && !starred;
     const fallback = latest && data.latest < anchor;
@@ -748,6 +788,7 @@ const Workbench = (() => {
       bonds = dueGroups(book, day);
     const reminders = [...current, ...bonds];
     catalog = new Map([...reminders, ...selected].map((p) => [p.key, p]));
+    const plans = contacts();
     display = reminders;
     titles(
       companies.map((g) => g[0]),
@@ -828,6 +869,7 @@ const Workbench = (() => {
         map.set(key, {
           name,
           what,
+          anchor: record?.anchor || project?.id,
           next,
           touched: form.elements.touched.checked,
           since: record?.since || today,
