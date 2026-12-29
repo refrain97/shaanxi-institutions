@@ -184,6 +184,25 @@ class Recovery(unittest.TestCase):
         self.assertNotIn("misses", reset)
         self.assertEqual(reset["lastSuccess"], "2026-01-04")
 
+    def test_morning_refresh_requires_a_fresh_beijing_snapshot(self):
+        start = "2027-01-01T06:00:00+08:00"
+        end = "2027-01-01T06:10:00+08:00"
+        previous = {"at": "2026-12-31T06:12:00+08:00"}
+        fresh = {"at": "2027-01-01T06:09:43+08:00", "today": "2027-01-01"}
+        runtime.validate_refresh(previous, fresh, start, end)
+        runtime.validate_refresh({"at": "2027-01-01T05:59:50+08:00"}, fresh, start, end)
+        for wrong in (
+            dict(fresh, today="2026-12-31"),
+            dict(fresh, at="2027-01-01T05:59:59+08:00"),
+            dict(fresh, at="2027-01-01T06:10:01+08:00"),
+            dict(fresh, at="2027-01-01T06:02:00+09:00"),
+            dict(previous, today="2026-12-31"),
+        ):
+            with self.subTest(snapshot=wrong), self.assertRaises(ValueError):
+                runtime.validate_refresh(previous, wrong, start, end)
+        with self.assertRaises(ValueError):
+            runtime.validate_refresh(fresh, fresh, start, end)
+
     def test_no_publication_if_archive_goes_missing(self):
         x = {"today": START, "reports": [], "stats": {"total": 42}}
         with patch.object(runtime, "month_rows", return_value=[]):

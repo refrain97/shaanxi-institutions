@@ -38,11 +38,19 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 65
+    # Only workflow_dispatch supplies the manual form. An unattended refresh
+    # uses the normal incremental path, never an archive scan or private draft.
+    env:
+      RELEASE_SITE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.draft && inputs.special == '关闭') }}
+    outputs:
+      previous: ${{ steps.previous.outputs.commit }}
+      pages: ${{ steps.pages.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: previous
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: gh-pages
           path: previous
@@ -55,13 +63,13 @@ jobs:
           cp -R previous/data site/
           python -m unittest discover -s tests
       - name: 只复核年内未能直接读取的大文件与扫描件
-        if: inputs.special == '大文件与扫描件'
+        if: github.event_name == 'workflow_dispatch' && inputs.special == '大文件与扫描件'
         run: |
           sudo apt-get -qq update
           sudo apt-get -y -qq install --no-install-recommends tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng
           python -u -m collector.supplemental
       - name: 历史正文复核
-        if: inputs.special != '大文件与扫描件' && (inputs.draft || inputs.special != '关闭')
+        if: github.event_name == 'workflow_dispatch' && env.RELEASE_SITE == 'false' && inputs.special != '大文件与扫描件'
         env:
           BOARD_PLACEMENTS: ${{ inputs.special == '全国股转系统定向发行' && '1' || '0' }}
           ISSUE_REVIEW: ${{ inputs.special == 'A股发行及配售' && 'offers' || inputs.special == 'A股招股说明书' && 'prospectus' || '' }}
@@ -69,7 +77,7 @@ jobs:
           TABLE_REVIEW: ${{ inputs.special == 'A股财报数字复核' && '1' || '0' }}
         run: python -u -m collector.scan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.draft || inputs.special != '关闭'
+        if: github.event_name == 'workflow_dispatch' && env.RELEASE_SITE == 'false'
         with:
           name: public-readings
           path: .work/review/public-readings.json
@@ -77,27 +85,28 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: 增量刷新与失败补查
-        if: ${{ !inputs.draft && inputs.special == '关闭' && (inputs.refresh || inputs.archive) }}
+        if: env.RELEASE_SITE == 'true' && (github.event_name == 'schedule' || inputs.refresh || inputs.archive)
         env:
-          ARCHIVE_SCAN: ${{ inputs.archive && '1' || '0' }}
+          ARCHIVE_SCAN: ${{ github.event_name == 'workflow_dispatch' && inputs.archive && '1' || '0' }}
           PYTHONUNBUFFERED: '1'
         run: python -m collector.runtime
       - run: |
           python -m collector.verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.draft && inputs.special == '关闭' }}
+        if: env.RELEASE_SITE == 'true'
         with:
           name: public-files
           path: site
           retention-days: 1
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: ${{ !inputs.draft && inputs.special == '关闭' }}
+      - id: pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: env.RELEASE_SITE == 'true'
         with:
           path: site
           retention-days: 1
   publish:
     needs: prepare
-    if: github.ref == 'refs/heads/main' && !inputs.draft && inputs.special == '关闭'
+    if: github.ref == 'refs/heads/main' && needs.prepare.outputs.pages == 'success'
     permissions:
       contents: write
       pages: write
@@ -113,11 +122,18 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: public-files
-      - run: |
+      - name: 保存核对后的快照
+        env:
+          PREVIOUS: ${{ needs.prepare.outputs.previous }}
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -f -- data index.html *.css *.js *.svg *.webp
           if ! git diff --cached --quiet; then
+            if [ "$(git rev-parse HEAD)" != "$PREVIOUS" ]; then
+              echo "::error::已有其他版本发布，请从最新快照重新运行，避免覆盖较新的数据。"
+              exit 1
+            fi
             git commit -m "更新公开数据与网页"
             git push origin HEAD:gh-pages
           fi

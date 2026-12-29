@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import refresh, verify
-from .base import DATA, WORK, check, month_rows, previous, read, write
+from .base import DATA, WORK, check, month_rows, now, previous, read, write
 
 
 def resident_tree(pid, seen=None):
@@ -37,6 +37,19 @@ def resident_tree(pid, seen=None):
         for child in children:
             val += resident_tree(int(child), seen)
     return val
+
+
+def validate_refresh(before, after, started, finished):
+    """All four timestamps use base.now() in Beijing time, with second precision."""
+    stamp = after["at"]
+    check(
+        stamp.endswith("+08:00") and after["today"] == stamp[:10] == finished[:10],
+        "刷新日期与北京时间不符，保留上版",
+    )
+    check(
+        before["at"] < stamp and started <= stamp <= finished,
+        "未生成本轮新快照，保留上版",
+    )
 
 
 def validate_transition(before, after, documents, filings):
@@ -76,6 +89,7 @@ def record_sizes(data, after, metrics, old_monthly):
 
 
 def measure(run, mode="refresh"):
+    started = now()
     before = previous()
     old_monthly = monthly_bytes(DATA)
     documents = {d[0] for d in month_rows("docs")}
@@ -94,6 +108,8 @@ def measure(run, mode="refresh"):
         run()
         verify.verify()
         after = previous()
+        if mode in ("refresh", "history"):
+            validate_refresh(before, after, started, now())
         validate_transition(before, after, documents, filings)
     finally:
         stop.set()
