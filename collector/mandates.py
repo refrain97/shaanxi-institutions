@@ -34,7 +34,9 @@ STATUS = (
     ("更正", "更正|变更公告|澄清|延期|补充公告|答疑|更改公告|更正公示|变更公示"),
     ("候选人公示", "候选人|预中标|拟中标|拟成交|拟中选|拟入围"),
     ("中标公示", "中标|成交|中选(?:结果|公告|公示)|入围结果|选聘结果|采购结果|比选结果|遴选结果"),
-    ("招标公告", "招标公告|采购公告|邀请公告|磋商公告|谈判公告|遴选公告|比选公告|征集公告"),
+    ("采购意向", "采购意向|采购计划|招标计划|需求征集|采购需求公示|招标预告|采购预告"),
+    ("资格预审", "资格预审公告|资格预审邀请"),
+    ("招标公告", "招标公告|采购公告|邀请公告|磋商公告|谈判公告|遴选公告|比选公告|征集公告|选聘公告|询比公告|入库公告"),
 )
 
 
@@ -108,16 +110,71 @@ def stage(title, default=""):
     return next((label for label, pattern in STATUS if re.search(pattern, title)), default)
 
 
+def named_procurement(title):
+    """Only join matching full names with an explicit year or lot reference."""
+    if not service(title):
+        return ""
+    text = re.sub(r"\s+", "", normalize("NFKC", title))
+    text = re.sub(r"^(?:【[^】]*】|\[[^\]]*\])+", "", text)
+    text = re.sub(
+        r"(?:中标候选人公示|成交候选人公示|中标结果公示|中标结果公告|成交结果公告|"
+        r"中标公示|中标公告|成交公告|采购意向|招标计划|资格预审公告|公开招标公告|"
+        r"招标公告|比选公告|采购公告|选聘公告|更正公告|变更公告|终止公告|流标公告|废标公告)$",
+        "",
+        text,
+    )
+    # Identical generic names can recur in successive rounds. A bare issuer or year is insufficient.
+    m = re.fullmatch(r"(.{3,40}?(?:有限责任公司|股份有限公司|有限公司|集团(?=20\d{2}年)))(.{7,100})", text)
+    if not m or not re.search(r"20\d{2}年|[A-Za-z]{2,}[-_]?\d{6,}", m[2]):
+        return ""
+    if not re.search(r"承销|受托管理|发行券商|财务顾问|主办券商|托管券商|证券服务", m[2]):
+        return ""
+    return m[1] + " · " + m[2]
+
+
 # Only the submission deadline is eligible. Never substitute file access,
 # registration, clarification or bid opening dates.
 CLOSE = re.compile(
     r"(?:(?:提交)?(?:投标|响应)文件(?:的)?(?:提交|递交)?(?:的)?|递交|投标)截止时间(?:为|：|:)?"
     r"(20\d\d)年(\d{1,2})月(\d{1,2})日(\d{1,2})[时:：](\d{1,2})分?"
 )
+STAMP = r"(20\d\d)年(\d{1,2})月(\d{1,2})日(\d{1,2})[时:：](\d{1,2})分?"
+GET_FILE = re.compile(
+    r"(?:(?:获取|购买|发售|领取|下载)(?:招标|采购|比选|遴选|招募|选聘|磋商|响应)?(?:文件|标书)?(?:的)?(?:时间|截止时间|时间截止)"
+    r"|(?:招标|采购|比选|遴选|选聘|招募|磋商)文件(?:的)?(?:获取|发售|下载|购买)(?:时间|截止时间))"
+    r"(?:为|[:：]){0,2}(?:(?:从|自)?20\d\d年\d{1,2}月\d{1,2}日\d{1,2}[时:：]\d{1,2}分?(?:至|到|[-~—]))?"
+    + STAMP
+)
+
+
+def normalized_time(text):
+    t = re.sub(r"\s+", "", normalize("NFKC", text))
+    t = re.sub(r"(20\d\d)[-./](\d\d?)[-./](\d\d)(?=\d\d:)", r"\1年\2月\3日", t)
+    t = re.sub(r"(\d{1,2}:\d{2}):00(?:\.0+)?", r"\1", t)
+    t = re.sub("投标文件的递交递交截止时间为:", "投标文件递交截止时间:", t)
+    return re.sub(
+        r"(?:招标|采购)文件的获取\d{1,2}\.\d{1,2}凡有意参加投标者,请于(?=20\d\d年)", "文件获取时间:", t
+    )
+
+
+def obtain_time(text, published):
+    """Never use the opening time or the beginning of a sale as the last chance to collect."""
+    found = set()
+    text = normalized_time(text)
+    for m in GET_FILE.finditer(text):
+        if not re.search("截止|至|到|—|~|-", m[0]):
+            continue
+        try:
+            stamp = dt.datetime(*map(int, m.groups()))
+        except ValueError:
+            return None
+        if stamp.date().isoformat() >= published:
+            found.add((stamp.date().isoformat(), stamp.strftime("%H:%M")))
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def closes(text, published):
-    text = re.sub(r"\s+", "", text)
+    text = normalized_time(text)
     found = set()
     for match in CLOSE.finditer(text):
         before = text[max(0, match.start() - 24) : match.start()]
@@ -222,8 +279,10 @@ OFFERS = {
 
 def terms(row, text):
     key = row["id"][1:]
-    phase = stage(row["title"])
-    closing = closes(text, row["date"]) if phase == "招标公告" else None
+    phase = stage(row["title"], row.get("stage", ""))
+    revised = re.split(r"更正为|现变更为|现修改为|现延期至|调整为", text)
+    notice = revised[-1] if phase == "更正" and len(revised)==2 else text if phase=="招标公告" else ""
+    closing = closes(notice, row["date"]) if notice else None
     body = ""
     if key in OFFERS:
         evidence, body = OFFERS[key]
@@ -232,9 +291,16 @@ def terms(row, text):
             check(phase == "更正", "更正公告阶段发生变化")
             closing = closes(text.rsplit("更正为", 1)[-1], row["date"])
         check(closing, "递交截止时间需复核")
+    obtain = obtain_time(notice if phase != "资格预审" else text, row["date"])
+    if obtain and (not closing or obtain <= closing):
+        day, hour = obtain
+        row["dates"] = [[day, ("更正后" if phase == "更正" else "原公告") + "获取文件截止 " + hour]]
+        body += f"文件获取截至 {day} {hour}。"
     if closing:
         day, hour = closing
         corrected = phase == "更正"
-        row["dates"] = [[day, ("更正后" if corrected else "原公告") + f"投标截止 {hour}"]]
+        if not obtain or obtain > closing:
+            row["dates"] = []
+        row["dates"].append([day, ("更正后" if corrected else "原公告") + f"投标截止 {hour}"])
         body += ("投标截止改为" if corrected else "公告列明投标截止为") + f" {day} {hour}。"
     return body

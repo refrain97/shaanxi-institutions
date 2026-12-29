@@ -2,7 +2,16 @@
 
 [打开网站](https://refrain97.github.io/shaanxi-institutions/)　[按月回看](https://refrain97.github.io/shaanxi-institutions/#history?level=year)　[公告日程](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=calendar)　[数据来源与读取状态](https://refrain97.github.io/shaanxi-institutions/#sources)
 
-汇集与陕西有关的上市公司、私募、国企、IPO、并购和证券业务招标信息。首页显示最近一次发布日及之前六个自然日。历史自 2026 年 1 月 1 日起按月保存，以北京时间归档。
+汇集与陕西有关的上市公司、私募、国企、IPO、并购和证券业务招标信息。首页先读企业晨报，可切换近七日周报，所有消息保留在[全部动态](https://refrain97.github.io/shaanxi-institutions/#feed)。历史自 2026 年 1 月 1 日起按月保存，以北京时间归档。
+
+## 先看今天要联系谁
+
+- [今日晨报](https://refrain97.github.io/shaanxi-institutions/#morning)按企业汇总报告期内的重点披露。点击「详情与出处」查公告，点星标后可只看关注。当日尚未收录重点业务时标明回看的实际日期。历史报告按公开日期和现有核读资料整理，可能含后来补录的原件。
+- [近 7 日周报](https://refrain97.github.io/shaanxi-institutions/#morning?scope=week)按所选截止日回看七个自然日。[未来 7 天](https://refrain97.github.io/shaanxi-institutions/#opportunities?from=7)从北京时间今天开始，包含今后六天。
+- [业务机会](https://refrain97.github.io/shaanxi-institutions/#opportunities)可以按项目阶段、业务板块、细分类别、企业和合作券商查找。筹划、预案、意向及约定到期线索归在「潜在」，审批、采购、签约或实施中的项目归在「进行中」。本轮交易完成、公告终止、备案完成或过了参与截止时间的归在「已结束」。披露阶段由公告和要点归纳，行动建议须结合最新原件核实。多个项目有明确的同一事项依据时才归并。
+- 在项目旁点「跟进」可记下是否联系、下次联系日，晨报优先展示已到期及未来七天的安排。[我的跟进](https://refrain97.github.io/shaanxi-institutions/#opportunities?scope=mine)保留跨年记录。个人记录只在当前浏览器，清理站点数据会删除，网站关闭时不推送消息。个人联系状态与公开项目阶段、公告待看标记相互独立。
+- [证券招采](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=tender)列出融资和到期线索、采购意向、选聘公告与结果。先确认文件获取资格和时间，已领标的项目再核对递交截止。只有候选人公示的项目不会推为最终中标。更正后须按最新公告重核。
+- [债券到期](https://refrain97.github.io/shaanxi-institutions/#opportunities?kind=debt&level=maturity)默认看未来六个月，可选一个月、三个月、十二个月和全部期限。来源包括[上海清算所流通要素](https://www.shclearing.com.cn/xxpl/jyltysgg/)和[上交所债券资料](https://bond.sse.com.cn/disclosure/info/cb/)，按发行人全称及代码核对。可用目录有限，不涵盖全部市场。显示原发行额与约定到期日，实际兑付须另查。到期不代表已启动新融资或券商选聘。
 
 ## 读日报
 
@@ -20,7 +29,7 @@
 
 领标和投标是两个节点。例如[陕旅集团承销商入库](https://refrain97.github.io/shaanxi-institutions/#feed?ch=tender&item=bid-ly-1215)的文件获取期在 2026 年 12 月结束，投标文件递交截止日为 2027 年 1 月 6 日。两个日期都列入[公告日程](https://refrain97.github.io/shaanxi-institutions/#tracks?scope=calendar&q=陕旅集团)。项目更正或延期须再查最新公告。
 
-每次刷新还核对[陕西交控e采](https://www.sxjkjcpt.com/portal/list?chnlcode=tender&kw=承销)招标和公示两栏的承销检索首页。部分栏目会返回无关项目，需再次按业务内容过滤。只有银行可投的标段排除，向券商开放但最终由银行中标的项目保留。手工补查的公开转载按转载日列示，详见 `collector/tender_reports.json`。部分转载只展示部分字段或需要浏览器验证。候选排名与中标名单分别核实，承销上限、拟发行额度、已发行规模也分开列示。
+每次刷新还核对[陕西交控e采](https://www.sxjkjcpt.com/portal/list?chnlcode=tender&kw=承销)招标和公示两栏的承销检索及最新目录，并核对[陕西省采购招标公司](https://www.sxcgzb.com/portal/notice/index/id/16.html)的采购、结果和其他公告，以及[陕投电子招标平台](https://www.stdzzb.com/index.htm)的计划、招标和资格预审。部分栏目会返回无关项目，需再次按业务内容过滤。只有银行可投的标段排除，向券商开放但最终由银行中标的项目保留。手工补查的公开转载按转载日列示，详见 `collector/tender_reports.json`。部分转载只展示部分字段或需要浏览器验证。候选排名与中标名单分别核实，承销上限、拟发行额度、已发行规模也分开列示。
 
 ## 怎样查一件事
 
@@ -133,9 +142,9 @@
 
 ## 维护
 
-`main` 放静态页面、采集程序、测试和可追溯的核读记录。`gh-pages` 放网站和按月拆分的公开 JSON。Pages 从校验通过的站点文件发布。浏览器先读索引、机构和近七日动态，查历史时按需读月份。采集会回看上次成功读取前的一段日期，较晚补发的文件仍需定期抽核。站点不存公告 PDF、整页截图或本地底稿。
+`main` 放静态页面、采集程序、测试和可追溯的核读记录。`gh-pages` 放网站和按月拆分的公开 JSON。Pages 从校验通过的站点文件发布。浏览器先读索引、机构、近七日动态及提醒。晨报另取近 35 日重点业务和近期节点、债券资料，进入业务机会后再读取年度项目。跨年保留同一项目上下文和近期进展，查原文时按需读月份。采集会回看上次成功读取前的一段日期，较晚补发的文件仍需定期抽核。站点不存公告 PDF、整页截图或本地底稿。
 
-每个数据文件按内容标记版本。未变的月份沿用原下载地址，浏览器可以重用缓存。查完公告、切换到托管等独立栏目时，页面释放不再使用的月度数据引用。托管交叉表每页最多显示 32 家管理人，导出包括全部筛选结果。非首页入口无需先下载封面。
+每个数据文件按内容标记版本。未变的月份沿用原下载地址，浏览器可以重用缓存。查完公告、切换到托管等独立栏目时，页面释放不再使用的月度数据引用。托管交叉表每页最多显示 32 家管理人，导出包括全部筛选结果。无横幅的栏目无需加载封面。
 
 陕西省创投协会会员资讯每页请求 50 条，兼容来源默认的 8 条。逐页核对栏目、总数、页码、日期和已核对项目。单页超时先重读该页。分页不完整时保留旧记录并标明状态。
 

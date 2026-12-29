@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urljoin, urlsplit
 
 from . import (
     associated,
+    bidsources,
     capital,
     dockets,
     investments,
@@ -18,6 +19,7 @@ from . import (
     listing_flow,
     local_funds,
     mandates,
+    maturities,
     members,
     oversight,
     portfolio,
@@ -318,7 +320,7 @@ def single_index(name, url):
 
 def state_kind(title):
     """Match a specific transaction or milestone. A product launch is not an IPO."""
-    if re.search("中标|招标|采购公告|候选人公示", title):
+    if re.search("中标|招标|采购公告|采购意向|采购计划|选聘公告|候选人公示|比选公告|资格预审|遴选公告|询比公告", title):
         return "金融招采" if mandates.service(title) else None
     if re.search(
         "获奖|榜单|荣获|入编|先进|获评|典型案例|培训|宣传|动员|聚焦|表彰|年鉴|学习|党课|讲座|调研|评审公示|招聘|警示|出版发行"
@@ -471,6 +473,10 @@ def public_sections():
         ("陕西公共资源交易平台", RES, tender),
         ("全国交易平台 · 陕西", procurement.SOURCE, procurement.national),
         (issuer_bids.SOURCE, issuer_bids.INDEX, issuer_bids.transport),
+        (issuer_bids.AGENCY, bidsources.PORTAL + "16.html", bidsources.agency),
+        (bidsources.SHAAN, bidsources.PUBLIC_PAGE, bidsources.plans),
+        (maturities.CLEARING, maturities.SHC, maturities.collect_clearing),
+        (maturities.EXCHANGE, maturities.SSE + "cb/", maturities.collect_exchange),
         ("法院公示 · 陕西投资人招募", dockets.INDEX, dockets.collect),
         ("陕西证监局 · 机构监管", oversight.INDEX, oversight.collect),
         (listing_flow.SOURCE, listing_flow.PUBLIC, listing_flow.collect),

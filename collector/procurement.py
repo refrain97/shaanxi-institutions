@@ -219,7 +219,7 @@ def supplement(row, data):
     elif key in BROKERS:
         evidence, body = BROKERS[key]
         check("中标" in row["title"] and all(s in text for s in evidence), "中标信息发生变化")
-    elif key in mandates.OFFERS or mandates.stage(row["title"]) == "招标公告":
+    elif key in mandates.OFFERS or mandates.stage(row["title"]) in {"招标公告", "更正", "资格预审"}:
         body = mandates.terms(row, text)
         if not body:
             return
@@ -421,7 +421,9 @@ def license_timeline(rows):
         if row["kind"] == "金融招采":
             row["service"] = mandates.service(t)
             group = topic(t) if row["date"].startswith("2026-") else ""
-            if group:
+            if not group and not row.get("story"):
+                group = mandates.named_procurement(t)
+            if group and not row.get("story"):
                 row["story"] = group
             if row.get("stage") != "结果待核":
                 row["stage"] = mandates.stage(t, row.get("stage") or "选聘信息")

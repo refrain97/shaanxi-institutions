@@ -15,6 +15,8 @@ from . import (
     issuer_bids,
     listing_flow,
     mandates,
+    maturities,
+    opportunities,
     oversight,
     positions,
     progress,
@@ -267,6 +269,8 @@ def verify():
             "inbox.js",
             "partners.js",
             "business.css",
+            "opportunities.js",
+            "gold.css",
             "cover.webp",
             "data",
         },
@@ -278,6 +282,22 @@ def verify():
     docs = list(month_rows("docs"))
     date = idx["today"]
     files = {"orgs.json", "recent.json", "index.json", "editions.json"}
+    if idx.get("version", 1) >= 21:
+        files.add("maturities.json")
+        maturities.validate_book(read(DATA / "maturities.json"), date)
+        check(re.fullmatch("[0-9a-f]{16}", idx.get("workRevision", "")), "缺少业务进度版本")
+        if idx["workRevision"] == opportunities.revision():
+            work = opportunities.indexes(
+                events, orgs, read(DATA / "board-listed.json"), read(DATA / "partners.json"), date
+            )
+            for name, expected in work.items():
+                files.add(name)
+                check(read(DATA / name) == expected, "业务进度与公开证据不符 " + name)
+        else:
+            files.add("morning.json")
+            files.update(
+                name + ".json" for name in idx["revisions"] if re.fullmatch("work-20[0-9]{2}", name)
+            )
     if idx.get("version", 1) >= 20:
         files.update({"partners.json", "signals.json", "signal-docs.json"})
         published = read(DATA / "partners.json")

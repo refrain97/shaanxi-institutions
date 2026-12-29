@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit
 
 from . import (
+    bidsources,
     briefs,
     custody,
     desks,
@@ -14,7 +15,9 @@ from . import (
     dockets,
     issuer_bids,
     listing_flow,
+    maturities,
     members,
+    opportunities,
     oversight,
     positions,
     progress,
@@ -357,6 +360,7 @@ def build():
             )
         )
     events = prepare(issuer_bids.merge(events), docs, orgs)
+    bidsources.enrich(events)
     excerpts = read(WORK / "excerpts.json", {})
     excerpts.update({x["id"]: x for x in old if x["level"] == "正文摘录" and x["id"] not in excerpts})
     cited = source_coverage(events, docs, excerpts)
@@ -424,7 +428,9 @@ def build():
     products = custody.generate(rows, orgs)
     briefs.prepare(rows, products, orgs)
     boards = desks.indexes(rows, orgs)
+    boards["maturities.json"] = maturities.build(TODAY)
     boards["partners.json"] = partners.build(docs, boards["board-listed.json"]["rows"])
+    boards.update(opportunities.indexes(rows, orgs, boards["board-listed.json"], boards["partners.json"], TODAY))
     boards["signal-docs.json"] = signals.document_watch(
         docs,
         boards["board-listed.json"]["rows"],
@@ -441,7 +447,8 @@ def build():
         boards["partners.json"]["rows"],
     )
     idx = dict(
-        version=20,
+        version=21,
+        workRevision=opportunities.revision(),
         briefRevision=briefs.revision(),
         mentions=mentions["summary"],
         reading=ledger,

@@ -43,7 +43,7 @@ const Reader = (() => {
       showFeature(1, true);
     }, 6200);
   }
-  function headline(box, date, title, id, dir, auto) {
+  function headline(box, date, title, id, dir, auto, href = '') {
     const keep =
       box.contains(document.activeElement) && document.activeElement.matches(':focus-visible')
         ? document.activeElement.dataset.step
@@ -57,8 +57,11 @@ const Reader = (() => {
       <button type="button" aria-label="下一条看点" data-step="1">${icon('right')}</button>
       <button type="button" data-rotation></button></div>`
         : '';
+    const story = href
+      ? `<a class="lead-headline" href="${esc(href)}" title="${esc(title)}">${esc(title)}</a>`
+      : `<button data-item="${esc(id)}" class="lead-headline" title="${esc(title)}">${esc(title)}</button>`;
     box.innerHTML = `<div class="lead-label"><b>本期看点</b><span>${esc(date)}</span>${controls}</div>
-       <div class="lead-slides" aria-live="${auto ? 'off' : 'polite'}"><button data-item="${esc(id)}" class="lead-headline" title="${esc(title)}">${esc(title)}</button></div>`;
+       <div class="lead-slides" aria-live="${auto ? 'off' : 'polite'}">${story}</div>`;
     paintPause(box);
     const label = $('.lead-headline', box);
     if (dir && old && !motion.matches && label.animate) {
@@ -187,12 +190,26 @@ const Reader = (() => {
   }
 
   const charts = new WeakMap();
-  let observer;
-  function mount(root, choose) {
+  let observer, redraw = 0;
+  const pendingCharts = new Set();
+  function stopCharts() {
     observer?.disconnect();
+    cancelAnimationFrame(redraw);
+    pendingCharts.clear();
+    redraw = 0;
+  }
+  function mount(root, choose) {
+    stopCharts();
     if (!root.querySelector('.trace')) return;
     observer = new ResizeObserver((entries) => {
-      for (const e of entries) charts.get(e.target)?.draw();
+      // Reflow may change the height of the labels. Don't write layout during resize delivery.
+      for (const e of entries) pendingCharts.add(e.target);
+      if (redraw) return;
+      redraw = requestAnimationFrame(() => {
+        redraw = 0;
+        for (const el of pendingCharts) if (el.isConnected) charts.get(el)?.draw();
+        pendingCharts.clear();
+      });
     });
     for (const el of $$('.trace', root)) {
       const chart = createChart(el, choose);
@@ -500,7 +517,7 @@ const Reader = (() => {
   }
   function clear() {
     clearTimeout(timer);
-    observer?.disconnect();
+    stopCharts();
     gesture = null;
   }
   return { headline, trace, mount, update, clear };

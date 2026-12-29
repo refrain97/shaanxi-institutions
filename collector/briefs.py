@@ -22,6 +22,8 @@ def revision():
         "mandates.py",
         "tender_reports.json",
         "issuer_bids.py",
+        "bidsources.py",
+        "procurement.py",
         "business_reviews.json",
     )
     return digest(*((ROOT / "collector" / name).read_text("utf-8") for name in files))
@@ -192,6 +194,8 @@ def bid(e):
         "废标": "该轮招标未成功，应另查后续招标公告。",
         "终止": "本轮采购已终止，原公告的投标时间不再适用。",
         "暂停": "本轮采购暂停，后续安排以最新公告为准。",
+        "采购意向": "本次披露采购计划，正式选聘条件和获取文件日期有待公告。",
+        "资格预审": "已发布资格预审，先核对申请材料、截止时间和标段。",
         "招标公告": "当前目录未列投标截止时间，需查原公告及后续变更。",
     }.get(stage, "本次为选聘信息，进度及递交期限以原文为准。")
     return heading, scope + "。" + follow

@@ -352,7 +352,8 @@ function route() {
   const q = new URLSearchParams(params);
   return {
     ...Boards.routeFields(view, q),
-    view: [...Object.keys(sections), 'saved', 'alerts'].includes(view) ? view : 'feed',
+    view: [...Object.keys(sections), 'saved', 'alerts'].includes(view) ? view :
+      info?.version >= 21 ? (view === 'opportunities' ? view : 'morning') : 'feed',
     ch: Object.hasOwn(channels, q.get('ch')) ? q.get('ch') : 'all',
     range: q.get('range') || (view === 'feed' && q.get('ch') === 'tender' ? 'all' : '7'),
     bidDefault: view === 'feed' && q.get('ch') === 'tender' && !q.has('range'),
@@ -641,9 +642,10 @@ const coverTitle = {
 function hero() {
   const d = info.today;
   const caption = '<span class="province">陕西</span>';
+  const headline = Workbench.title(state);
   return `<section class="hero dispatch"><div class="hero-inner">
     <div class="cover-name"><div class="date-stamp">${cnDate(d, true)}　${weekday(d)}<span class="update">${esc(info.at.slice(11, 16))} 更新</span></div>
-    <h1>${caption}${esc(state.panel === 'cases' ? '上市公司业务进度' : state.panel === 'agents' ? '上市公司合作券商' : coverTitle[state.ch])}</h1></div>
+    <h1>${caption}${esc(headline || (state.panel === 'cases' ? '上市公司业务进度' : state.panel === 'agents' ? '上市公司合作券商' : coverTitle[state.ch]))}</h1></div>
     <div class="lead-story" aria-label="本期看点" id="lead"></div>
     </div></section>`;
 }
@@ -693,6 +695,7 @@ function showFeature(change = 0, auto = false) {
   spotlight = (spotlight + change + highlights.length) % highlights.length;
   const e = highlights[spotlight],
     o = orgs[e.org];
+  if (e.summaryLead) return Reader.headline(box, e.summaryLead, e.title, e.id, change, auto, e.href);
   const company =
     e.service || /^(?:tender|rights)$/.test(e.org) || headline(e).includes(orgLabel(o))
       ? ''
@@ -855,6 +858,9 @@ function bidStatus(e) {
   if (e.stage !== '招标公告') return e.stage || '公告';
   if (e.bidNext?.[2] === '更正') return '已有更正';
   if (['终止', '暂停', '废标'].includes(e.bidNext?.[2])) return '后续' + e.bidNext[2];
+  if (e.bidNext?.[2] === '中标公示') return '已公示结果';
+  if (e.bidNext?.[2] === '候选人公示') return '已公示候选人';
+  if (info.version >= 21) return Workbench.deadlineLabel(e);
   const closing = e.dates?.find(([, name]) => name.includes('投标截止'));
   if (!closing) return '招标公告';
   const today = clock();
@@ -1116,7 +1122,7 @@ async function feed() {
   const projects = new Set(s.ch === 'tender' ? rows.map((e) => e.story || e.id) : []).size;
   const bidNote =
     s.ch === 'tender'
-      ? `<div class="bid-note"><span>${rows.length} 条公告，涉及 ${projects} 个项目<span class="bid-caution">。投标时间以最新公告为准。</span></span>${sublink('查看招采进展', 'tracks?scope=bid')}</div>`
+      ? `<div class="bid-note"><span>${rows.length} 条公告，涉及 ${projects} 个项目<span class="bid-caution">。投标时间以最新公告为准。</span></span>${info.version>=21?sublink('提前看选聘机会','opportunities?kind=tender'):sublink('查看招采进展', 'tracks?scope=bid')}</div>`
       : '';
   const selected = !!(s.business || s.level || s.kind || s.phase || s.service);
   const title = s.ch === 'all' ? '每日动态' : channels[s.ch];
@@ -2220,6 +2226,9 @@ function sourcePage() {
     `<div class="memo card"><h2>如何阅读这些数据</h2><p>上市公司以交易所或巨潮资讯的披露日为准，未经筛选的标题收录在<a href="#docs" style="color:var(--accent)">公告原文</a>。私募备案、变更申请和公示观察分别按备案日、提交日和观察日归档。页面中的金额、计划、审议和实施阶段以对应资料为准。</p>
  <p>“原文核读”“前哨核读”“往期核读”分别来自本次原文复核、历史公告前哨及此前公开稿。“公示字段”取自来源结构化记录。“公告标题”仅核对题名。“官方目录”和“历史目录”按来源栏目归档，有可核对的原文时补充交易条款和项目进度。数据可能延迟，来源异常时保留上次结果。协会公示不代表对投资能力、合规情况或资产安全的保证。</p>
  <p>机构名录包含陕西证监局辖区和历期核实的关联公司、在陕注册或办公的管理人及单列的关联机构。国企名录和省级上市后备 A 档以历次公开资料为基础，动态覆盖以本页列出的栏目为限。跨栏目事项只在总览计一次。</p>
+ <p><a href="#morning">晨报</a>和<a href="#morning?scope=week">周报</a>汇总期内的重点业务。同一企业可展开多个项目。阶段依公开文件判断，跟进建议仅供核实需求。提议、筹划和到期线索列入潜在，已获审议通过或正在实施的项目列入进行中。本轮备案、交割、终止或参与时间已过的事项列入已结束。报名、领标、递交和公示按不同时间点展示。公开转载以原公告及后续更正为准。</p>
+ <p><a href="#opportunities?kind=debt&amp;level=maturity">债券到期</a>取自上海清算所部分流通要素公告和上交所部分债券资料。按发行人全称和代码核对，覆盖受公开目录、可读字段和地域识别限制。按原发行额和约定到期日展示，实际偿还须结合回售、赎回和兑付公告。未推断再融资意愿、选聘计划或承销商。</p>
+ <p>联系安排仅保存在当前浏览器，清除站点数据后会丢失。到期后在晨报和<a href="#opportunities?scope=mine">我的跟进</a>查看。网站关闭时不发送通知。</p>
  <p>历史从 2026 年 1 月 1 日起收录。基金下投指具体投资或领投披露，按所列来源的发布日期整理，品牌投资不等同于某一只基金出资。被投企业新一轮融资、投后活动另列。股权创投另查在陕券商私募子公司的产品公示。其他含陕西地名或披露陕西机构出资的合伙企业按“陕西关联备案”单列。证券私募不公开披露的仓位和交易不在统计范围内。可在<a href="#history?level=year">月度统计</a>按月核对。</p>
  <p><a href="#docs?level=mentions&range=all">公告中查基金</a>按基金全称检索已复核的重点公告，保留物理页码。检索范围和日期标在页面内。只出现产品全称的记录不计入投资。</p>
  <p><a href="#tracks?scope=portfolio">持股与获配</a>为单独核读的公开样本，含陕西关联管理人对省外上市公司的投资。产品名、管理人及编号核对协会公示。每只产品在同一家公司同一时点只记一次，股东名册不用于推算交易日。新股网下获配、定增获配、资管计划持股单列。仅参与报价或申购的产品不计获配。这部分随原文复核补充。</p>
@@ -2584,7 +2593,7 @@ async function details() {
   if (!s.detail && !s.org) {
     if (drawer.open) drawer.close();
     drawer.replaceChildren();
-    if (s.view === 'alerts' || (s.view === 'feed' && (s.range === '7' || Boards.isBoard() || bidView(s))))
+    if (Workbench.title(s) || s.view === 'alerts' || (s.view === 'feed' && (s.range === '7' || Boards.isBoard() || bidView(s))))
       for (const key of cache.keys()) if (key.startsWith('events-')) cache.delete(key);
     return;
   }
@@ -2630,6 +2639,10 @@ function openEntry(key, id, back = false) {
   details();
 }
 function refreshPlaceholder() {
+  if (state?.view === 'opportunities') {
+    $('#search').placeholder = '查企业、项目、券商';
+    return;
+  }
   const small = innerWidth <= 680 || (innerWidth >= 781 && innerWidth < 1100);
   $('#search').placeholder =
     state?.view === 'custody'
@@ -2655,6 +2668,7 @@ async function render(scroll = true) {
   const before = state;
   state = route();
   const v = state.view;
+  Workbench.clear(state);
   // Keep only the active section's parsed history. HTTP caching still works on a return visit.
   const sectionChanged = v !== before?.view || state.ch !== before?.ch || state.scope !== before?.scope || state.panel !== before?.panel;
   if (!Boards.isBoard()) Boards.clear();
@@ -2662,10 +2676,12 @@ async function render(scroll = true) {
     lastContent = [];
     viewType = '';
     for (const key of cache.keys()) {
+      if (key.startsWith('work-') && v !== 'opportunities') cache.delete(key);
+      if (['morning','maturities'].includes(key) && !Workbench.title(state)) cache.delete(key);
       if (key.startsWith('docs-') && (v !== 'docs' || state.level === 'mentions')) cache.delete(key);
       if (
         key.startsWith('events-') &&
-        (['docs', 'custody', 'sources'].includes(v) || bidView(state) || (v === 'feed' && state.range === '7'))
+        (Workbench.title(state) || ['docs', 'custody', 'sources'].includes(v) || bidView(state) || (v === 'feed' && state.range === '7'))
       )
         cache.delete(key);
       if (key === 'mentions' && (v !== 'docs' || state.level !== 'mentions')) cache.delete(key);
@@ -2678,7 +2694,7 @@ async function render(scroll = true) {
   const name = v === 'feed' ? (coverTitle[state.ch] + (state.panel==='cases'?' · 业务进度':state.panel==='agents'?' · 合作券商':'')) : v==='alerts'?'业务提醒':sections[v] || '我的关注';
   if (scroll) window.scrollTo(0, 0);
   if (!state.detail && !state.org) savedFocus = null;
-  document.title = name + ' · 机构业务动态 · 陕西';
+  document.title = (Workbench.title(state) || name) + ' · 机构业务动态 · 陕西';
   $('#nav').innerHTML = Boards.nav();
   $('#marks').setAttribute('aria-pressed', v === 'saved');
   Inbox.badge();
@@ -2716,8 +2732,9 @@ async function render(scroll = true) {
   };
   Reader.clear();
   const banner = $('#banner');
-  if (v === 'feed') requestCover();
-  banner.innerHTML = v === 'feed' ? hero() : heading(...titles[v]);
+  const withCover = v === 'feed' || Workbench.title(state);
+  if (withCover) requestCover();
+  banner.innerHTML = withCover ? hero() : heading(...titles[v]);
   const age = Math.round((Date.parse(clock()) - Date.parse(info.today)) / 86400000);
   if (age > 1 || info.reports.some((x) => x.done === 0 && /巨潮|披露易|中基协/.test(x.name))) {
     banner.insertAdjacentHTML(
@@ -2734,6 +2751,8 @@ async function render(scroll = true) {
   } else if (sectionChanged) screen.innerHTML = busy();
   try {
     const html = await {
+      morning: Workbench.morning,
+      opportunities: Workbench.page,
       feed,
       tracks: tracksPage,
       history: historyPage,
@@ -2747,6 +2766,7 @@ async function render(scroll = true) {
     if (id !== serial) return;
     const offset = $('.tabs', screen)?.scrollLeft || 0;
     screen.innerHTML = html;
+    if (Workbench.title(state)) Workbench.mount(screen);
     Reader.mount(screen,Boards.movePoint);
     const tabs = $('.tabs', screen);
     if (tabs) {
@@ -3088,7 +3108,7 @@ function toggle(key) {
     .forEach((el) => {
       el.outerHTML = star(key, el.classList.contains('btn'));
     });
-  if (state.view === 'saved' && !$('#drawer').open) render(false);
+  if ((state.view === 'saved' || (state.view === 'morning' && state.level === 'starred')) && !$('#drawer').open) render(false);
   Inbox.badge();
   say(msg);
 }
@@ -3246,7 +3266,7 @@ document.addEventListener('change', (ev) => {
         ...(state.view === 'custody' && ['scope', 'year'].includes(el.dataset.filter)
           ? { manager: '', broker: '', month: el.dataset.filter === 'year' ? '' : state.month }
           : {}),
-        ...(el.dataset.filter === 'kind' ? { scope: '', business: '' } : {}),
+        ...(el.dataset.filter === 'kind' ? state.view === 'opportunities' ? {level:''} : { scope: '', business: '' } : {}),
         ...(Boards.isBoard() && el.dataset.filter === 'year' ? {month:''} : {}),
         ...(state.panel === 'cases' ? {node:''} : {}),
         ...(state.panel === 'agents' ? {scope:''} : {}),
@@ -3272,6 +3292,7 @@ function submitSearch(entry = {}) {
   const v = state.view === 'sources' ? 'feed' : state.view,
     text = $('#search').value.trim();
   const opts = { view: v, text, ...entry };
+  if (v === 'morning' && text) return goto({...opts, view:'opportunities'}, true, true);
   if (v === 'feed' || v === 'docs') {
     opts.range = text ? 'all' : '7';
     opts.ch = 'all';

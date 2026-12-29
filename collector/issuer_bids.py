@@ -10,6 +10,13 @@ from .base import ROOT, START, TODAY, check, clean, digest, grab, read, soup
 SOURCE = "陕西交控e采"
 ORIGIN = "https://www.sxjkjcpt.com"
 INDEX = ORIGIN + "/portal/list?chnlcode=tender"
+AGENCY = "陕西省采购招标公司"
+AREA = "西咸新区公共资源交易平台"
+PUBLIC = {
+    SOURCE: ORIGIN + "/portal/detail?",
+    AGENCY: "https://www.sxcgzb.com/portal/notice/detail/id/",
+    AREA: "https://ggzyjy.xixianxinqu.gov.cn/jydt/001001/001001017/",
+}
 REPORTS = read(ROOT / "collector/tender_reports.json")
 
 
@@ -21,8 +28,9 @@ def reviewed(items=None):
         key, day, title, url = (entry[k] for k in ("id", "date", "title", "url"))
         check(key.startswith("bid-") and key not in unique and url not in unique, "招标记录重复")
         unique.update((key, url))
-        official = entry["source"] == SOURCE
-        check(official == url.startswith(ORIGIN + "/portal/detail?"), "招标出处不匹配")
+        host = next((k for k, prefix in PUBLIC.items() if url.startswith(prefix)), None)
+        official = entry["source"] in PUBLIC
+        check((not official and not host) or host == entry["source"], "招标出处不匹配")
         check(date.fromisoformat(day) and START <= day <= TODAY, "公告日期不符")
         service, stage = mandates.service(title), mandates.stage(title)
         check(service and stage and " · " in entry["story"], "证券服务类别、阶段或项目未核实")
@@ -51,14 +59,14 @@ def reviewed(items=None):
         dates = []
         previous = day
         for field, label in (("obtain", "原公告获取文件截止"), ("submit", "原公告投标截止")):
-            if not entry.get(field):
+            if field not in entry:
                 continue
             when = entry[field]
             parsed = datetime.strptime(when, "%Y-%m-%d %H:%M")
             check(
-                stage == "招标公告" and parsed.strftime("%Y-%m-%d %H:%M") == when >= previous, "招标日期错误"
+                stage == "招标公告" and parsed.strftime("%Y-%m-%d %H:%M") == when >= previous,
+                "招标日期错误",
             )
-            check(field != "obtain" or entry.get("submit"), "仅有领标日期，递交期限待核")
             dates.append([when[:10], label + " " + when[11:]])
             previous = when
         if entry.get("later"):
@@ -77,12 +85,13 @@ def merge(events):
     return reports + [
         row
         for row in events
-        if not row["id"].startswith("bid-") and (row["kind"] != "金融招采" or row["links"][0][0] not in known)
+        if not row["id"].startswith("bid-")
+        and (row["kind"] != "金融招采" or row["links"][0][0] not in known)
     ]
 
 
-def offers(page, section):
-    """Check the first public page. Some results ignore the form's keyword."""
+def offers(page, section, offset=0):
+    """Validate each public page. Some results ignore the form's keyword."""
     tree = soup(page)
     entries = tree.select("li[data-href]")
     total = tree.select_one(".page_hint_ptotal")
@@ -90,7 +99,7 @@ def offers(page, section):
     check(total and size and "陕西交控" in tree.get_text(), "交控采购栏目不可用")
     count = int(total.get_text(strip=True))
     limit = int(size.get_text(strip=True))
-    check(count >= 0 and limit > 0 and len(entries) == min(limit, count), "交控采购页不完整")
+    check(count >= offset and limit > 0 and len(entries) == min(limit, count - offset), "交控采购页不完整")
     known = {e["links"][0][0]: e for e in reviewed() if e["source"] == SOURCE}
     for entry in entries:
         heading = entry.select_one("a[title]")
@@ -125,7 +134,7 @@ def offers(page, section):
             title=title,
             kind="金融招采",
             source=SOURCE,
-            stage="招标公告" if section == "tender" else "结果待核",
+            stage=mandates.stage(title, "招标公告") if section == "tender" else "结果待核",
             level="官方目录",
             links=[[url, title]],
         )
@@ -133,14 +142,30 @@ def offers(page, section):
 
 def transport(fetch=grab):
     rows = {}
-    for section in ("tender", "result"):
-        data = fetch(
-            ORIGIN + "/portal/list", params={"chnlcode": section, "kw": "承销"}, tries=1, timeout=(6, 12)
-        )
-        for item in offers(data, section):
-            rows[item["id"]] = item
+    # Include recent unfiltered notices: the portal occasionally ignores a search
+    # term or labels an invitation with the service but without “承销”.
+    for keyword in ("承销", ""):
+        for section in ("tender", "result"):
+            visited = set()
+            offset = 0
+            for page in range(1, 4):
+                params = {"chnlcode": section, "pageSize": 100, "pagestr": page, "pageIndex": page}
+                if keyword:
+                    params["kw"] = keyword
+                data = fetch(
+                    ORIGIN + "/portal/list", params=params, tries=1, timeout=(6, 12), limit=1800000
+                )
+                tree = soup(data)
+                nodes = tree.select("li[data-href]")
+                check(not visited.intersection(n["data-href"] for n in nodes), "交控目录重复")
+                visited.update(n["data-href"] for n in nodes)
+                for item in offers(data, section, offset):
+                    rows[item["id"]] = item
+                offset += len(nodes)
+                if offset >= int(tree.select_one(".page_hint_ptotal").get_text(strip=True)):
+                    break
     return (
         list(rows.values()),
         {},
-        "核对陕西交控招标及公示栏目中“承销”检索的首屏目录。候选人与最终中标分开，另保留已核读项目。",
+        "分别查招标、公示的承销检索和最新目录，每组最多三页。已筛除非证券服务。公示栏目未核读的项目不推断中标。",
     )
